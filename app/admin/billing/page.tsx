@@ -14,14 +14,20 @@ export const dynamic = "force-dynamic";
 // an order is recorded as a top-up.
 
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { timeZone: "Africa/Accra", day: "numeric", month: "short", year: "numeric" });
-const PAID_WITH: Record<string, string> = { bank_transfer: "Bank transfer", momo: "MoMo", cash: "Cash", card: "Card" };
+const PAID_WITH: Record<string, string> = { bank_transfer: "Bank transfer", momo: "MoMo", cash: "Cash", card: "Card", momo_online: "MoMo online", card_online: "Card online" };
 
 export default async function AdminBilling() {
   const admin = await currentAdmin();
   if (!admin) notFound();
   const db = supabaseServer();
   const [waiting, recent, businesses] = await Promise.all([
-    db.from("ascend_order").select("id, reference, kind, description, amount, requested_at, business:business_id(id, name)").eq("status", "waiting").order("requested_at").limit(200),
+    db
+      .from("ascend_order")
+      .select("id, reference, kind, description, amount, requested_at, online_status, online_note, business:business_id(id, name)")
+      .eq("status", "waiting")
+      .order("requested_at")
+      .limit(200)
+      .then((r) => (r.error ? db.from("ascend_order").select("id, reference, kind, description, amount, requested_at, business:business_id(id, name)").eq("status", "waiting").order("requested_at").limit(200) : r)),
     db.from("ascend_order").select("id, reference, kind, description, amount, recorded_at, paid_with, payment_reference, business:business_id(id, name)").eq("status", "paid").order("recorded_at", { ascending: false }).limit(30),
     db.from("business").select("id, name").order("name").limit(1000),
   ]);
@@ -62,6 +68,12 @@ export default async function AdminBilling() {
                       <span className="font-mono text-[12.5px] text-neutral-600">{o.reference as string}</span>
                     </span>
                   </div>
+                  {o.online_status === "needs_a_person" && (
+                    <p className="rounded-control bg-gold-light px-3 py-2 text-[13px] text-ink">
+                      Paid online but not matched: {(o.online_note as string) ?? "check it in Paystack"}. Check Paystack, then record it or return it.
+                    </p>
+                  )}
+                  {o.online_status === "started" && <p className="text-[12.5px] text-neutral-600">They started paying online; Paystack has not confirmed yet.</p>}
                   <RecordPayment orderId={o.id as string} amount={ghs(Number(o.amount))} reference={o.reference as string} />
                 </div>
               ))

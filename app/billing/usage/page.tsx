@@ -7,6 +7,7 @@ import { currentWorkspace } from "@/lib/nav/workspace";
 import { checkPageAccess } from "@/lib/authority/page";
 import { supabaseServer } from "@/lib/supabase";
 import { ghs, loadBilling } from "@/lib/billing/load";
+import { onlinePaymentsReady } from "@/lib/billing/pay-online";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +15,7 @@ export const dynamic = "force-dynamic";
 // for this month, every order and payment to Ascend with its receipt, how
 // the business pays Ascend, and the details on its receipts.
 
-const PAID_WITH: Record<string, string> = { bank_transfer: "Bank transfer", momo: "MoMo", cash: "Cash", card: "Card" };
+const PAID_WITH: Record<string, string> = { bank_transfer: "Bank transfer", momo: "MoMo", cash: "Cash", card: "Card", momo_online: "MoMo, in the app", card_online: "Card, in the app" };
 
 export default async function UsagePage() {
   await checkPageAccess("/billing");
@@ -104,7 +105,7 @@ export default async function UsagePage() {
             <h2 className="font-heading text-base font-bold text-ink-heading">How you pay Ascend</h2>
             <div className="mt-2 flex flex-col gap-2 text-[13px]">
               <span className="flex items-center justify-between gap-3"><span className="text-ink">Bank transfer or MoMo to Ascend</span><Pill tone="teal">Now</Pill></span>
-              <span className="flex items-center justify-between gap-3"><span className="text-neutral-600">MoMo or card in the app</span><Pill tone="mute">Coming</Pill></span>
+              <span className="flex items-center justify-between gap-3"><span className={onlinePaymentsReady() ? "text-ink" : "text-neutral-600"}>MoMo or card in the app</span><Pill tone={onlinePaymentsReady() ? "teal" : "mute"}>{onlinePaymentsReady() ? "Now" : "Coming"}</Pill></span>
             </div>
             <p className="mt-2 text-[12.5px] text-neutral-500">Ascend never takes money from your sales or settlements.</p>
           </Card>

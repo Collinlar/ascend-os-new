@@ -48,6 +48,9 @@ export interface Order {
   requestedAt: string;
   paidWith: string | null;
   recordedAt: string | null;
+  /** Paying in the app (P5): started, failed, abandoned, needs_a_person. */
+  onlineStatus: string | null;
+  providerReference: string | null;
 }
 
 export interface Suggestion {
@@ -133,7 +136,18 @@ export async function loadBilling(businessId: string): Promise<BillingData> {
       .not("product_set_key", "is", null)
       .lte("starts_at", nowIso),
     ready
-      ? db.from("ascend_order").select("id, reference, kind, description, amount, status, requested_at, paid_with, recorded_at, entry:price_book_entry_id(sku)").eq("business_id", businessId).order("requested_at", { ascending: false }).limit(100)
+      ? db
+          .from("ascend_order")
+          .select("id, reference, kind, description, amount, status, requested_at, paid_with, recorded_at, online_status, provider_reference, entry:price_book_entry_id(sku)")
+          .eq("business_id", businessId)
+          .order("requested_at", { ascending: false })
+          .limit(100)
+          .then((r) =>
+            // Before 0153 there is no online payment to read.
+            r.error
+              ? db.from("ascend_order").select("id, reference, kind, description, amount, status, requested_at, paid_with, recorded_at, entry:price_book_entry_id(sku)").eq("business_id", businessId).order("requested_at", { ascending: false }).limit(100)
+              : r
+          )
       : Promise.resolve({ data: [] as unknown[] }),
     ready ? db.from("account_manager").select("name, whatsapp").eq("business_id", businessId).maybeSingle() : Promise.resolve({ data: null }),
     db.from("channel_listing").select("item_id, item:item_id!inner(business_id, active)", { count: "exact", head: true }).eq("channel", "shop").eq("visible", true).eq("item.business_id", businessId).eq("item.active", true),
@@ -227,6 +241,8 @@ export async function loadBilling(businessId: string): Promise<BillingData> {
     requestedAt: o.requested_at as string,
     paidWith: (o.paid_with as string) ?? null,
     recordedAt: (o.recorded_at as string) ?? null,
+    onlineStatus: (o.online_status as string) ?? null,
+    providerReference: (o.provider_reference as string) ?? null,
   }));
   const paidThisYear = orderRows.filter((o) => o.status === "paid" && (o.recordedAt ?? "") >= yearStart).reduce((n, o) => n + o.amount, 0);
 

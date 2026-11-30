@@ -3,7 +3,8 @@ import { notFound } from "next/navigation";
 import { ModulePage } from "@/components/shell/Module";
 import { EmptyState } from "@/components/shell/Page";
 import { Card, Pill, day } from "@/components/billing/Parts";
-import { AskForIt, CancelOrder, TopUpPicker } from "@/components/billing/BillingActions";
+import { AskForIt, CancelOrder, PayOnline, TopUpPicker } from "@/components/billing/BillingActions";
+import { confirmOnlinePayment, onlinePaymentsReady } from "@/lib/billing/pay-online";
 import { MODULES } from "@/lib/nav/modules";
 import { currentWorkspace } from "@/lib/nav/workspace";
 import { checkPageAccess } from "@/lib/authority/page";
@@ -34,7 +35,7 @@ function length(o: Offer): string {
   return "Once";
 }
 
-export default async function GetPage({ params }: { params: { sku: string } }) {
+export default async function GetPage({ params, searchParams }: { params: { sku: string }; searchParams: { paid?: string } }) {
   await checkPageAccess("/billing");
   const workspace = await currentWorkspace().catch(() => null);
   if (!workspace) {
@@ -44,7 +45,17 @@ export default async function GetPage({ params }: { params: { sku: string } }) {
       </ModulePage>
     );
   }
-  const d = await loadBilling(workspace.businessId);
+  const online = onlinePaymentsReady();
+  // Back from Paystack, or an online payment nobody has heard back about:
+  // ask Paystack before showing anything (P5). Time alone fails nothing.
+  let came: Awaited<ReturnType<typeof confirmOnlinePayment>> | null = null;
+  if (online && searchParams.paid) came = await confirmOnlinePayment(searchParams.paid);
+  let d = await loadBilling(workspace.businessId);
+  const stuck = online && !searchParams.paid ? d.orders.find((o) => o.status === "waiting" && o.onlineStatus === "started" && o.providerReference) : null;
+  if (stuck?.providerReference) {
+    await confirmOnlinePayment(stuck.providerReference);
+    d = await loadBilling(workspace.businessId);
+  }
   const topUp = params.sku === "top-up";
   const offer = topUp ? null : d.offers.find((o) => o.sku === params.sku);
   if (!topUp && !offer) notFound();
@@ -63,11 +74,29 @@ export default async function GetPage({ params }: { params: { sku: string } }) {
       </Link>
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
         <div className="flex min-w-0 flex-col gap-4">
+          {!justPaid && came && came !== "paid" && (
+            <Card className={came === "failed" ? "bg-gold-light" : "bg-neutral-50"}>
+              <strong className="text-[14.5px] text-ink">
+                {came === "failed"
+                  ? "That payment did not go through"
+                  : came === "needs_a_person"
+                    ? "Paystack took a payment we could not match to this order"
+                    : "Waiting for your payment to be confirmed"}
+              </strong>
+              <p className="mt-1 text-[13.5px] text-ink">
+                {came === "failed"
+                  ? "Nothing was charged. Try again, or pay by transfer."
+                  : came === "needs_a_person"
+                    ? "Ascend checks it and switches it on, or returns it. You do not need to pay again."
+                    : "If you approved it on your phone, it switches on as soon as Paystack confirms. Refresh this page in a minute."}
+              </p>
+            </Card>
+          )}
           {justPaid && (
             <Card className="border-success-ink/30 bg-success-tint">
               <strong className="font-heading text-[17px] text-success-ink">{topUp ? `${ghs(justPaid.amount)} is in your Balance` : `${name} is on`}</strong>
               <p className="mt-1 text-[13.5px] text-ink">
-                Ascend recorded your payment on {day(justPaid.recordedAt as string)}. Receipt {justPaid.reference}.{" "}
+                {justPaid.paidWith === "momo_online" || justPaid.paidWith === "card_online" ? "Paid" : "Ascend recorded your payment"} on {day(justPaid.recordedAt as string)}. Receipt {justPaid.reference}.{" "}
                 <Link href={`/billing/receipt/${justPaid.id}`} className="font-semibold text-teal-700 underline-offset-2 hover:underline">Open the receipt</Link>
               </p>
             </Card>
@@ -100,7 +129,7 @@ export default async function GetPage({ params }: { params: { sku: string } }) {
               <Card>
                 <h2 className="font-heading text-base font-bold text-ink-heading">How much</h2>
                 <div className="mt-3">
-                  <TopUpPicker businessId={workspace.businessId} />
+                  <TopUpPicker businessId={workspace.businessId} online={online} />
                 </div>
               </Card>
             )
@@ -144,16 +173,19 @@ export default async function GetPage({ params }: { params: { sku: string } }) {
           <Card>
             <h2 className="font-heading text-base font-bold text-ink-heading">Pay with</h2>
             <div className="mt-2 flex flex-col gap-2">
-              <div className="flex items-center justify-between gap-3 rounded-[14px] border-[1.5px] border-teal-700 bg-teal-50 px-4 py-3">
+              <div className={`flex items-center justify-between gap-3 rounded-[14px] px-4 py-3 ${online ? "border-[1.5px] border-teal-700 bg-teal-50" : "border border-neutral-200"}`}>
+                <span className="flex flex-col">
+                  <span className={`text-[13.5px] ${online ? "font-bold text-ink" : "text-neutral-600"}`}>MoMo or card</span>
+                  {online && <span className="text-[12.5px] text-neutral-600">MTN MoMo, Telecel Cash, AT Money or a card. Switches on as soon as it is paid</span>}
+                </span>
+                <Pill tone={online ? "teal" : "mute"}>{online ? "Now" : "Coming"}</Pill>
+              </div>
+              <div className={`flex items-center justify-between gap-3 rounded-[14px] px-4 py-3 ${online ? "border border-neutral-200" : "border-[1.5px] border-teal-700 bg-teal-50"}`}>
                 <span className="flex flex-col">
                   <span className="text-[13.5px] font-bold text-ink">Bank transfer or MoMo to Ascend</span>
                   <span className="text-[12.5px] text-neutral-600">Switches on when Ascend records the money</span>
                 </span>
                 <Pill tone="teal">Now</Pill>
-              </div>
-              <div className="flex items-center justify-between gap-3 rounded-[14px] border border-neutral-200 px-4 py-3">
-                <span className="text-[13.5px] text-neutral-600">MoMo or card in the app</span>
-                <Pill tone="mute">Coming</Pill>
               </div>
             </div>
           </Card>
@@ -161,6 +193,21 @@ export default async function GetPage({ params }: { params: { sku: string } }) {
           <Card>
             {waiting ? (
               <div className="flex flex-col gap-3">
+                {online && (
+                  <>
+                    {waiting.onlineStatus === "needs_a_person" ? (
+                      <p className="rounded-[12px] bg-gold-light px-3 py-2 text-[13px] text-ink">Paystack took a payment for this order that Ascend is checking. You do not need to pay again.</p>
+                    ) : (
+                      <>
+                        {(waiting.onlineStatus === "failed" || waiting.onlineStatus === "abandoned") && (
+                          <p className="text-[13px] text-neutral-700">Your last payment did not go through. Nothing was charged.</p>
+                        )}
+                        <PayOnline businessId={workspace.businessId} orderId={waiting.id} returnPath={`/billing/get/${params.sku}`} label={`Pay ${ghs(waiting.amount)} by MoMo or card`} />
+                      </>
+                    )}
+                    <span className="text-[12px] font-bold uppercase tracking-eyebrow text-neutral-500">Or by transfer</span>
+                  </>
+                )}
                 <div>
                   <span className="text-[11px] font-bold uppercase tracking-eyebrow text-neutral-500">Your reference</span>
                   <p className="num font-mono text-[22px] font-bold text-ink-heading">{waiting.reference}</p>
@@ -186,8 +233,18 @@ export default async function GetPage({ params }: { params: { sku: string } }) {
               <p className="text-[13.5px] text-neutral-700">This is not something you can ask for here yet.</p>
             ) : (
               <div className="flex flex-col gap-2">
-                <AskForIt businessId={workspace.businessId} sku={offer.sku} label={`Get ${name} for ${ghs(offer.amount)}`} />
-                <p className="text-[12.5px] text-neutral-600">You get a reference to pay with. Nothing is charged until you pay it.</p>
+                {online ? (
+                  <>
+                    <AskForIt businessId={workspace.businessId} sku={offer.sku} online returnPath={`/billing/get/${offer.sku}`} label={`Pay ${ghs(offer.amount)} by MoMo or card`} />
+                    <p className="text-[12.5px] text-neutral-600">You approve it on your phone or with your card on Paystack. {name} switches on as soon as it is paid.</p>
+                    <AskForIt businessId={workspace.businessId} sku={offer.sku} label="Pay by bank transfer instead" />
+                  </>
+                ) : (
+                  <>
+                    <AskForIt businessId={workspace.businessId} sku={offer.sku} label={`Get ${name} for ${ghs(offer.amount)}`} />
+                    <p className="text-[12.5px] text-neutral-600">You get a reference to pay with. Nothing is charged until you pay it.</p>
+                  </>
+                )}
               </div>
             )}
           </Card>

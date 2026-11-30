@@ -44,7 +44,41 @@ export function DismissSuggestion({ suggestionKey, businessId }: { suggestionKey
   );
 }
 
-export function AskForIt({ businessId, sku, label, topUp }: { businessId: string; sku?: string; label: string; topUp?: number }) {
+/** Off to Paystack for an order that is waiting (P5). */
+async function payOnline(businessId: string, orderId: string, returnPath: string): Promise<string | null> {
+  const r = await post({ action: "pay_online", businessId, orderId, returnPath });
+  if (!r.ok || typeof r.data.checkoutUrl !== "string") return (r.data.error as string) ?? "Paystack did not start the payment just now. Tap again.";
+  window.location.assign(r.data.checkoutUrl);
+  return null;
+}
+
+export function PayOnline({ businessId, orderId, label, returnPath }: { businessId: string; orderId: string; label: string; returnPath: string }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <div className="flex flex-col gap-2">
+      <button
+        type="button"
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true);
+          setError(null);
+          const problem = await payOnline(businessId, orderId, returnPath);
+          if (problem) {
+            setError(problem);
+            setBusy(false);
+          }
+        }}
+        className={`${primaryAction} justify-center`}
+      >
+        {busy ? "Opening Paystack" : label}
+      </button>
+      {error && <p role="alert" className="text-[13px] text-danger-ink">{error}</p>}
+    </div>
+  );
+}
+
+export function AskForIt({ businessId, sku, label, topUp, online, returnPath = "/billing/usage" }: { businessId: string; sku?: string; label: string; topUp?: number; online?: boolean; returnPath?: string }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -57,13 +91,21 @@ export function AskForIt({ businessId, sku, label, topUp }: { businessId: string
           setBusy(true);
           setError(null);
           const r = await post(sku ? { action: "request", businessId, sku } : { action: "request", businessId, topUp });
+          if (!r.ok) {
+            setBusy(false);
+            return setError((r.data.error as string) ?? "That did not go through. Tap again.");
+          }
+          if (online && typeof r.data.order_id === "string") {
+            const problem = await payOnline(businessId, r.data.order_id, returnPath);
+            if (!problem) return;
+            setError(`${problem} Your order ${r.data.reference ?? ""} is kept, so you can pay by transfer.`);
+          }
           setBusy(false);
-          if (!r.ok) return setError((r.data.error as string) ?? "That did not go through. Tap again.");
           router.refresh();
         }}
         className={`${primaryAction} justify-center`}
       >
-        {busy ? "Sending it to Ascend" : label}
+        {busy ? (online ? "Opening Paystack" : "Sending it to Ascend") : label}
       </button>
       {error && <p role="alert" className="text-[13px] text-danger-ink">{error}</p>}
     </div>
@@ -111,7 +153,7 @@ export function CancelOrder({ businessId, orderId }: { businessId: string; order
 
 const AMOUNTS = [50, 100, 200, 500];
 
-export function TopUpPicker({ businessId }: { businessId: string }) {
+export function TopUpPicker({ businessId, online = false }: { businessId: string; online?: boolean }) {
   const [amount, setAmount] = useState(100);
   const [custom, setCustom] = useState("");
   const value = custom ? Number(custom) : amount;
@@ -145,7 +187,16 @@ export function TopUpPicker({ businessId }: { businessId: string }) {
         />
       </label>
       {custom && bad && <p className="text-[13px] text-danger-ink">A top-up is between GHS 20 and GHS 20,000.</p>}
-      {!bad && <AskForIt businessId={businessId} topUp={value} label={`Top up GHS ${value.toLocaleString("en-GB")}`} />}
+      {!bad && (
+        <AskForIt
+          businessId={businessId}
+          topUp={value}
+          online={online}
+          returnPath="/billing/get/top-up"
+          label={online ? `Pay GHS ${value.toLocaleString("en-GB")} by MoMo or card` : `Top up GHS ${value.toLocaleString("en-GB")}`}
+        />
+      )}
+      {!bad && online && <AskForIt businessId={businessId} topUp={value} label="Pay by bank transfer instead" />}
     </div>
   );
 }

@@ -8,11 +8,15 @@ import { currentPersonId } from "@/lib/auth/session";
 import { activeMembership } from "@/lib/auth/active-business";
 import { supabaseServer } from "@/lib/supabase";
 import { withAuthority } from "@/lib/authority/with-authority";
+import { originFromRequest } from "@/lib/origin";
+import { startOnlinePayment } from "@/lib/billing/pay-online";
 
 export const dynamic = "force-dynamic";
 
 interface Body {
-  action?: "request" | "cancel" | "dismiss";
+  action?: "request" | "cancel" | "dismiss" | "pay_online";
+  /** pay_online (P5): where Paystack sends them back, on this site only. */
+  returnPath?: string;
   businessId?: string;
   sku?: string;
   topUp?: number;
@@ -70,6 +74,14 @@ async function handlePOST(request: NextRequest) {
       return NextResponse.json({ error: hit?.[1] ?? "That did not go through. Tap again." }, { status: hit?.[2] ?? 500 });
     }
     return NextResponse.json(data);
+  }
+
+  if (body.action === "pay_online") {
+    if (!body.orderId) return NextResponse.json({ error: "We could not tell which order." }, { status: 422 });
+    const returnPath = /^\/billing\/get\/[a-z0-9_-]{2,60}$/.test(body.returnPath ?? "") ? (body.returnPath as string) : "/billing/usage";
+    const r = await startOnlinePayment({ orderId: body.orderId, businessId: business, membershipId: membership.id, origin: originFromRequest(), returnPath });
+    if (!r.ok) return NextResponse.json({ error: r.error }, { status: r.status });
+    return NextResponse.json({ checkoutUrl: r.checkoutUrl });
   }
 
   if (body.action === "cancel") {

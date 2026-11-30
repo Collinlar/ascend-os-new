@@ -8,6 +8,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase";
 import { paymentProvider } from "@/lib/payments/provider";
+import { isAscendOrderReference } from "@/lib/billing/pay-online";
 import { withAuthority } from "@/lib/authority/with-authority";
 
 export const dynamic = "force-dynamic";
@@ -59,6 +60,28 @@ async function handlePOST(request: NextRequest) {
   }
 
   try {
+    // A business paying Ascend itself (P5): Ascend's own sale, never a
+    // merchant's payment intent.
+    if (isAscendOrderReference(event.reference) && (event.kind === "succeeded" || event.kind === "failed")) {
+      const payload = JSON.parse(rawBody) as { data?: { currency?: string } };
+      if (event.kind === "succeeded") {
+        const { error } = await db.rpc("pay_ascend_order_online", {
+          p: {
+            reference: event.reference,
+            amount: event.amount ?? "",
+            currency_code: payload.data?.currency ?? "GHS",
+            method: event.method ?? "mobile_money",
+            provider_transaction_id: event.providerReference ?? "",
+          },
+        });
+        if (error) throw new Error(error.message);
+      } else {
+        await db.rpc("fail_ascend_order_online", { p: { reference: event.reference, status: "failed", note: "Paystack said the payment failed" } });
+      }
+      await db.from("provider_callback").update({ processed_at: new Date().toISOString() }).eq("provider", provider.name).eq("external_id", externalId);
+      return NextResponse.json({ received: true });
+    }
+
     if (event.kind === "succeeded") {
       await db.rpc("confirm_payment_intent", {
         p: {

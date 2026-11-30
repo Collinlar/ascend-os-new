@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 // A receipt for something paid to Ascend (round 3, P4). Only for the
 // business's own paid orders; printing saves it as a PDF.
 
-const PAID_WITH: Record<string, string> = { bank_transfer: "Bank transfer", momo: "MoMo", cash: "Cash", card: "Card" };
+const PAID_WITH: Record<string, string> = { bank_transfer: "Bank transfer", momo: "MoMo", cash: "Cash", card: "Card", momo_online: "MoMo, through Paystack", card_online: "Card, through Paystack" };
 
 export default async function ReceiptPage({ params }: { params: { id: string } }) {
   await checkPageAccess("/billing");
