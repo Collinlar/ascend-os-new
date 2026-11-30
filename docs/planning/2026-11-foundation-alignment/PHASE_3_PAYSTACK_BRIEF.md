@@ -109,3 +109,42 @@ With those settled, the Phase 3 plan can be written: merchant payment profiles, 
 **The unknown state, 17 Nov 2026 (0091, `lib/payments/resolve.ts`).** Provider-neutral, so it holds whatever Paystack answers. A payment intent still open a few minutes after it started is checked against the provider on the relay tick (back-off 2, 5, 15, 60 minutes, then hourly, for up to 7 days). Only the provider's "success" or "failed" closes a payment; "abandoned" only when the provider says so; no answer, a reversal or a currency mismatch leaves it `unknown` for a person. Time alone never fails a payment, and a late webhook still confirms. Runs only where `PAYSTACK_SECRET_KEY` is set. Tested 28 of 28 against the real migrations with a stand-in provider; not yet checked against Paystack itself (no test key in this environment). **Needs:** 0091 run, and the next deploy.
 
 **Settled as its own moment, 17 Nov 2026 (0092).** Every confirmed payment now has a settlement state (`payment_settlement`): cash and money sent straight to the merchant are *in hand* when recorded; a provider-confirmed payment is *awaiting* until a payout covers it, then *settled*, with when, the provider's fee and the net. `transaction_settlement` gives, per commercial transaction, what was paid and how much of it has reached the merchant. `record_settlement` now refuses rather than drops: lines must add up to the payout, match confirmed payments of that business, and never settle a payment twice. The reconciliation gains `settlement_differs`. Tested 17 of 17. **Not here:** pulling payouts from Paystack, which depends on the arrangement in section 4.
+
+---
+
+## 9. Paystack's answers (received 30 Nov 2026), and what they settle
+
+| # | Answer, in short | What it means for Ascend |
+|---|---|---|
+| 1 | Payouts to MoMo wallets (MTN, AirtelTigo, Telecel) "through our Payout & Transfer services" | **Not yet answered as asked.** Transfers are money Ascend sends out of its own balance, which is custody. The question is whether a *subaccount's settlement* goes straight to the merchant's MoMo wallet. Follow-up 1. |
+| 2 | Subaccounts for individuals and registered businesses; Starter Business rules: government ID, tax ID, lifetime collection limits | A trader with a Ghana Card can start, but needs a TIN, and will hit a ceiling. Follow-up 2: the limits and how a merchant moves past them. |
+| 3 | Verified before receiving payments, by Dashboard or API; Paystack reviews | Ascend collects the details in its own onboarding and submits them by API. |
+| 4 | No cap on subaccounts | Fine. |
+| 5 | Split per setup, "may stay in Paystack's balance until scheduled payouts" | Ties to follow-up 1: whose balance? Paystack holding it until T+1 is fine; Ascend's balance is not. |
+| 6 | T+1 settlement in Ghana, none on weekends or public holidays | Matches 0092: *paid* and *settled* are different moments; a Friday payment settles Monday. |
+| 7 | Platform fee by percentage or flat amount, settled to the main account | Ascend's per-transaction fee (Phase 4) can be taken in the split, never by holding the full amount. |
+| 8 | 1.95% can be borne by merchant, platform or customer | Collins's choice (section 6). |
+| 9 | No extra charge for subaccounts or splits | Fine. |
+| 10 | **Refunds on split payments debit Ascend's main balance** | Ascend fronts every refund. Follow-up 3: can a refund be recovered from the subaccount's next settlement? Otherwise Ascend needs a float and a way to recover from the merchant. |
+| 11 | Disputes follow Paystack's fraud process; recipients already paid may have to replenish | Chargeback exposure lands on Ascend first. Same follow-up. |
+| 12 | MoMo needs OTP and PIN; webhooks on success or failure; **no fixed timeout** | Exactly what 0091's unknown state assumes: time alone never fails a payment. |
+| 13 | Webhooks name the subaccount; status can be verified by API at any time | Supports 0091's resolution job. |
+| 14 | Payout history per subaccount in the **Dashboard** | Follow-up 4: is it in the API too (settlements per subaccount), so 0092 can mark payments settled automatically? |
+| 15 | Merchant of record "isn't explicitly defined" | Unresolved; with 10 and 11 it points to Ascend carrying merchant-like exposure. Legal question. |
+| 16 | Compliance reviews the model at onboarding; no formal licence confirmation for platforms | **Take Ghanaian legal advice on Act 987 (merchant aggregation) before live.** Paystack will not answer it. |
+| 17 | **No connected accounts**; Subaccounts API recommended | Model B is out. **Model A (one Ascend account, a subaccount per merchant) is the path.** |
+| 18 | Going live: compliance documents and approval before payouts | Ascend's own Paystack account must be fully activated first. |
+| 19 | Subaccounts testable in test and live; **no MoMo test numbers** | MoMo can only be proven live with small real payments; test mode covers cards and the flow. |
+
+### What this changes
+
+- **Model A is decided by elimination** (17). Build merchant payment profiles as subaccounts.
+- **Two money flows, two timelines.** *Businesses paying Ascend* (Balance top-ups, Plans and billing, P5) is Ascend's own revenue into Ascend's own account: no subaccounts, no custody question, no licensing question beyond Ascend's own activation. It can go live as soon as Ascend's Paystack account is live and the keys are set. *Customers paying merchants* (invoices, deposits, Shop orders) waits on follow-ups 1 to 4 and the legal advice.
+- **Refunds and chargebacks** need a design before merchant payments go live: either Paystack recovers from the subaccount, or Ascend keeps a float and recovers from the merchant's next settlement.
+
+### Follow-up questions to send
+
+1. When a customer pays a merchant's **subaccount**, is the merchant's share settled by Paystack **directly to the subaccount's own MoMo wallet** on T+1, without passing through Ascend's main balance? Or must Ascend move it with the Transfers API?
+2. What are the **Starter Business lifetime collection limits** in Ghana (amount, and per subaccount or per Ascend account), and how does a merchant upgrade past them?
+3. For a **refund or chargeback** on a subaccount's payment, can Paystack recover it from that subaccount's next settlement, rather than from Ascend's main balance?
+4. Is each subaccount's **settlement** (date, amount, fee, which transactions) available through the **API**, not only the Dashboard?
