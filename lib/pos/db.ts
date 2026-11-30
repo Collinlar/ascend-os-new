@@ -199,52 +199,127 @@ function tx<T>(
   );
 }
 
+// ---------------------------------------------------------------------------
+// The store behind the till. The web till uses IndexedDB below; a native app
+// installs its own (SQLite on the phone) with setPosStore() at startup, and
+// every caller of get/put/getAll/... keeps working without knowing which.
+//
+// A store must keep the same promises IndexedDB does: a write resolves only
+// once it is durable, and commitSale and replaceCatalogue are all or nothing.
+// ---------------------------------------------------------------------------
+export interface PosStore {
+  get<T>(storeName: string, key: IDBValidKey): Promise<T | undefined>;
+  put<T>(storeName: string, value: T): Promise<unknown>;
+  getAll<T>(storeName: string): Promise<T[]>;
+  remove(storeName: string, key: IDBValidKey): Promise<unknown>;
+  /** The sale record and its outbox entry in one atomic write. */
+  commitSale(sale: LocalSale, outboxItem: OutboxItem): Promise<void>;
+  /** Clear the catalogue and write these items, atomically. */
+  replaceCatalogue(items: LocalItem[]): Promise<void>;
+  /** Null when the platform cannot say. */
+  storageHealth?(): Promise<StorageHealth | null>;
+  /** True when the store is protected from eviction under storage pressure. */
+  requestDurableStorage?(): Promise<boolean>;
+}
+
+const indexedDbStore: PosStore = {
+  put<T>(storeName: string, value: T) {
+    return tx(storeName, "readwrite", (store) => store.put(value as never));
+  },
+
+  get<T>(storeName: string, key: IDBValidKey) {
+    return tx<T | undefined>(storeName, "readonly", (store) => store.get(key) as IDBRequest<T | undefined>);
+  },
+
+  getAll<T>(storeName: string) {
+    return tx<T[]>(storeName, "readonly", (store) => store.getAll() as IDBRequest<T[]>);
+  },
+
+  remove(storeName: string, key: IDBValidKey) {
+    return tx(storeName, "readwrite", (store) => store.delete(key));
+  },
+
+  // Atomic sale commit: the sale record and its outbox entry are written in
+  // one transaction. Either the cashier's sale is fully durable and queued,
+  // or nothing is written and the sale is not reported as complete
+  // (POS-OFF-001).
+  async commitSale(sale: LocalSale, outboxItem: OutboxItem): Promise<void> {
+    const db = await openDb();
+    return new Promise((resolve, reject) => {
+      const transaction = db.transaction([STORE.sales, STORE.outbox], "readwrite");
+      transaction.objectStore(STORE.sales).put(sale);
+      transaction.objectStore(STORE.outbox).put(outboxItem);
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error);
+      transaction.onabort = () => reject(transaction.error);
+    });
+  },
+
+  async replaceCatalogue(items: LocalItem[]): Promise<void> {
+    const db = await openDb();
+    return new Promise((resolve, reject) => {
+      const transaction = db.transaction(STORE.catalogue, "readwrite");
+      const store = transaction.objectStore(STORE.catalogue);
+      store.clear();
+      for (const item of items) store.put(item);
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error);
+    });
+  },
+
+  async storageHealth(): Promise<StorageHealth | null> {
+    if (!isBrowser() || !navigator.storage?.estimate) return null;
+    const { usage = 0, quota = 0 } = await navigator.storage.estimate();
+    const percentUsed = quota > 0 ? (usage / quota) * 100 : 0;
+    return {
+      usageBytes: usage,
+      quotaBytes: quota,
+      percentUsed,
+      critical: percentUsed >= 85,
+    };
+  },
+
+  // Ask the browser to keep this data through storage pressure. Without it
+  // a terminal's queued sales can be evicted under disk pressure.
+  async requestDurableStorage(): Promise<boolean> {
+    if (!isBrowser() || !navigator.storage?.persist) return false;
+    if (await navigator.storage.persisted?.()) return true;
+    return navigator.storage.persist();
+  },
+};
+
+let activeStore: PosStore = indexedDbStore;
+
+/** Install a different store. Call once at startup, before the till reads anything. */
+export function setPosStore(store: PosStore): void {
+  activeStore = store;
+}
+
 export function put<T>(storeName: string, value: T): Promise<unknown> {
-  return tx(storeName, "readwrite", (store) => store.put(value as never));
+  return activeStore.put(storeName, value);
 }
 
 export function get<T>(storeName: string, key: IDBValidKey): Promise<T | undefined> {
-  return tx<T | undefined>(storeName, "readonly", (store) => store.get(key) as IDBRequest<T | undefined>);
+  return activeStore.get<T>(storeName, key);
 }
 
 export function getAll<T>(storeName: string): Promise<T[]> {
-  return tx<T[]>(storeName, "readonly", (store) => store.getAll() as IDBRequest<T[]>);
+  return activeStore.getAll<T>(storeName);
 }
 
 export function remove(storeName: string, key: IDBValidKey): Promise<unknown> {
-  return tx(storeName, "readwrite", (store) => store.delete(key));
+  return activeStore.remove(storeName, key);
 }
 
-// ---------------------------------------------------------------------------
-// Atomic sale commit: the sale record and its outbox entry are written in one
-// transaction. Either the cashier's sale is fully durable and queued, or
-// nothing is written and the sale is not reported as complete (POS-OFF-001).
-// ---------------------------------------------------------------------------
-export async function commitSaleLocally(
+export function commitSaleLocally(
   sale: LocalSale,
   outboxItem: OutboxItem
 ): Promise<void> {
-  const db = await openDb();
-  return new Promise((resolve, reject) => {
-    const transaction = db.transaction([STORE.sales, STORE.outbox], "readwrite");
-    transaction.objectStore(STORE.sales).put(sale);
-    transaction.objectStore(STORE.outbox).put(outboxItem);
-    transaction.oncomplete = () => resolve();
-    transaction.onerror = () => reject(transaction.error);
-    transaction.onabort = () => reject(transaction.error);
-  });
+  return activeStore.commitSale(sale, outboxItem);
 }
 
-export async function replaceCatalogue(items: LocalItem[]): Promise<void> {
-  const db = await openDb();
-  return new Promise((resolve, reject) => {
-    const transaction = db.transaction(STORE.catalogue, "readwrite");
-    const store = transaction.objectStore(STORE.catalogue);
-    store.clear();
-    for (const item of items) store.put(item);
-    transaction.oncomplete = () => resolve();
-    transaction.onerror = () => reject(transaction.error);
-  });
+export function replaceCatalogue(items: LocalItem[]): Promise<void> {
+  return activeStore.replaceCatalogue(items);
 }
 
 export async function setMeta(key: string, value: unknown): Promise<void> {
@@ -268,21 +343,10 @@ export interface StorageHealth {
 }
 
 export async function storageHealth(): Promise<StorageHealth | null> {
-  if (!isBrowser() || !navigator.storage?.estimate) return null;
-  const { usage = 0, quota = 0 } = await navigator.storage.estimate();
-  const percentUsed = quota > 0 ? (usage / quota) * 100 : 0;
-  return {
-    usageBytes: usage,
-    quotaBytes: quota,
-    percentUsed,
-    critical: percentUsed >= 85,
-  };
+  return activeStore.storageHealth ? activeStore.storageHealth() : null;
 }
 
-// Ask the browser to keep this data through storage pressure. Without it a
-// terminal's queued sales can be evicted under disk pressure.
+// Ask the platform to keep this data through storage pressure.
 export async function requestDurableStorage(): Promise<boolean> {
-  if (!isBrowser() || !navigator.storage?.persist) return false;
-  if (await navigator.storage.persisted?.()) return true;
-  return navigator.storage.persist();
+  return activeStore.requestDurableStorage ? activeStore.requestDurableStorage() : false;
 }

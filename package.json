@@ -12,7 +12,8 @@
     "dev:lan": "next dev -H 0.0.0.0",
     "dev:https": "next dev --experimental-https -H 0.0.0.0",
     "check:contrast": "node scripts/check-contrast.mjs",
-    "check": "npm run typecheck && npm run check:contrast && npm run check:authority",
+    "check": "npm run typecheck && npm run check:contrast && npm run check:authority && npm run check:mobile",
+    "check:mobile": "node scripts/check-mobile-imports.mjs",
     "check:authority": "node scripts/check-authority.mjs"
   },
   "dependencies": {

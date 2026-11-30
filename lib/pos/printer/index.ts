@@ -87,13 +87,23 @@ function nativeAdapter(bridge: NativePrinterBridge): PrinterAdapter {
 }
 
 let cached: PrinterAdapter | undefined;
+let installed: NativePrinterBridge | undefined;
+
+/**
+ * Install the bridge directly, for a native app that has no window to hang
+ * it on (React Native). Checked before window.AscendPrinter.
+ */
+export function setNativePrinter(bridge: NativePrinterBridge): void {
+  installed = bridge;
+  cached = undefined;
+}
 
 export async function getPrinter(force = false): Promise<PrinterAdapter> {
   if (cached && !force) return cached;
 
   // A native shell wins whenever it is present: it reaches the built in
   // roll, which is the reason a merchant bought the handheld.
-  const bridge = typeof window !== "undefined" ? window.AscendPrinter : undefined;
+  const bridge = installed ?? (typeof window !== "undefined" ? window.AscendPrinter : undefined);
   if (bridge) {
     const adapter = nativeAdapter(bridge);
     if (await adapter.isAvailable()) {

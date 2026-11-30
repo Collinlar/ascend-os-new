@@ -11,6 +11,7 @@
 // top of the list under a temporary key, so the same person can be picked
 // again on the next sale.
 
+import { apiUrl } from "@/lib/http";
 import { getMeta, setMeta } from "@/lib/pos/db";
 import { getDeviceToken } from "@/lib/pos/registration";
 import { normalizePhone } from "@/lib/auth/phone";
@@ -48,7 +49,7 @@ export async function pullCustomers(): Promise<boolean> {
   const token = await getDeviceToken();
   if (!token) return false;
   try {
-    const response = await fetch("/api/pos/customers", {
+    const response = await fetch(apiUrl("/api/pos/customers"), {
       headers: { Authorization: `Bearer ${token}` },
       cache: "no-store",
     });

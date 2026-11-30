@@ -3,6 +3,7 @@
 // failures (POS-SYN-005), retries with bounded backoff (OFL-007), and never
 // blocks the Sell screen (POS-SYN-008).
 
+import { apiUrl } from "@/lib/http";
 import {
   getAll,
   getMeta,
@@ -60,7 +61,7 @@ async function reportWatermark(token: string): Promise<void> {
   try {
     const receiptSeqHigh = (await getMeta<number>("receiptSeq")) ?? 0;
     if (receiptSeqHigh === 0) return;
-    await fetch("/api/pos/sync", {
+    await fetch(apiUrl("/api/pos/sync"), {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -120,7 +121,7 @@ export async function drainOutbox(force = false): Promise<SyncOutcome> {
 
       let response: Response;
       try {
-        response = await fetch("/api/pos/sync", {
+        response = await fetch(apiUrl("/api/pos/sync"), {
           method: "POST",
           headers: {
             "Content-Type": "application/json",

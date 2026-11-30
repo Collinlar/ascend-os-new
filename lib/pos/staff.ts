@@ -9,6 +9,7 @@
 // anything owner-level: the terminal is already restricted to selling, and
 // the owner's own session lives on their phone, not here (IDN-007).
 
+import { apiUrl } from "@/lib/http";
 import { getMeta, setMeta } from "./db";
 import { getDeviceToken } from "./registration";
 
@@ -70,7 +71,7 @@ export async function pullRoster(): Promise<boolean> {
   const token = await getDeviceToken();
   if (!token) return false;
   try {
-    const response = await fetch("/api/pos/staff", {
+    const response = await fetch(apiUrl("/api/pos/staff"), {
       headers: { Authorization: `Bearer ${token}` },
       cache: "no-store",
     });

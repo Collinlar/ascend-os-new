@@ -7,6 +7,20 @@
 // crash was reported to the merchant as a connectivity problem. They then
 // check their data bundle, which is fine, and try again, which cannot help.
 
+// Where the API lives. Empty on the web, so "/api/..." stays relative to the
+// page exactly as before. A native app has no page origin, so it sets the
+// server's address once at startup.
+let apiBase = "";
+
+export function setApiBase(url: string): void {
+  apiBase = url.replace(/\/+$/, "");
+}
+
+/** The full address for an API path such as "/api/pos/sync". */
+export function apiUrl(path: string): string {
+  return apiBase + path;
+}
+
 export type ApiResult<T> =
   | { ok: true; data: T }
   | { ok: false; error: string; status?: number; offline?: boolean };

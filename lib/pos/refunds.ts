@@ -6,6 +6,7 @@
 // can be asked with no network, and it names the sale by the till's own
 // reference, which the server turns into the sale (app/api/pos/sync).
 
+import { apiUrl } from "@/lib/http";
 import { newClientRef } from "@/lib/ids";
 import { get, getAll, getMeta, put, setMeta, STORE, type LocalSale, type OutboxItem, type ReturnCondition } from "@/lib/pos/db";
 import { getDeviceToken } from "@/lib/pos/registration";
@@ -141,7 +142,7 @@ export async function pullDecisions(): Promise<boolean> {
   const token = await getDeviceToken();
   if (!token) return false;
   try {
-    const response = await fetch("/api/pos/refunds", { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
+    const response = await fetch(apiUrl("/api/pos/refunds"), { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
     if (!response.ok) return false;
     const data = (await response.json()) as { refunds: RefundDecision[] };
     // A payout this till has queued but not yet sent still counts as paid.

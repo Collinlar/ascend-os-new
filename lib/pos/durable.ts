@@ -29,7 +29,18 @@ declare global {
   }
 }
 
+let installed: NativeStorageBridge | undefined;
+
+/**
+ * Install the bridge directly, for a native app that has no window to hang
+ * it on (React Native). Checked before window.AscendStorage.
+ */
+export function setNativeStorage(native: NativeStorageBridge): void {
+  installed = native;
+}
+
 function bridge(): NativeStorageBridge | undefined {
+  if (installed) return installed;
   return typeof window === "undefined" ? undefined : window.AscendStorage;
 }
 

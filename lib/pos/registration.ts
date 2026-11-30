@@ -2,6 +2,7 @@
 // device, in the local store, and is sent as a Bearer credential on sync
 // and catalogue calls.
 
+import { apiUrl } from "@/lib/http";
 import {
   getAll,
   getMeta,
@@ -58,7 +59,7 @@ export type PairResult =
 
 export async function pairTerminal(code: string): Promise<PairResult> {
   try {
-    const response = await fetch("/api/pos/pair", {
+    const response = await fetch(apiUrl("/api/pos/pair"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -98,7 +99,7 @@ export async function pullCatalogue(): Promise<{ ok: boolean; count: number }> {
   if (!token) return { ok: false, count: 0 };
 
   try {
-    const response = await fetch("/api/pos/catalogue", {
+    const response = await fetch(apiUrl("/api/pos/catalogue"), {
       headers: { Authorization: `Bearer ${token}` },
       // The till is asking precisely because it wants to know what changed.
       cache: "no-store",
