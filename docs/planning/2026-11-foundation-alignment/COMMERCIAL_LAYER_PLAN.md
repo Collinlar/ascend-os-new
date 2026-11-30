@@ -1,0 +1,70 @@
+# Round 5: the commercial layer (plan, 30 November 2026, for Collins to approve)
+
+Sources: the 16 documents in "New commercial layer" (Balance, Pricing and Entitlements v2.0, Trigger and Offer Catalogue v1.0, Setup and Migration v2.0, Growth and Assisted Commerce v1.0, Automation, Intelligence, Assistant, Professional Services, Revenue Model, Commercial Experience spec, GTM v2.0, Phase 6 register) and the design canvas: the new **Ascend commercial kit** page and the redrawn **Ascend Services and Billing** page (five tabs: What you have, Add to your business, Outcome packages, Customer Return checkout, Balance and receipts).
+
+## 1. The holistic view in one paragraph
+
+The documents describe one idea: **the operating platform is free, and Ascend sells help** (setup, reach, repeat work, watching, devices, experts). They all share one commercial core: offer, quote, payment, entitlement, delivery, usage and refund. A single rule engine decides when an offer may be shown. Every service product (Setup, Growth, Automation, Intelligence, Assistant, Professional Services) is a delivery domain that plugs into that core and never builds its own billing. The design turns this into four reusable parts used everywhere: the **offer card**, the **quote sheet**, the **Balance card** and the **purchase status tracker**, plus six entitlement chips (Free, Active, Awaiting approval, Sponsored, Running low, Ended).
+
+## 2. What Ascend already has against the core
+
+| The documents ask for | Ascend today | Gap |
+|---|---|---|
+| Offer registry with versions | `price_book_entry` (0005, extended 0149: section, blurb, offer_mode buy/ask/coming) | No versions; no free alternative, terms, refund or renewal text per offer |
+| Quote with price held, terms, expiry | None. Checkout prices straight from the price book | **New**: quote object |
+| Purchase, funding, entitlement, delivery as separate states | `ascend_order` (requested, paid, cancelled) grants the entitlement on payment | **New**: approval and delivery states; "paid is not running" |
+| Direct payment, MoMo or card | P5 (0153), waits for the Paystack key | Done once the key is set |
+| Ascend Balance, own money and sponsored credit apart, credit first | `balance_entry`, `available_balance` with `restricted_to` (0005, 0025); promotions and messages spend it | Balance cannot pay for a pass or pack yet; no reservations shown; history is per page |
+| Top-up | Bank transfer recorded by admin (0149), MoMo or card (0153) | Legal question, see decision 1 |
+| Dismiss for 14 days on every device | `billing_suggestion_dismissal` (0149), permanent per key | Make it expire at 14 days; one register for every surface |
+| Rule engine T01 to T24, caps (1 a session, 2 a day) | Hand-written suggestions in `loadBillingSuggestions` | **New**: shared offer rules and an exposure log |
+| Usage packs (WhatsApp messages, Smart Setup units) | Messages are charged per send from Balance | **New**: pack with units left, "Running low", pauses at zero |
+| Smart Setup from photos | `/api/shop/catalogue-suggest` on Groq, free and unmetered | Meter accepted items against a pack |
+| Workflows that start only after approval | Document reminders exist, but there are no workflow objects | **New**: workflow, approval, runs, stop |
+| Scheduled summaries (Stock Watch, Pulse) | Expiry and batches (0137), dashboard, relay cron | **New**: report snapshot and inbox |
+| Account Manager | Built (0149) | Done |
+| Control Center: offers, funnel, delivery queue | Admin Payments desk, Revenue | **New**: offer funnel and delivery queue |
+
+So roughly half of the core exists. The new work is quotes, the approval and delivery states, the shared rule engine, usage packs and the first real recurring products.
+
+## 3. Where I push back
+
+1. **Ascend Balance is already live, and the Balance spec says it shouldn't be yet.** Section 7 of Balance v2.0 says no real top-ups until Ghana legal, payments, tax and finance review prepaid value. We already take top-ups (by transfer since 0149, and by MoMo since 0153). The design also makes Balance the *default* way to pay. My view: keep it, because it is Ascend-services-only, never withdrawable, and your own money never expires. Then fold the question into the Act 987 legal advice you're already getting for Paystack, and select Balance by default **only when it covers the whole amount**. Otherwise default to paying directly, so nobody is nudged into topping up.
+2. **Don't sell what can't be delivered.** Customer Return needs WhatsApp sends, and the WhatsApp templates still wait for Meta approval. Stock Watch and Business Pulse need a delivery channel. Every document says to stop selling an offer if it can't be delivered. So I'd build Customer Return to the approved draft, and sell it only once Meta approves. Summaries go to an in-app report inbox first, then WhatsApp.
+3. **Illustrative prices.** The design labels prices "illustrative, pending approval". Our price book holds the prices you approved in round 3. Quotes should show price book amounts, with the illustrative note only on offers you haven't approved. The new ones are Stock Watch GHS 30, Pulse GHS 45, Protect GHS 60, campaign preparation GHS 25 and the 500-message pack GHS 250.
+4. **The AI provider.** CLAUDE.md names the Claude API, but Smart Setup runs on Groq (chosen earlier for cost). The Assistant's daily free question is a Phase 4 pilot with a subsidy budget nobody has set. I'd leave it out of this round.
+
+## 4. Out of this round, on purpose
+
+These are all marked F, or gated on approvals the documents themselves name:
+- Professional services (formalization, bookkeeping, tax).
+- Performance commerce (commission on sales, and custody).
+- The Assistant, and any authorized execution.
+- Split payment (Balance plus direct together).
+- Field partner identity, setup operator grants and commissions (the GTM network). This deserves its own round once you want field agents.
+- Protect My Business monitoring. Cash variance review needs shift data we only partly have.
+
+## 5. Steps
+
+| Step | What | Migration |
+|---|---|---|
+| **K1 Quote core and the kit** | `ascend_quote` (lines from the price book, price held 7 days, terms, the free alternative, funding choice, status); pay a quote from Balance for any eligible offer (sponsored credit first where `restricted_to` allows it), or directly via P5; `ascend_order` gains `approval` and `delivery` states (paid, awaiting approval, running, delivered, ended). React components `OfferCard`, `QuoteSheet`, `BalanceCard`, `PurchaseStatus`, `EntitlementChip`, with the "Balance covers it", "Balance is short" and "sponsored credit first" states. | 0154 |
+| **K2 Services and billing** | `/billing` rebuilt as the five tabs. **What you have**: Free always, Paid and sponsored, usage packs with units left, Coming up, the Account Manager. **Add**: the catalogue by Get set up, Grow, Know and protect, Equip, with filters for Packs, Passes, Devices and Quotes. **Packages**: Get Paid Faster, Run My Team, Stock Watch, Business Pulse, Grow, Get Started, each counting what you already own. **Checkout**: the quote sheet and the tracker. **Balance and receipts**: one ledger of your money, sponsored and reserved, plus receipts. Promotions' Balance page and the new-campaign charge use the same Balance card. | none |
+| **K3 Offer rules** | `offer_rule` registry keyed by T-number; `offer_exposure` log; 14-day dismissal on every device; at most 2 proactive offers a day per business; never on the till, receipts, customer pages, refunds or payment checks. First rules, the ones our data supports today: T01 (3 hand-added products in 24 h), T03 (asked for help), T04 (Shop published), T07 (a checkout problem the team reported), T11 (expiry dates inside 14 days), T13 (2 or more overdue undisputed invoices), T15 (inactive identified customers with consent), T16 (3 report visits in 7 days). Cards appear in the matching workspace, each with its free path. | 0155 |
+| **K4 Usage packs and Smart Setup units** | Packs with units, "Running low" under 20%, pausing at zero and never charging. WhatsApp messages draw on a pack before the Balance. Smart Setup counts **accepted** items only (retries and rejected drafts are free), with the GHS 10 starter. | 0156 |
+| **K5 Workflows** | `workflow`, `workflow_approval` (hash of what, who, when, cap, end date), `workflow_run`; approve, pause, stop, run history. First templates: invoice follow-up (stops on payment or dispute), recurring invoice draft (prepared on the 1st, you send it), booking reminder. Customer Return built as a draft workflow, sellable once Meta approves the template. | 0157 |
+| **K6 Stock Watch and Business Pulse** | `report_snapshot` with period, coverage and as-of time; weekly runs on the relay cron; an in-app report inbox; free essentials (expired-stock warning, daily Pulse) never gated. Unknown is shown as unknown, not zero. | 0158 |
+| **K7 Control Center** | Offers: rules, eligible, shown, dismissed, quoted, paid, delivered. Delivery queue: paid but awaiting approval or not delivered, by age. Pausing an offer stops new quotes and keeps what was bought. | none |
+
+Each step runs the usual loop: PGlite test the migration, live test with ZZ data before it, you run it by hand, live test after, then commit locally.
+
+## 6. Decisions for Collins
+
+1. **Balance**: keep top-ups on, with the Balance as the default only when it covers the total, and the prepaid question added to the Act 987 legal advice (recommended)? Or pause top-ups until the review?
+2. **Prices to approve for sale**: Stock Watch GHS 30 / 30 days, Business Pulse GHS 45 / 30 days, campaign preparation GHS 25, WhatsApp 500 messages GHS 250, AI Smart Setup starter GHS 10. Approve these, change them, or leave them marked illustrative and unbuyable?
+3. **Customer Return**: build it now and sell only after Meta approves the template (recommended), or hold it entirely?
+4. **Summary delivery**: start with the in-app report inbox and add WhatsApp after Meta approves (recommended), or wait for WhatsApp?
+5. **Quote hold**: price held 7 days, as drawn (recommended)?
+6. **Proactive caps**: 2 a day per business and 14-day dismissal on every device, as the documents propose (recommended)?
+7. **Assistant and field partner network**: leave both to later rounds (recommended)?
+8. **Order**: K1 to K7 as listed (recommended), or Services and billing (K2) first on the existing data, with quotes after?
