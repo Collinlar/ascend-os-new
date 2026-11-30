@@ -193,11 +193,12 @@ export default async function GetPage({ params, searchParams }: { params: { sku:
           <Card>
             {waiting ? (
               <div className="flex flex-col gap-3">
+                {waiting.onlineStatus === "needs_a_person" && (
+                  <p className="rounded-[12px] bg-gold-light px-3 py-2 text-[13px] text-ink">Paystack took a payment for this order that Ascend is checking. You do not need to pay again.</p>
+                )}
                 {online && (
                   <>
-                    {waiting.onlineStatus === "needs_a_person" ? (
-                      <p className="rounded-[12px] bg-gold-light px-3 py-2 text-[13px] text-ink">Paystack took a payment for this order that Ascend is checking. You do not need to pay again.</p>
-                    ) : (
+                    {waiting.onlineStatus === "needs_a_person" ? null : (
                       <>
                         {(waiting.onlineStatus === "failed" || waiting.onlineStatus === "abandoned") && (
                           <p className="text-[13px] text-neutral-700">Your last payment did not go through. Nothing was charged.</p>
