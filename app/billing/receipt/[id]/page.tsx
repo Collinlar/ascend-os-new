@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 // A receipt for something paid to Ascend (round 3, P4). Only for the
 // business's own paid orders; printing saves it as a PDF.
 
-const PAID_WITH: Record<string, string> = { bank_transfer: "Bank transfer", momo: "MoMo", cash: "Cash", card: "Card", momo_online: "MoMo, through Paystack", card_online: "Card, through Paystack" };
+const PAID_WITH: Record<string, string> = { bank_transfer: "Bank transfer", momo: "MoMo", cash: "Cash", card: "Card", momo_online: "MoMo, through Paystack", card_online: "Card, through Paystack", balance: "your Ascend Balance" };
 
 export default async function ReceiptPage({ params }: { params: { id: string } }) {
   await checkPageAccess("/billing");
@@ -30,11 +30,23 @@ export default async function ReceiptPage({ params }: { params: { id: string } }
   if (!/^[0-9a-f-]{36}$/.test(params.id)) notFound();
   const db = supabaseServer();
   const [{ data: o }, { data: look }, { data: biz }] = await Promise.all([
-    db.from("ascend_order").select("id, reference, kind, description, amount, currency_code, status, paid_with, payment_reference, recorded_at").eq("id", params.id).eq("business_id", workspace.businessId).maybeSingle(),
+    db
+      .from("ascend_order")
+      .select("id, reference, kind, description, amount, currency_code, status, paid_with, payment_reference, recorded_at, delivery_status")
+      .eq("id", params.id)
+      .eq("business_id", workspace.businessId)
+      .maybeSingle()
+      .then((r) =>
+        // Before 0154 there is no delivery state.
+        r.error
+          ? db.from("ascend_order").select("id, reference, kind, description, amount, currency_code, status, paid_with, payment_reference, recorded_at").eq("id", params.id).eq("business_id", workspace.businessId).maybeSingle()
+          : r
+      ),
     db.from("document_branding").select("trading_name, tin, email, address_line").eq("business_id", workspace.businessId).maybeSingle(),
     db.from("business").select("name").eq("id", workspace.businessId).maybeSingle(),
   ]);
   if (!o || o.status !== "paid") notFound();
+  const delivery = (o as { delivery_status?: string | null }).delivery_status ?? null;
 
   return (
     <ModulePage identity={MODULES.billing} title="Receipt">
@@ -84,6 +96,19 @@ export default async function ReceiptPage({ params }: { params: { id: string } }
           Paid by {PAID_WITH[o.paid_with as string] ?? "transfer"}
           {o.payment_reference ? `, reference ${o.payment_reference as string}` : ""}. Paid to Ascend, never from your sales.
         </p>
+        {o.kind === "purchase" && (
+          <p className="mt-2 text-[12.5px] text-neutral-600">
+            Delivery:{" "}
+            {delivery === "awaiting_approval"
+              ? "paid, and waiting for the owner's approval before it runs"
+              : delivery === "preparing"
+                ? "being prepared by Ascend"
+                : delivery === "delivered"
+                  ? "delivered"
+                  : "running"}
+            . This receipt shows payment, not delivery. If Ascend does not deliver, the money goes back to where it came from.
+          </p>
+        )}
       </article>
     </ModulePage>
   );

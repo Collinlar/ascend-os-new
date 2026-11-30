@@ -51,6 +51,11 @@ export interface Order {
   /** Paying in the app (P5): started, failed, abandoned, needs_a_person. */
   onlineStatus: string | null;
   providerReference: string | null;
+  /** From 0154: the quote it was paid against, and how it is delivered. */
+  quoteId: string | null;
+  /** awaiting_approval, preparing, running, delivered; null for a top-up or before payment. */
+  deliveryStatus: string | null;
+  approvedAt: string | null;
 }
 
 export interface Suggestion {
@@ -138,14 +143,24 @@ export async function loadBilling(businessId: string): Promise<BillingData> {
     ready
       ? db
           .from("ascend_order")
-          .select("id, reference, kind, description, amount, status, requested_at, paid_with, recorded_at, online_status, provider_reference, entry:price_book_entry_id(sku)")
+          .select("id, reference, kind, description, amount, status, requested_at, paid_with, recorded_at, online_status, provider_reference, quote_id, delivery_status, approved_at, entry:price_book_entry_id(sku)")
           .eq("business_id", businessId)
           .order("requested_at", { ascending: false })
           .limit(100)
           .then((r) =>
-            // Before 0153 there is no online payment to read.
+            // Before 0154 there is no delivery state; before 0153 no online payment.
             r.error
-              ? db.from("ascend_order").select("id, reference, kind, description, amount, status, requested_at, paid_with, recorded_at, entry:price_book_entry_id(sku)").eq("business_id", businessId).order("requested_at", { ascending: false }).limit(100)
+              ? db
+                  .from("ascend_order")
+                  .select("id, reference, kind, description, amount, status, requested_at, paid_with, recorded_at, online_status, provider_reference, entry:price_book_entry_id(sku)")
+                  .eq("business_id", businessId)
+                  .order("requested_at", { ascending: false })
+                  .limit(100)
+                  .then((r2) =>
+                    r2.error
+                      ? db.from("ascend_order").select("id, reference, kind, description, amount, status, requested_at, paid_with, recorded_at, entry:price_book_entry_id(sku)").eq("business_id", businessId).order("requested_at", { ascending: false }).limit(100)
+                      : r2
+                  )
               : r
           )
       : Promise.resolve({ data: [] as unknown[] }),
@@ -243,6 +258,10 @@ export async function loadBilling(businessId: string): Promise<BillingData> {
     recordedAt: (o.recorded_at as string) ?? null,
     onlineStatus: (o.online_status as string) ?? null,
     providerReference: (o.provider_reference as string) ?? null,
+    quoteId: (o.quote_id as string) ?? null,
+    // Bought before 0154: a paid purchase switched on when paid.
+    deliveryStatus: (o.delivery_status as string) ?? (o.status === "paid" && o.kind === "purchase" ? "running" : null),
+    approvedAt: (o.approved_at as string) ?? null,
   }));
   const paidThisYear = orderRows.filter((o) => o.status === "paid" && (o.recordedAt ?? "") >= yearStart).reduce((n, o) => n + o.amount, 0);
 

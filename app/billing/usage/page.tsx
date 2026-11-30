@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 // for this month, every order and payment to Ascend with its receipt, how
 // the business pays Ascend, and the details on its receipts.
 
-const PAID_WITH: Record<string, string> = { bank_transfer: "Bank transfer", momo: "MoMo", cash: "Cash", card: "Card", momo_online: "MoMo, in the app", card_online: "Card, in the app" };
+const PAID_WITH: Record<string, string> = { bank_transfer: "Bank transfer", momo: "MoMo", cash: "Cash", card: "Card", momo_online: "MoMo, in the app", card_online: "Card, in the app", balance: "Ascend Balance" };
 
 export default async function UsagePage() {
   await checkPageAccess("/billing");

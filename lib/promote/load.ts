@@ -55,6 +55,12 @@ export interface BalanceSplit {
   sponsored: number;
   sponsor: { name: string; until: string | null; given: number; givenAt: string } | null;
   entries: Array<{ id: string; at: string; kind: string; amount: number; what: string; after: number }>;
+  /** What live and submitted campaigns may still spend (K1, 0154). */
+  reserved: number;
+  /** Own money that can pay for an Ascend service now, after reservations. */
+  ownAvailable: number;
+  /** Everything spendable now: own money plus sponsored credit, after reservations. */
+  available: number;
 }
 
 /** The design's name for what a campaign promotes. */
@@ -180,13 +186,32 @@ export async function loadBalance(businessId: string): Promise<BalanceSplit> {
     });
   }
   const total = Math.round(running * 100) / 100;
-  const sponsored = Math.max(0, Math.min(total, Math.round((sponsoredIn - promoSpend) * 100) / 100));
+  let sponsored = Math.max(0, Math.min(total, Math.round((sponsoredIn - promoSpend) * 100) / 100));
+  let own = Math.max(0, Math.round((total - sponsored) * 100) / 100);
+  let reserved = 0;
+  let ownAvailable = own;
+  let available = total;
+  // From 0154 the database works out the pots, the same way it checks a
+  // Balance payment: ended credit is not spendable, and live campaigns
+  // hold what they may still spend.
+  const pots = await db.rpc("balance_pots", { p_business: businessId });
+  if (!pots.error && pots.data) {
+    const p = pots.data as Record<string, number | string>;
+    sponsored = n(p.sponsored);
+    own = n(p.own);
+    reserved = n(p.reserved);
+    ownAvailable = n(p.own_available);
+    available = n(p.available);
+  }
   return {
     total,
-    own: Math.max(0, Math.round((total - sponsored) * 100) / 100),
+    own,
     sponsored,
     sponsor: sponsored > 0 ? sponsor : null,
     entries: entries.reverse(),
+    reserved,
+    ownAvailable,
+    available,
   };
 }
 

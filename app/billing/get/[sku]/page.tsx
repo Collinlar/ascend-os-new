@@ -3,7 +3,12 @@ import { notFound } from "next/navigation";
 import { ModulePage } from "@/components/shell/Module";
 import { EmptyState } from "@/components/shell/Page";
 import { Card, Pill, day } from "@/components/billing/Parts";
-import { AskForIt, CancelOrder, PayOnline, TopUpPicker } from "@/components/billing/BillingActions";
+import { ApproveOrder, AskForIt, CancelOrder, PayOnline, TopUpPicker } from "@/components/billing/BillingActions";
+import { BalanceCard, PurchaseStatus, purchaseSteps } from "@/components/commercial/Kit";
+import { QuoteSheet } from "@/components/commercial/QuoteSheet";
+import { openQuote, type QuoteResult } from "@/lib/billing/quote";
+import { currentPersonId } from "@/lib/auth/session";
+import { activeMembership } from "@/lib/auth/active-business";
 import { confirmOnlinePayment, onlinePaymentsReady } from "@/lib/billing/pay-online";
 import { MODULES } from "@/lib/nav/modules";
 import { currentWorkspace } from "@/lib/nav/workspace";
@@ -13,9 +18,10 @@ import { ascendWhatsApp, bankDetails, ghs, loadBilling, type Offer } from "@/lib
 export const dynamic = "force-dynamic";
 
 // Getting something from Ascend (round 3, P4), the design's checkout:
-// what it is, how long, the summary, and how to pay. MoMo and card in the
-// app wait for Paystack (decision 6); until then the business asks here,
-// pays Ascend by transfer quoting the reference, and Ascend records it.
+// what it is, how long, and how to pay. From K1 (0154) the business sees a
+// quote first, its price held for seven days, and pays it from the Balance
+// or directly (MoMo or card through Paystack, P5, or a transfer Ascend
+// records). Paid, approved and running are shown as separate steps.
 
 const INCLUDES: Record<string, string[]> = {
   documents_plus: [
@@ -65,6 +71,40 @@ export default async function GetPage({ params, searchParams }: { params: { sku:
   const justPaid = d.orders.find((o) => o.status === "paid" && (topUp ? o.kind === "top_up" : o.sku === params.sku) && o.recordedAt && Date.now() - new Date(o.recordedAt).getTime() < 7 * 864e5);
   const bands = offer?.productSet ? d.offers.filter((o) => o.productSet === offer.productSet && o.mode === "buy") : [];
   const bank = bankDetails();
+
+  // The quote, for something that can be bought here and is not already
+  // waiting for a payment. Before 0154 there is no quote: the P4 way stays.
+  let quoted: QuoteResult | null = null;
+  if (!topUp && offer && offer.mode === "buy" && d.ready && !waiting) {
+    const personId = await currentPersonId();
+    const m = personId ? await activeMembership<{ id: string; business_id: string }>(personId, "id, business_id") : null;
+    quoted = m && m.business_id === workspace.businessId ? await openQuote(workspace.businessId, m.id, offer.sku) : { ok: false, why: "denied" };
+  }
+  const quote = quoted && quoted.ok ? quoted.quote : null;
+  const deliveryOf = (s: string | null) => (s === "awaiting_approval" ? "needs_approval" : s === "preparing" || s === "delivered" ? "prepared" : "switches_on");
+  const status = topUp
+    ? null
+    : justPaid
+      ? purchaseSteps({
+          delivery: deliveryOf(justPaid.deliveryStatus),
+          paid: true,
+          paidDetail: `Receipt ${justPaid.reference}`,
+          deliveryStatus: justPaid.deliveryStatus,
+          approvedAt: justPaid.approvedAt,
+          quoteDetail: "Accepted",
+        })
+      : waiting
+        ? purchaseSteps({ delivery: "switches_on", paid: false, quoteDetail: "Accepted" })
+        : quote
+          ? purchaseSteps({ delivery: quote.delivery, paid: false })
+          : null;
+  const balanceFigures = {
+    available: d.balance.available,
+    own: d.balance.own,
+    sponsored: d.balance.sponsored,
+    reserved: d.balance.reserved,
+    sponsorUntil: d.balance.sponsor?.until ?? null,
+  };
   const wa = ascendWhatsApp(d.manager, waiting ? `Hello, this is ${d.businessName}. About my order ${waiting.reference}.` : `Hello, this is ${d.businessName}.`);
 
   return (
@@ -94,18 +134,37 @@ export default async function GetPage({ params, searchParams }: { params: { sku:
           )}
           {justPaid && (
             <Card className="border-success-ink/30 bg-success-tint">
-              <strong className="font-heading text-[17px] text-success-ink">{topUp ? `${ghs(justPaid.amount)} is in your Balance` : `${name} is on`}</strong>
+              <strong className="font-heading text-[17px] text-success-ink">
+                {topUp
+                  ? `${ghs(justPaid.amount)} is in your Balance`
+                  : justPaid.deliveryStatus === "awaiting_approval"
+                    ? `${name} is paid, and waits for your approval`
+                    : justPaid.deliveryStatus === "preparing"
+                      ? `${name} is paid. Ascend is preparing it`
+                      : `${name} is on`}
+              </strong>
               <p className="mt-1 text-[13.5px] text-ink">
-                {justPaid.paidWith === "momo_online" || justPaid.paidWith === "card_online" ? "Paid" : "Ascend recorded your payment"} on {day(justPaid.recordedAt as string)}. Receipt {justPaid.reference}.{" "}
+                {justPaid.paidWith === "balance"
+                  ? "Paid from your Balance"
+                  : justPaid.paidWith === "momo_online" || justPaid.paidWith === "card_online"
+                    ? "Paid"
+                    : "Ascend recorded your payment"}{" "}
+                on {day(justPaid.recordedAt as string)}. Receipt {justPaid.reference}.{" "}
                 <Link href={`/billing/receipt/${justPaid.id}`} className="font-semibold text-teal-700 underline-offset-2 hover:underline">Open the receipt</Link>
               </p>
+              {!topUp && justPaid.deliveryStatus === "awaiting_approval" && (
+                <div className="mt-3 max-w-[320px]">
+                  <p className="mb-2 text-[13px] text-ink">Nothing runs until you approve it.</p>
+                  <ApproveOrder businessId={workspace.businessId} orderId={justPaid.id} />
+                </div>
+              )}
             </Card>
           )}
 
           <Card>
             <h2 className="font-heading text-[18px] font-bold text-ink-heading">{name}</h2>
             <p className="mt-1 text-[13.5px] text-neutral-600">
-              {topUp ? "Pays for Discover promotion. Your sales and settlements are never touched." : offer?.blurb}
+              {topUp ? "Pays for Ascend services: promotion, passes and packs. Your sales and settlements are never touched." : offer?.blurb}
             </p>
             {offer?.active && (
               <p className="mt-2 text-[13.5px] font-semibold text-success-ink">
@@ -123,6 +182,14 @@ export default async function GetPage({ params, searchParams }: { params: { sku:
               </ul>
             )}
           </Card>
+
+          {status && (
+            <Card>
+              <h2 className="mb-3 font-heading text-base font-bold text-ink-heading">Where this purchase is</h2>
+              <PurchaseStatus steps={status.steps} current={status.current} />
+              <p className="mt-3 text-[12.5px] text-neutral-500">Payment and delivery are separate. A receipt shows payment, never that something was delivered.</p>
+            </Card>
+          )}
 
           {topUp ? (
             !waiting && (
@@ -156,6 +223,36 @@ export default async function GetPage({ params, searchParams }: { params: { sku:
         </div>
 
         <div className="flex min-w-0 flex-col gap-4">
+          {quote ? (
+            <>
+              <QuoteSheet
+                businessId={workspace.businessId}
+                quote={{
+                  id: quote.id,
+                  reference: quote.reference,
+                  title: `${name} quote`,
+                  lines: quote.lines,
+                  amount: quote.amount,
+                  heldUntil: quote.heldUntil,
+                  terms: quote.terms,
+                  freeAlternative: quote.freeAlternative,
+                  freeAlternativeHref: quote.freeAlternativeHref,
+                }}
+                ownAvailable={d.balance.ownAvailable}
+                sponsored={d.balance.sponsored}
+                online={online}
+                returnPath={`/billing/get/${params.sku}`}
+              />
+              <BalanceCard b={balanceFigures} compact />
+            </>
+          ) : quoted && !quoted.ok && quoted.why === "denied" ? (
+            <Card>
+              <h2 className="font-heading text-base font-bold text-ink-heading">Ask an owner to review it</h2>
+              <p className="mt-1 text-[13.5px] text-neutral-700">Only someone who manages this business&apos;s settings can buy for it. They see the same price here.</p>
+            </Card>
+          ) : (
+          <>
+          {topUp && <BalanceCard b={balanceFigures} compact />}
           <Card>
             <h2 className="font-heading text-base font-bold text-ink-heading">Summary</h2>
             {topUp ? (
@@ -249,6 +346,8 @@ export default async function GetPage({ params, searchParams }: { params: { sku:
               </div>
             )}
           </Card>
+          </>
+          )}
         </div>
       </div>
     </ModulePage>

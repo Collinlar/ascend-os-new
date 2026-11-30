@@ -1,6 +1,7 @@
 // Plans and billing (round 3, P4): ask Ascend for something or a top-up,
-// cancel what was asked for, or hide a suggestion. Paying in the app waits
-// for Paystack; an order is paid by transfer and recorded by Ascend.
+// cancel what was asked for, or hide a suggestion. P5 pays an order online.
+// K1 (0154): pay a held quote from the Balance or directly, and approve
+// something that waits for the owner before it runs.
 
 import { NextRequest, NextResponse } from "next/server";
 import { deniedByDatabase } from "@/lib/authority/denied";
@@ -14,7 +15,10 @@ import { startOnlinePayment } from "@/lib/billing/pay-online";
 export const dynamic = "force-dynamic";
 
 interface Body {
-  action?: "request" | "cancel" | "dismiss" | "pay_online";
+  action?: "request" | "cancel" | "dismiss" | "pay_online" | "pay_quote" | "approve";
+  /** pay_quote (K1): the held quote, paid from the Balance or directly. */
+  quoteId?: string;
+  funding?: "balance" | "direct";
   /** pay_online (P5): where Paystack sends them back, on this site only. */
   returnPath?: string;
   businessId?: string;
@@ -74,6 +78,48 @@ async function handlePOST(request: NextRequest) {
       return NextResponse.json({ error: hit?.[1] ?? "That did not go through. Tap again." }, { status: hit?.[2] ?? 500 });
     }
     return NextResponse.json(data);
+  }
+
+  if (body.action === "pay_quote") {
+    if (!body.quoteId) return NextResponse.json({ error: "We could not tell which quote." }, { status: 422 });
+    const funding = body.funding === "balance" ? "balance" : "direct";
+    const { data, error } = await db.rpc("pay_ascend_quote", {
+      p: { business_id: business, actor_membership_id: membership.id, quote_id: body.quoteId, funding },
+    });
+    if (error) {
+      const denied = deniedByDatabase(error);
+      if (denied) return denied;
+      const short = /balance_short: ([\d.]+)/.exec(error.message);
+      if (short) {
+        return NextResponse.json({ error: `Your Balance has GHS ${Number(short[1]).toLocaleString("en-GB")} you can use here. Top up, or pay directly.` }, { status: 409 });
+      }
+      const waiting = /order_waiting: (\S+)/.exec(error.message);
+      if (waiting) {
+        return NextResponse.json({ error: `A payment for order ${waiting[1]} is already under way. Wait for it to be confirmed, so you are not charged twice.` }, { status: 409 });
+      }
+      const said: Array<[RegExp, string, number]> = [
+        [/quote_expired/, "This price is no longer held. Refresh the page to see the current price.", 409],
+        [/quote_not_open/, "This quote was already used. Refresh the page to see where it is.", 409],
+        [/quote_not_found/, "We could not find that quote. Refresh the page.", 404],
+        [/function .* does not exist|Could not find the function/, "Paying from a quote switches on after this week's update.", 503],
+      ];
+      const hit = said.find(([re]) => re.test(error.message));
+      return NextResponse.json({ error: hit?.[1] ?? "That did not go through. Tap again." }, { status: hit?.[2] ?? 500 });
+    }
+    return NextResponse.json(data);
+  }
+
+  if (body.action === "approve") {
+    if (!body.orderId) return NextResponse.json({ error: "We could not tell which purchase." }, { status: 422 });
+    const { error } = await db.rpc("approve_ascend_order", { p: { business_id: business, actor_membership_id: membership.id, order_id: body.orderId } });
+    if (error) {
+      const denied = deniedByDatabase(error);
+      if (denied) return denied;
+      if (/order_not_awaiting_approval/.test(error.message)) return NextResponse.json({ error: "This is not waiting for your approval any more. Refresh the page." }, { status: 409 });
+      if (/order_not_found/.test(error.message)) return NextResponse.json({ error: "We could not find that purchase." }, { status: 404 });
+      return NextResponse.json({ error: "That did not go through. Tap again." }, { status: 500 });
+    }
+    return NextResponse.json({ approved: true });
   }
 
   if (body.action === "pay_online") {

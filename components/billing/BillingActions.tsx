@@ -112,6 +112,33 @@ export function AskForIt({ businessId, sku, label, topUp, online, returnPath = "
   );
 }
 
+/** The owner approves something that was paid but waits for them (K1). */
+export function ApproveOrder({ businessId, orderId, label = "Approve it so it starts" }: { businessId: string; orderId: string; label?: string }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <div className="flex flex-col gap-2">
+      <button
+        type="button"
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true);
+          setError(null);
+          const r = await post({ action: "approve", businessId, orderId });
+          setBusy(false);
+          if (!r.ok) return setError((r.data.error as string) ?? "That did not go through. Tap again.");
+          router.refresh();
+        }}
+        className={`${primaryAction} justify-center`}
+      >
+        {busy ? "Approving" : label}
+      </button>
+      {error && <p role="alert" className="text-[13px] text-danger-ink">{error}</p>}
+    </div>
+  );
+}
+
 export function CancelOrder({ businessId, orderId }: { businessId: string; orderId: string }) {
   const router = useRouter();
   const [sure, setSure] = useState(false);

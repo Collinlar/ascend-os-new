@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 // an order is recorded as a top-up.
 
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { timeZone: "Africa/Accra", day: "numeric", month: "short", year: "numeric" });
-const PAID_WITH: Record<string, string> = { bank_transfer: "Bank transfer", momo: "MoMo", cash: "Cash", card: "Card", momo_online: "MoMo online", card_online: "Card online" };
+const PAID_WITH: Record<string, string> = { bank_transfer: "Bank transfer", momo: "MoMo", cash: "Cash", card: "Card", momo_online: "MoMo online", card_online: "Card online", balance: "Balance" };
 
 export default async function AdminBilling() {
   const admin = await currentAdmin();
