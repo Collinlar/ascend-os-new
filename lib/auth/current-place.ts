@@ -1,4 +1,4 @@
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 
 // Which of the business's places you are looking at (Modules M1).
 //
@@ -10,7 +10,12 @@ import { cookies } from "next/headers";
 const COOKIE_NAME = "ascend_place";
 const DAYS = 30;
 
+// The Mobile App's equivalent of the cookie (see current-business.ts).
+export const PLACE_HEADER = "x-ascend-place";
+
 export function currentPlaceChoice(): string | null {
+  const fromHeader = headers().get(PLACE_HEADER)?.trim();
+  if (fromHeader) return fromHeader;
   return cookies().get(COOKIE_NAME)?.value ?? null;
 }
 

@@ -162,6 +162,12 @@ export const ROUTE_POLICY: Record<string, Partial<Record<Method, Policy>>> = {
     POST: member("body", { permission: ["staff.manage"], capability: ["pos.tills"], location: "body" }),
     DELETE: member({ table: "device_registration", bodyField: "deviceId" }, { permission: ["staff.manage"], capability: ["pos.tills"] }),
   },
+  // The Mobile App making the owner's own phone a till. Selling on your own
+  // phone is pos.sell, so a business that has not been sold till management
+  // can still use the free Mobile POS (Mobile App PRD §11, §23).
+  "devices/this-phone": {
+    POST: member("body", { permission: ["staff.manage"], capability: ["pos.sell"], location: "body" }),
+  },
 
   // ----- catalogue and stock -----
   "catalogue/items": {

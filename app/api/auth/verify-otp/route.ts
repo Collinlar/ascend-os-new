@@ -51,7 +51,12 @@ async function handlePOST(request: NextRequest) {
   // back, or a server side fault leaves the person holding a code the
   // system now refuses (SEC-003).
   try {
-    return await completeSignIn(body, phone.e164!, verified.challengeId);
+    return await completeSignIn(
+      body,
+      phone.e164!,
+      verified.challengeId,
+      isMobileClient(request)
+    );
   } catch {
     await releaseOtpChallenge(verified.challengeId);
     return NextResponse.json(
@@ -64,10 +69,18 @@ async function handlePOST(request: NextRequest) {
   }
 }
 
+// The Mobile App says so in a header. It gets the session token in the
+// reply, to keep in the phone's secure store, instead of a cookie. Only the
+// caller who just proved they hold the WhatsApp code ever sees it.
+function isMobileClient(request: NextRequest): boolean {
+  return request.headers.get("x-ascend-client") === "mobile";
+}
+
 async function completeSignIn(
   body: { fullName?: string; intent?: "signin" | "signup" },
   phoneE164: string,
-  challengeId: string
+  challengeId: string,
+  mobile: boolean
 ) {
   const db = supabaseServer();
   const { data: existing } = await db
@@ -128,7 +141,10 @@ async function completeSignIn(
     isNew = true;
   }
 
-  await createSession(personId);
+  const sessionToken = await createSession(personId, {
+    cookie: !mobile,
+    channel: mobile ? "mobile_app" : "business_web",
+  });
 
   // Existing members go straight to their businesses; new people continue
   // to business creation.
@@ -152,6 +168,7 @@ async function completeSignIn(
     // Named, because somebody holding two businesses has to be asked which
     // one they came here for rather than dropped into whichever sorts first.
     businesses,
+    ...(mobile ? { sessionToken } : {}),
   });
 }
 

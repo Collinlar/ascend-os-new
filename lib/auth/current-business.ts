@@ -1,4 +1,4 @@
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 
 // Which of your businesses you are looking at.
 //
@@ -15,7 +15,14 @@ import { cookies } from "next/headers";
 const COOKIE_NAME = "ascend_business";
 const DAYS = 30;
 
+// The Mobile App has no cookie jar it can rely on, so it names its choice
+// in a header instead. Same rule as the cookie: a selector, never proof of
+// membership, and every read revalidates it.
+export const BUSINESS_HEADER = "x-ascend-business";
+
 export function currentBusinessChoice(): string | null {
+  const fromHeader = headers().get(BUSINESS_HEADER)?.trim();
+  if (fromHeader) return fromHeader;
   return cookies().get(COOKIE_NAME)?.value ?? null;
 }
 
