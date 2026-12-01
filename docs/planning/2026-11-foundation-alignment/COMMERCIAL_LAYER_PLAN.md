@@ -68,3 +68,15 @@ Each step runs the usual loop: PGlite test the migration, live test with ZZ data
 6. **Proactive caps**: 2 a day per business and 14-day dismissal on every device, as the documents propose (recommended)?
 7. **Assistant and field partner network**: leave both to later rounds (recommended)?
 8. **Order**: K1 to K7 as listed (recommended), or Services and billing (K2) first on the existing data, with quotes after?
+
+## 7. Approved (30 November 2026), and what was built
+
+All eight decisions approved as recommended.
+
+### K1 Quote core and the kit (done, 1 December 2026; 0154 run on live)
+
+- **0154**: the price book carries each offer's terms, its free alternative and how it is delivered (switches on, needs the owner's approval, or prepared by Ascend). `ascend_quote` holds the price and lines for 7 days; opening the same offer again returns the held quote at the held price. `balance_pots` splits the Balance into own money, sponsored credit (Discover only, used first; credit that has ended is not spendable) and what live or submitted campaigns may still spend (reserved from sponsored credit first). `pay_ascend_quote` pays a held quote from own money in the Balance (one spend at a time per business) or makes the order that MoMo, card or a transfer then pays. A payment already under way is never paid again from the Balance; an unpaid transfer order is cancelled when the Balance pays instead. `ascend_order` keeps payment and delivery apart: awaiting approval, preparing, running, delivered; `approve_ascend_order` (owner) and `record_ascend_delivery` (admin).
+- **The kit** (`components/commercial/`): `QuoteSheet` (Balance covers it, Balance is short with Top up and Pay directly instead, paying directly; the Balance is chosen first only when it covers the whole price), `BalanceCard`, `PurchaseStatus` with `purchaseSteps`, `EntitlementChip` (six states), `OfferCard` (placed in K3).
+- **Pages**: the checkout (`/billing/get/[sku]`) shows the quote, the tracker and the Balance card, and an approve button for anything that waits for the owner; the receipt says how it was paid and the delivery state, apart; usage, receipt and the admin desk name "Ascend Balance". The top-up page says the Balance pays for any Ascend service.
+- Tested: PGlite 28/28 (0154 applied twice). Live before 0154, 5/5. After 0154, 20/20 on live: a held quote with terms and the free way, an empty Balance never chosen first, the Balance refusing when short, a top-up recorded by a temporary ZZ admin (removed), paid from the Balance and running, the same quote refused twice, own money GHS 140 after, the receipt and usage, an expired quote refused, paying directly giving a reference; then the page at 375 and 1440 with no sideways scroll and every control at least 44px. ZZ data removed.
+- Noted for K3: the old Counter Register suggestion fires on high sales; T07 says only on a reported checkout problem, never because sales are high.
