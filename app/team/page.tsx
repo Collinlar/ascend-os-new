@@ -12,6 +12,7 @@ import {EmptyState} from "@/components/shell/Page";
 import TeamDirectory, { type TeamRow } from "@/components/office/TeamDirectory";
 import Locations, { type LocationRow } from "@/components/office/Locations";
 import { checkPageAccess } from "@/lib/authority/page";
+import { OfferSlot } from "@/components/commercial/OfferSlot";
 
 export const dynamic = "force-dynamic";
 
@@ -292,6 +293,8 @@ export default async function Team({ searchParams }: { searchParams: { add?: str
           </div>
         </div>
       )}
+      {/* An offer, if the rules allow one (K3). After the work, never before it. */}
+      <OfferSlot surface="team" className="mt-4" />
     </ModulePage>
   );
 }

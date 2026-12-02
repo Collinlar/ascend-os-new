@@ -15,7 +15,13 @@ import { startOnlinePayment } from "@/lib/billing/pay-online";
 export const dynamic = "force-dynamic";
 
 interface Body {
-  action?: "request" | "cancel" | "dismiss" | "pay_online" | "pay_quote" | "approve";
+  action?: "request" | "cancel" | "dismiss" | "pay_online" | "pay_quote" | "approve" | "report_checkout";
+  /** dismiss (K3): the offer rule, for the record, and where it was dismissed. */
+  ruleId?: string;
+  surface?: string;
+  /** report_checkout (K3): the place and what slows checkout down. */
+  locationId?: string;
+  note?: string;
   /** pay_quote (K1): the held quote, paid from the Balance or directly. */
   quoteId?: string;
   funding?: "balance" | "direct";
@@ -51,9 +57,30 @@ async function handlePOST(request: NextRequest) {
     if (!/^[a-z0-9_:-]{2,80}$/.test(key)) return NextResponse.json({ error: "We could not tell which suggestion." }, { status: 422 });
     const { error } = await db
       .from("billing_suggestion_dismissal")
-      .upsert({ business_id: business, suggestion_key: key, dismissed_by: membership.id }, { onConflict: "business_id,suggestion_key" });
+      // Dated now: a dismissal hides the offer for 14 days on every device (K3).
+      .upsert({ business_id: business, suggestion_key: key, dismissed_by: membership.id, dismissed_at: new Date().toISOString() }, { onConflict: "business_id,suggestion_key" });
     if (error) return NextResponse.json({ error: "That did not go through. Tap again." }, { status: 500 });
+    if (body.ruleId && /^[TA][0-9]{2}$/.test(body.ruleId)) {
+      // Before 0155 there is nowhere to record it; the dismissal still counts.
+      await db.rpc("record_offer_event", { p: { business_id: business, rule_id: body.ruleId, event: "dismissed", surface: (body.surface ?? "").slice(0, 30) } });
+    }
     return NextResponse.json({ dismissed: true });
+  }
+
+  if (body.action === "report_checkout") {
+    const note = (body.note ?? "").trim();
+    if (note.length < 3) return NextResponse.json({ error: "Say a few words about what slows checkout down." }, { status: 422 });
+    const { error } = await db.rpc("report_offer_signal", {
+      p: { business_id: business, actor_membership_id: membership.id, kind: "checkout_friction", location_id: body.locationId ?? "", note: note.slice(0, 300) },
+    });
+    if (error) {
+      const denied = deniedByDatabase(error);
+      if (denied) return denied;
+      if (/location_not_found/.test(error.message)) return NextResponse.json({ error: "We could not find that place. Refresh the page." }, { status: 404 });
+      if (/function .* does not exist|Could not find the function/.test(error.message)) return NextResponse.json({ error: "Reporting this switches on after this week's update." }, { status: 503 });
+      return NextResponse.json({ error: "That did not go through. Tap again." }, { status: 500 });
+    }
+    return NextResponse.json({ reported: true });
   }
 
   if (body.action === "request") {

@@ -2,12 +2,13 @@ import Link from "next/link";
 import { ModulePage } from "@/components/shell/Module";
 import { EmptyState, secondaryAction } from "@/components/shell/Page";
 import { Card, day } from "@/components/billing/Parts";
-import { ApproveOrder, DismissSuggestion } from "@/components/billing/BillingActions";
-import { BalanceCard, EntitlementChip, OfferCard, type EntitlementState } from "@/components/commercial/Kit";
+import { ApproveOrder } from "@/components/billing/BillingActions";
+import { BalanceCard, EntitlementChip, type EntitlementState } from "@/components/commercial/Kit";
+import { OfferSlot } from "@/components/commercial/OfferSlot";
 import { MODULES, billingTabs } from "@/lib/nav/modules";
 import { currentWorkspace } from "@/lib/nav/workspace";
 import { checkPageAccess } from "@/lib/authority/page";
-import { ascendWhatsApp, ghs, loadBilling, loadBillingSuggestions } from "@/lib/billing/load";
+import { ascendWhatsApp, ghs, loadBilling } from "@/lib/billing/load";
 
 export const dynamic = "force-dynamic";
 
@@ -15,7 +16,7 @@ export const dynamic = "force-dynamic";
 // billing page: running the business on Ascend is free; what is paid or
 // sponsored with its state and end date; anything paid that waits for the
 // owner; the Balance; what is coming up; the Account Manager; and at most
-// two offers from the business's own records, each with its free way.
+// two offers the offer rules allow (K3), each with its free way.
 
 const PEOPLE = (n: number, word: string, plural: string) => `${n.toLocaleString("en-GB")} ${n === 1 ? word : plural}`;
 
@@ -30,7 +31,6 @@ export default async function BillingPage() {
     );
   }
   const d = await loadBilling(workspace.businessId);
-  const suggestions = (await loadBillingSuggestions(workspace.businessId, d).catch(() => [])).slice(0, 2);
   const waiting = d.orders.filter((o) => o.status === "waiting");
   const awaitingApproval = d.orders.filter((o) => o.status === "paid" && o.deliveryStatus === "awaiting_approval");
   const preparing = d.orders.filter((o) => o.status === "paid" && o.deliveryStatus === "preparing");
@@ -217,21 +217,7 @@ export default async function BillingPage() {
             )}
           </Card>
 
-          {suggestions.map((s) => (
-            <OfferCard
-              key={s.key}
-              kicker={s.kicker}
-              title={s.title}
-              evidence={s.why}
-              what={s.what}
-              price={s.price}
-              priceNote={s.priceNote}
-              action={{ label: s.action, href: s.href }}
-              free={s.free}
-              why="worked out from your own records this month."
-              dismiss={<DismissSuggestion suggestionKey={s.key} businessId={workspace.businessId} />}
-            />
-          ))}
+          <OfferSlot surface="billing" max={2} />
 
           {!d.ready && <p className="text-[12.5px] text-neutral-500">Prices and buying switch on after this week&apos;s update.</p>}
         </div>

@@ -19,7 +19,7 @@ async function post(body: Record<string, unknown>): Promise<{ ok: boolean; data:
   }
 }
 
-export function DismissSuggestion({ suggestionKey, businessId }: { suggestionKey: string; businessId: string }) {
+export function DismissSuggestion({ suggestionKey, businessId, ruleId, surface }: { suggestionKey: string; businessId: string; ruleId?: string; surface?: string }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -30,11 +30,12 @@ export function DismissSuggestion({ suggestionKey, businessId }: { suggestionKey
         disabled={busy}
         onClick={async () => {
           setBusy(true);
-          const r = await post({ action: "dismiss", businessId, key: suggestionKey });
+          const r = await post({ action: "dismiss", businessId, key: suggestionKey, ruleId, surface });
           setBusy(false);
           if (!r.ok) return setError((r.data.error as string) ?? "That did not go through. Tap again.");
           router.refresh();
         }}
+        aria-label="Not for me. Hide this for 14 days"
         className="tap flex min-h-[44px] items-center px-1 text-[13px] font-semibold text-neutral-600 hover:text-ink"
       >
         {busy ? "Hiding it" : "Not for me"}
@@ -171,6 +172,71 @@ export function CancelOrder({ businessId, orderId }: { businessId: string; order
         </button>
         <button type="button" onClick={() => setSure(false)} className="tap min-h-[40px] px-2 text-[13px] font-semibold text-neutral-600">
           Keep it
+        </button>
+      </div>
+      {error && <p role="alert" className="text-[13px] text-danger-ink">{error}</p>}
+    </div>
+  );
+}
+
+/** Tell Ascend about a checkout problem (K3, T07): the only thing that suggests a dedicated till. */
+export function ReportCheckout({ businessId, places }: { businessId: string; places: Array<{ id: string; name: string }> }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [place, setPlace] = useState(places[0]?.id ?? "");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (done) return <p role="status" className="text-[13px] text-success-ink">Thank you. Ascend will look at it with you.</p>;
+  if (!open) {
+    return (
+      <button type="button" onClick={() => setOpen(true)} className={`${secondaryAction} min-h-[44px]`}>
+        Tell us about a checkout problem
+      </button>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-2">
+      {places.length > 1 && (
+        <label className="flex flex-col gap-1 text-[13px] font-semibold text-neutral-700">
+          Which place?
+          <select value={place} onChange={(e) => setPlace(e.target.value)} className="h-11 rounded-control border border-neutral-300 bg-white px-3 text-[16px] font-normal text-ink">
+            {places.map((p) => (
+              <option key={p.id} value={p.id}>{p.name}</option>
+            ))}
+          </select>
+        </label>
+      )}
+      <label className="flex flex-col gap-1 text-[13px] font-semibold text-neutral-700">
+        What slows checkout down?
+        <textarea
+          value={note}
+          onChange={(e) => setNote(e.target.value.slice(0, 300))}
+          rows={3}
+          placeholder="Two cashiers share one phone on Saturdays"
+          className="rounded-control border border-neutral-300 px-3 py-2 text-[16px] font-normal text-ink"
+        />
+      </label>
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          disabled={busy || note.trim().length < 3}
+          onClick={async () => {
+            setBusy(true);
+            setError(null);
+            const r = await post({ action: "report_checkout", businessId, locationId: place || undefined, note: note.trim() });
+            setBusy(false);
+            if (!r.ok) return setError((r.data.error as string) ?? "That did not go through. Tap again.");
+            setDone(true);
+            router.refresh();
+          }}
+          className={`${primaryAction} min-h-[44px]`}
+        >
+          {busy ? "Sending it to Ascend" : "Send it to Ascend"}
+        </button>
+        <button type="button" onClick={() => setOpen(false)} className="tap min-h-[44px] px-2 text-[13px] font-semibold text-neutral-600">
+          Not now
         </button>
       </div>
       {error && <p role="alert" className="text-[13px] text-danger-ink">{error}</p>}

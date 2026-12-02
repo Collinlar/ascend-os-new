@@ -25,6 +25,7 @@ import ExpirySwitch from "@/components/inventory/ExpirySwitch";
 import WriteOffExpired from "@/components/inventory/WriteOffExpired";
 import { orderMessage, whatsappLink } from "@/lib/inventory/order-message";
 import { isBelowZero, isLow, isOut, KIND_LABEL, stockCounts, stockOrders, stockTransfers, suppliers as loadSuppliers, reorderGroups, expiryRows, expirySummary, stockValue, productMargins, type ExpiryRow, type ExpirySummary, type PlaceValue, type ProductMargin, type ReorderGroup, type StockCountView, type StockOrderView, type StockTransferView, type SupplierView, recentMovements, stockLevels, type Movement, type StockLine } from "@/lib/domains/inventory";
+import { OfferSlot } from "@/components/commercial/OfferSlot";
 
 export const dynamic = "force-dynamic";
 
@@ -1019,6 +1020,8 @@ export default async function Inventory({ searchParams }: { searchParams: { tab?
           )}
         </>
       )}
+      {/* An offer, if the rules allow one (K3). After the work, never before it. */}
+      <OfferSlot surface="inventory" className="mt-4" />
     </ModulePage>
   );
 }

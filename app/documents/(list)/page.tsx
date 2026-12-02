@@ -12,6 +12,7 @@ import NeedsYouToday from "@/components/documents/NeedsYouToday";
 import { liveLook } from "@/lib/documents/build-pdf";
 import { loadDocumentsWorkspace, type DocFigures, type ListDoc, type NeedsYou } from "@/lib/documents/workspace";
 import { checkPageAccess } from "@/lib/authority/page";
+import { OfferSlot } from "@/components/commercial/OfferSlot";
 
 export const dynamic = "force-dynamic";
 
@@ -183,6 +184,8 @@ export default async function Documents({
           </div>
         </div>
       )}
+      {/* An offer, if the rules allow one (K3). After the work, never before it. */}
+      <OfferSlot surface="documents" className="mt-4" />
     </ModulePage>
   );
 }

@@ -41,7 +41,7 @@ function length(o: Offer): string {
   return "Once";
 }
 
-export default async function GetPage({ params, searchParams }: { params: { sku: string }; searchParams: { paid?: string } }) {
+export default async function GetPage({ params, searchParams }: { params: { sku: string }; searchParams: { paid?: string; from?: string } }) {
   await checkPageAccess("/billing");
   const workspace = await currentWorkspace().catch(() => null);
   if (!workspace) {
@@ -78,7 +78,7 @@ export default async function GetPage({ params, searchParams }: { params: { sku:
   if (!topUp && offer && offer.mode === "buy" && d.ready && !waiting) {
     const personId = await currentPersonId();
     const m = personId ? await activeMembership<{ id: string; business_id: string }>(personId, "id, business_id") : null;
-    quoted = m && m.business_id === workspace.businessId ? await openQuote(workspace.businessId, m.id, offer.sku) : { ok: false, why: "denied" };
+    quoted = m && m.business_id === workspace.businessId ? await openQuote(workspace.businessId, m.id, offer.sku, searchParams.from) : { ok: false, why: "denied" };
   }
   const quote = quoted && quoted.ok ? quoted.quote : null;
   const deliveryOf = (s: string | null) => (s === "awaiting_approval" ? "needs_approval" : s === "preparing" || s === "delivered" ? "prepared" : "switches_on");

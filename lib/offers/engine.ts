@@ -1,0 +1,228 @@
+// The offer rules (round 5, K3): one engine decides when a paid offer may
+// show, the same on every surface. The registry (offer_rule, 0155) says
+// which rules are live and where; each live rule's evaluator here reads
+// the business's own records; record_offer_shown is the cap (at most two
+// different offers a day per business). A dismissal hides an offer for 14
+// days on every device. Only people who manage the business's settings see
+// offers, and never on a till, a receipt, a customer page, a refund or a
+// payment check: those surfaces never call this.
+
+import "server-only";
+
+import { supabaseServer } from "@/lib/supabase";
+import { currentPersonId } from "@/lib/auth/session";
+import { currentWorkspace } from "@/lib/nav/workspace";
+import { resolveAuthority } from "@/lib/authority/context";
+import { ascendWhatsApp, ghs, loadBilling, type BillingData } from "@/lib/billing/load";
+
+export type Surface = "billing" | "shop" | "documents" | "inventory" | "team" | "products" | "customers";
+
+export interface OfferCardData {
+  rule: string;
+  dismissKey: string;
+  kicker: string;
+  title: string;
+  evidence: string;
+  what: string;
+  price?: string;
+  priceNote?: string;
+  /** A link inside Ascend (a quote, a campaign). */
+  action?: { label: string; href: string };
+  /** A WhatsApp link to the Account Manager, for what is arranged by quote. */
+  ask?: { label: string; href: string };
+  free: { label: string; href: string };
+  why: string;
+}
+
+interface Ctx {
+  businessId: string;
+  d: BillingData;
+}
+
+type Evaluator = (c: Ctx) => Promise<OfferCardData | null>;
+
+const DAY = 864e5;
+const dayLabel = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { timeZone: "Africa/Accra", day: "numeric", month: "short" });
+const HIDE = "Hidden for 14 days on every device if you dismiss it.";
+
+const EVALUATORS: Record<string, Evaluator> = {
+  // A checkout problem the team reported. Never because sales are high.
+  T07: async ({ businessId, d }) => {
+    const db = supabaseServer();
+    const { data } = await db
+      .from("offer_signal")
+      .select("note, created_at, location:location_id(name)")
+      .eq("business_id", businessId)
+      .eq("kind", "checkout_friction")
+      .gte("created_at", new Date(Date.now() - 60 * DAY).toISOString())
+      .order("created_at", { ascending: false })
+      .limit(1);
+    const s = (data ?? [])[0] as unknown as { note: string; created_at: string; location: { name: string } | null } | undefined;
+    if (!s) return null;
+    const pos = d.offers.find((o) => o.sku === "smart_pos");
+    const link = ascendWhatsApp(d.manager, `Hello, this is ${d.businessName}. We reported a checkout problem${s.location ? ` at ${s.location.name}` : ""}. Can we compare a Smart POS or Counter setup?`);
+    if (!link) return null; // nobody to arrange it with: nothing to offer
+    return {
+      rule: "T07",
+      dismissKey: "T07",
+      kicker: "Dedicated checkout",
+      title: s.location ? `You told us checkout is slow at ${s.location.name}` : "You told us checkout is slow",
+      evidence: `Reported ${dayLabel(s.created_at)}: "${s.note}"`,
+      what: `Compare a Smart POS or Counter setup with ${d.manager ? d.manager.name : "Ascend"}. Your catalogue, customers and history move with you.`,
+      price: pos ? `From ${ghs(pos.amount)}` : undefined,
+      priceNote: pos ? "Smart POS, by quote" : undefined,
+      ask: { label: "Compare POS options", href: link },
+      free: { label: "Keep using Mobile POS", href: "/pos" },
+      why: `a checkout problem your team reported. Never because sales are high. ${HIDE}`,
+    };
+  },
+
+  // The Shop is live on Discover, and nothing is promoting it.
+  T04: async ({ businessId }) => {
+    const db = supabaseServer();
+    const [listings, campaigns] = await Promise.all([
+      db.from("discover_listing").select("id", { count: "exact", head: true }).eq("business_id", businessId).eq("status", "eligible"),
+      db.from("discover_campaign").select("id, status, review_status").eq("business_id", businessId).in("status", ["running", "draft"]).limit(20),
+    ]);
+    const live = listings.count ?? 0;
+    if (live === 0) return null;
+    const busy = ((campaigns.data ?? []) as Array<{ status: string; review_status: string | null }>).some((c) => c.status === "running" || c.review_status === "pending");
+    if (busy) return null;
+    return {
+      rule: "T04",
+      dismissKey: "T04",
+      kicker: "Discover",
+      title: "Your Shop is live. Put it in front of more people.",
+      evidence: `${live} of your listing${live === 1 ? " is" : "s are"} on Ascend Discover, with no promotion running.`,
+      what: "A campaign shows them near the places you choose, always labelled Sponsored. You set the daily budget, and only days that run are charged.",
+      priceNote: "Your daily budget, from your Balance",
+      action: { label: "Plan a campaign", href: "/promote/new?from=T04" },
+      free: { label: "Keep my Shop live without promotion", href: "/shop" },
+      why: `your listings on Discover and your campaigns. ${HIDE}`,
+    };
+  },
+
+  A01: async ({ businessId, d }) => {
+    const plus = d.offers.find((o) => o.sku === "documents_plus_12m");
+    if (!plus || plus.active || plus.mode !== "buy") return null;
+    const db = supabaseServer();
+    const { count } = await db
+      .from("document")
+      .select("id", { count: "exact", head: true })
+      .eq("business_id", businessId)
+      .in("type", ["invoice", "quotation", "proforma"])
+      .gte("issued_at", new Date(Date.now() - 30 * DAY).toISOString());
+    const issued = count ?? 0;
+    if (issued < 5) return null;
+    return {
+      rule: "A01",
+      dismissKey: "documents_plus",
+      kicker: "Documents Plus",
+      title: "Your logo and colour on every invoice",
+      evidence: `You issued ${issued} quotes and invoices in the last 30 days, all with the standard look.`,
+      what: "Your logo, your colour, the Modern or Compact template and your own numbering, on everything you send.",
+      price: ghs(plus.amount),
+      priceNote: "for 12 months",
+      action: { label: "See the Documents Plus quote", href: `/billing/get/${plus.sku}?from=A01` },
+      free: { label: "Keep the Classic look for free", href: "/documents/look" },
+      why: `your documents from the last 30 days. ${HIDE}`,
+    };
+  },
+
+  A02: async ({ d }) => {
+    const inv = d.offers.find((o) => o.sku === "advanced_inventory_12m");
+    if (!inv || inv.active || inv.mode !== "buy" || d.counts.places < 2) return null;
+    return {
+      rule: "A02",
+      dismissKey: "multi_location",
+      kicker: "Stock across your places",
+      title: "Move stock between your places",
+      evidence: `You have ${d.counts.places} places, each with its own stock.`,
+      what: "Send stock from one place and receive it at another, and see what each place holds.",
+      price: ghs(inv.amount),
+      priceNote: "for 12 months",
+      action: { label: "See the quote", href: `/billing/get/${inv.sku}?from=A02` },
+      free: { label: "Keep counting stock at each place for free", href: "/inventory" },
+      why: `your places on Ascend. ${HIDE}`,
+    };
+  },
+
+  A03: async ({ d }) => {
+    const team = d.offers.filter((o) => o.productSet === "office" && o.mode === "buy").sort((a, b) => a.amount - b.amount);
+    if (!team.length || team.some((t) => t.active) || d.counts.people < 3) return null;
+    const band = d.counts.people <= 5 ? team[0] : d.counts.people <= 15 ? (team[1] ?? team[0]) : team[team.length - 1];
+    return {
+      rule: "A03",
+      dismissKey: "office_pass",
+      kicker: "Office Team Pass",
+      title: "Approvals, attendance and leave in one place",
+      evidence: `${d.counts.people} people work in your business on Ascend.`,
+      what: "Give work out, approve requests, and see who is in, all from Office.",
+      price: ghs(band.amount),
+      priceNote: "for 12 months",
+      action: { label: "See the Team Pass quote", href: `/billing/get/${band.sku}?from=A03` },
+      free: { label: "Keep running your team with the free roles", href: "/team" },
+      why: `the people on your team. ${HIDE}`,
+    };
+  },
+};
+
+/** Most specific first: what the business told us, then the rest. */
+const ORDER = ["T07", "T04", "A01", "A02", "A03"];
+
+/** Before 0155 there is no registry: the three round 3 offers, on the billing page only. */
+const BEFORE_0155: Array<{ id: string; surfaces: string[]; dismiss_key: string; cooldown_days?: number }> = [
+  { id: "A01", surfaces: ["billing"], dismiss_key: "documents_plus" },
+  { id: "A02", surfaces: ["billing"], dismiss_key: "multi_location" },
+  { id: "A03", surfaces: ["billing"], dismiss_key: "office_pass" },
+];
+
+export async function offersFor(surface: Surface, max = 1): Promise<{ businessId: string; cards: OfferCardData[] } | null> {
+  try {
+    const workspace = await currentWorkspace().catch(() => null);
+    const personId = await currentPersonId();
+    if (!workspace || !personId) return null;
+    const ctx = await resolveAuthority(personId, workspace.businessId);
+    // Owners and whoever manages the business's settings; never a cashier.
+    if (!ctx.active || !ctx.permissions.has("business.settings")) return null;
+
+    const db = supabaseServer();
+    const registry = await db.from("offer_rule").select("id, surfaces, dismiss_key, cooldown_days").eq("status", "live");
+    const ready = !registry.error;
+    const rules = (ready ? ((registry.data ?? []) as Array<{ id: string; surfaces: string[]; dismiss_key: string; cooldown_days?: number }>) : BEFORE_0155).filter(
+      (r) => r.surfaces.includes(surface) && EVALUATORS[r.id]
+    );
+    if (rules.length === 0) return { businessId: workspace.businessId, cards: [] };
+
+    const { data: dismissed } = await db.from("billing_suggestion_dismissal").select("suggestion_key, dismissed_at").eq("business_id", workspace.businessId);
+    const hidden = new Set(
+      ((dismissed ?? []) as Array<{ suggestion_key: string; dismissed_at: string }>)
+        .filter((x) => {
+          const rule = rules.find((r) => r.dismiss_key === x.suggestion_key);
+          const days = rule?.cooldown_days ?? 14;
+          return Date.now() - new Date(x.dismissed_at).getTime() < days * DAY;
+        })
+        .map((x) => x.suggestion_key)
+    );
+
+    const d = await loadBilling(workspace.businessId);
+    if (!d.ready) return { businessId: workspace.businessId, cards: [] };
+    const cards: OfferCardData[] = [];
+    for (const id of ORDER) {
+      if (cards.length >= max) break;
+      const rule = rules.find((r) => r.id === id);
+      if (!rule || hidden.has(rule.dismiss_key)) continue;
+      const card = await EVALUATORS[id]({ businessId: workspace.businessId, d }).catch(() => null);
+      if (!card) continue;
+      if (ready) {
+        const { data: allowed, error } = await db.rpc("record_offer_shown", { p: { business_id: workspace.businessId, rule_id: id, surface } });
+        if (error || allowed !== true) continue;
+      }
+      cards.push(card);
+    }
+    return { businessId: workspace.businessId, cards };
+  } catch {
+    // An offer is never worth breaking the page it sits on.
+    return null;
+  }
+}

@@ -12,6 +12,7 @@ import { originFromRequest } from "@/lib/origin";
 import { formatGHS } from "@/lib/money";
 import { loadShopOverview, type ShopOverview } from "@/lib/shop/overview";
 import { checkPageAccess } from "@/lib/authority/page";
+import { OfferSlot } from "@/components/commercial/OfferSlot";
 
 export const dynamic = "force-dynamic";
 
@@ -183,6 +184,8 @@ export default async function ShopHome() {
           </div>
         </div>
       </div>
+      {/* An offer, if the rules allow one (K3). After the work, never before it. */}
+      <OfferSlot surface="shop" className="mt-4" />
     </ModulePage>
   );
 }

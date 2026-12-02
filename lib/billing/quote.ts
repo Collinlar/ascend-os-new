@@ -53,10 +53,11 @@ function toQuote(r: Record<string, unknown>): Quote {
   };
 }
 
-export async function openQuote(businessId: string, membershipId: string, sku: string): Promise<QuoteResult> {
+/** from: the offer rule that led here (K3), recorded once on a new quote. */
+export async function openQuote(businessId: string, membershipId: string, sku: string, from?: string): Promise<QuoteResult> {
   const db = supabaseServer();
   const { data, error } = await db.rpc("create_ascend_quote", {
-    p: { business_id: businessId, actor_membership_id: membershipId, sku },
+    p: { business_id: businessId, actor_membership_id: membershipId, sku, from: from && /^[TA][0-9]{2}$/.test(from) ? from : "" },
   });
   if (error) {
     if (/permission_denied/.test(error.message)) return { ok: false, why: "denied" };

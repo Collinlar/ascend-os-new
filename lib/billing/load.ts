@@ -58,20 +58,6 @@ export interface Order {
   approvedAt: string | null;
 }
 
-export interface Suggestion {
-  key: string;
-  title: string;
-  kicker: string;
-  why: string;
-  what: string;
-  price: string;
-  priceNote: string;
-  action: string;
-  href: string;
-  /** The free way to do it yourself, shown on every offer (K2). */
-  free: { label: string; href: string };
-}
-
 export interface Manager {
   name: string;
   whatsapp: string;
@@ -281,77 +267,6 @@ export async function loadBilling(businessId: string): Promise<BillingData> {
     plus: runningUntil.has("documents_plus"),
     counts,
   };
-}
-
-/**
- * Suggestions from the business's own numbers, each for something Ascend
- * can switch on today. A dismissed one stays dismissed.
- */
-export async function loadBillingSuggestions(businessId: string, data: BillingData): Promise<Suggestion[]> {
-  if (!data.ready) return [];
-  const db = supabaseServer();
-  const since30 = new Date(Date.now() - 30 * DAY).toISOString();
-  const [dismissed, docs] = await Promise.all([
-    db.from("billing_suggestion_dismissal").select("suggestion_key").eq("business_id", businessId),
-    db.from("document").select("id", { count: "exact", head: true }).eq("business_id", businessId).in("type", ["invoice", "quotation", "proforma"]).gte("issued_at", since30),
-  ]);
-  const gone = new Set(((dismissed.data ?? []) as Array<{ suggestion_key: string }>).map((d) => d.suggestion_key));
-  const offer = (sku: string) => data.offers.find((o) => o.sku === sku);
-  const out: Suggestion[] = [];
-
-  const plus = offer("documents_plus_12m");
-  const issued = docs.count ?? 0;
-  if (plus && !plus.active && issued >= 5 && !gone.has("documents_plus")) {
-    out.push({
-      key: "documents_plus",
-      kicker: "Documents Plus",
-      title: "Your logo and colour on every invoice",
-      why: `You issued ${issued} quotes and invoices in the last 30 days, all with the standard look.`,
-      what: "Your logo, your colour, the Modern or Compact template and your own numbering, on everything you send.",
-      price: ghs(plus.amount),
-      priceNote: "for 12 months",
-      action: "Get Documents Plus",
-      href: `/billing/get/${plus.sku}`,
-      free: { label: "Keep the Classic look for free", href: "/documents/look" },
-    });
-  }
-
-  const inv = offer("advanced_inventory_12m");
-  if (inv && !inv.active && data.counts.places >= 2 && !gone.has("multi_location")) {
-    out.push({
-      key: "multi_location",
-      kicker: "Multi-location inventory",
-      title: "Move stock between your places",
-      why: `You have ${data.counts.places} places, each with its own stock.`,
-      what: "Send stock from one place and receive it at another, and see what each branch holds.",
-      price: ghs(inv.amount),
-      priceNote: "for 12 months",
-      action: "Get Multi-location inventory",
-      href: `/billing/get/${inv.sku}`,
-      free: { label: "Keep counting stock at each place for free", href: "/inventory" },
-    });
-  }
-
-  const team = data.offers.filter((o) => o.productSet === "office" && o.mode === "buy").sort((a, b) => a.amount - b.amount);
-  if (team.length && !team[0].active && data.counts.people >= 3 && !gone.has("office_pass")) {
-    const band = data.counts.people <= 5 ? team[0] : data.counts.people <= 15 ? (team[1] ?? team[0]) : (team[2] ?? team[team.length - 1]);
-    out.push({
-      key: "office_pass",
-      kicker: "Office Team Pass",
-      title: "Approvals, attendance and leave in one place",
-      why: `${data.counts.people} people work in your business on Ascend.`,
-      what: "Give work out, approve requests, and see who is in, all from Office.",
-      price: ghs(band.amount),
-      priceNote: "for 12 months",
-      action: "Get the Team Pass",
-      href: `/billing/get/${band.sku}`,
-      free: { label: "Keep running your team with the free roles", href: "/team" },
-    });
-  }
-
-  // No device suggestion from sales volume: the offer rules (T07) suggest a
-  // dedicated till only when the team reports a checkout problem (K3).
-  return out;
 }
 
 export function ascendWhatsApp(manager: Manager | null, text: string): string | null {

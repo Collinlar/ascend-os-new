@@ -3,6 +3,7 @@ import { ModulePage } from "@/components/shell/Module";
 import { EmptyState, secondaryAction } from "@/components/shell/Page";
 import { Card, Pill } from "@/components/billing/Parts";
 import { EntitlementChip } from "@/components/commercial/Kit";
+import { ReportCheckout } from "@/components/billing/BillingActions";
 import { MODULES, billingTabs } from "@/lib/nav/modules";
 import { currentWorkspace } from "@/lib/nav/workspace";
 import { checkPageAccess } from "@/lib/authority/page";
@@ -171,6 +172,14 @@ export default async function AddPage({ searchParams }: { searchParams: { show?:
                       </div>
                     );
                   })}
+                  {g === "equip" && (
+                    <div className="flex flex-col gap-2 border-t border-neutral-100 px-[18px] py-3 sm:px-5">
+                      <p className="text-[13px] text-neutral-700">
+                        Queues, or several people sharing one phone at checkout? Tell us, and we compare a dedicated till with you. We never suggest one because your sales are high.
+                      </p>
+                      <ReportCheckout businessId={workspace.businessId} places={workspace.places} />
+                    </div>
+                  )}
                 </Card>
               );
             })}
