@@ -105,6 +105,15 @@ export async function processOutboxBatch(limit = 50): Promise<RelayResult> {
     // Transport failure only; the next tick retries.
   }
 
+  // Workflows the owner approved (round 5, K5): booking reminders and
+  // recurring invoice drafts. Before 0157 the function is not there, and
+  // Supabase returns that as an error, not a throw.
+  try {
+    await db.rpc("run_workflows", { p_limit: 100 });
+  } catch {
+    // Transport failure only; the next tick retries.
+  }
+
   // Outbound messages ride the same worker: a merchant should never wait on
   // WhatsApp during a page load.
   const messages = await dispatchQueuedMessages(25).catch(() => ({

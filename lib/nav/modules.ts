@@ -199,11 +199,12 @@ export function promotionsTabs(current: "/promote" | "/promote/new" | "/promote/
 }
 
 /** Plans and billing (round 3, P4). */
-export function billingTabs(current: "/billing" | "/billing/add" | "/billing/bundles" | "/billing/usage"): ModuleTab[] {
+export function billingTabs(current: "/billing" | "/billing/add" | "/billing/bundles" | "/billing/workflows" | "/billing/usage"): ModuleTab[] {
   return [
     { label: "What you have", href: "/billing" },
     { label: "Add to your business", href: "/billing/add" },
     { label: "Outcome packages", href: "/billing/bundles" },
+    { label: "Workflows", href: "/billing/workflows" },
     { label: "Balance and receipts", href: "/billing/usage" },
   ].map((t) => ({ ...t, current: t.href === current }));
 }

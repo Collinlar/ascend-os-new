@@ -65,10 +65,10 @@ export default async function PackagesPage() {
       line: "Invoices that look like your business, and get paid without chasing.",
       parts: [
         { label: "Documents Plus: your logo, colour, templates and numbering", state: own ? "owned" : "sold" },
-        { label: "Invoice follow-up workflow", state: "coming" },
-        { label: "Recurring invoice drafts", state: "coming" },
+        { label: "Invoice reminders at the timing you choose", state: own ? "owned" : "sold" },
+        { label: "Recurring invoice drafts", state: own ? "owned" : "sold" },
       ],
-      free: "Quotes, invoices, receipts and the reminders you send yourself stay free.",
+      free: "Quotes, invoices, receipts and weekly invoice reminders stay free.",
       price: ghs(plus.amount),
       per: "12 months",
       status: own ? "active" : "available",
