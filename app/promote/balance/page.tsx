@@ -41,7 +41,7 @@ export default async function BalancePage({ searchParams }: { searchParams: { sh
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="flex min-w-0 flex-col gap-4">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <Figure label="Ascend Balance" value={formatGHS(b.total)} sub="Pays for promotion only" />
+            <Figure label="Ascend Balance" value={formatGHS(b.total)} sub="Pays for Ascend services" />
             <Figure label="Your money" value={formatGHS(b.own)} sub="What you topped up" />
             <Figure label="Sponsored" value={formatGHS(b.sponsored)} sub={b.sponsor?.until ? `Until ${day(b.sponsor.until)}` : b.sponsored > 0 ? "No end date" : "None right now"} />
           </div>

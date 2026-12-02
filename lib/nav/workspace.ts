@@ -200,7 +200,7 @@ const SELF_SERVE: ProductSetKey[] = ["pos", "shop", "services", "documents"];
 
 const BILLING: NavItem = {
   href: "/billing",
-  label: "Plans and billing",
+  label: "Services and billing",
   short: "Billing",
   icon: "grid",
   group: "account",

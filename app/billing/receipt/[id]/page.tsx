@@ -51,7 +51,7 @@ export default async function ReceiptPage({ params }: { params: { id: string } }
   return (
     <ModulePage identity={MODULES.billing} title="Receipt">
       <div className="flex flex-col gap-3 print:hidden sm:flex-row sm:items-center sm:justify-between">
-        <Link href="/billing/usage" className="tap inline-flex min-h-[44px] items-center text-[13.5px] font-semibold text-teal-700 hover:text-teal-800">Back to usage and receipts</Link>
+        <Link href="/billing/usage" className="tap inline-flex min-h-[44px] items-center text-[13.5px] font-semibold text-teal-700 hover:text-teal-800">Back to Balance and receipts</Link>
         <PrintReceipt />
       </div>
       <article className="mx-auto mt-3 w-full max-w-[640px] rounded-[20px] border border-line-brand bg-white px-6 py-7 print:border-0">

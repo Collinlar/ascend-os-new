@@ -68,6 +68,8 @@ export interface Suggestion {
   priceNote: string;
   action: string;
   href: string;
+  /** The free way to do it yourself, shown on every offer (K2). */
+  free: { label: string; href: string };
 }
 
 export interface Manager {
@@ -263,7 +265,8 @@ export async function loadBilling(businessId: string): Promise<BillingData> {
     deliveryStatus: (o.delivery_status as string) ?? (o.status === "paid" && o.kind === "purchase" ? "running" : null),
     approvedAt: (o.approved_at as string) ?? null,
   }));
-  const paidThisYear = orderRows.filter((o) => o.status === "paid" && (o.recordedAt ?? "") >= yearStart).reduce((n, o) => n + o.amount, 0);
+  // Money that came to Ascend: a purchase paid from the Balance was already counted as its top-up.
+  const paidThisYear = orderRows.filter((o) => o.status === "paid" && o.paidWith !== "balance" && (o.recordedAt ?? "") >= yearStart).reduce((n, o) => n + o.amount, 0);
 
   return {
     ready,
@@ -288,12 +291,9 @@ export async function loadBillingSuggestions(businessId: string, data: BillingDa
   if (!data.ready) return [];
   const db = supabaseServer();
   const since30 = new Date(Date.now() - 30 * DAY).toISOString();
-  const since14 = new Date(Date.now() - 14 * DAY).toISOString();
-  const [dismissed, docs, sales, places] = await Promise.all([
+  const [dismissed, docs] = await Promise.all([
     db.from("billing_suggestion_dismissal").select("suggestion_key").eq("business_id", businessId),
     db.from("document").select("id", { count: "exact", head: true }).eq("business_id", businessId).in("type", ["invoice", "quotation", "proforma"]).gte("issued_at", since30),
-    db.from("sale").select("location_id").eq("business_id", businessId).eq("status", "completed").gte("occurred_at", since14).limit(5000),
-    db.from("location").select("id, name").eq("business_id", businessId).eq("active", true),
   ]);
   const gone = new Set(((dismissed.data ?? []) as Array<{ suggestion_key: string }>).map((d) => d.suggestion_key));
   const offer = (sku: string) => data.offers.find((o) => o.sku === sku);
@@ -312,6 +312,7 @@ export async function loadBillingSuggestions(businessId: string, data: BillingDa
       priceNote: "for 12 months",
       action: "Get Documents Plus",
       href: `/billing/get/${plus.sku}`,
+      free: { label: "Keep the Classic look for free", href: "/documents/look" },
     });
   }
 
@@ -327,6 +328,7 @@ export async function loadBillingSuggestions(businessId: string, data: BillingDa
       priceNote: "for 12 months",
       action: "Get Multi-location inventory",
       href: `/billing/get/${inv.sku}`,
+      free: { label: "Keep counting stock at each place for free", href: "/inventory" },
     });
   }
 
@@ -343,31 +345,12 @@ export async function loadBillingSuggestions(businessId: string, data: BillingDa
       priceNote: "for 12 months",
       action: "Get the Team Pass",
       href: `/billing/get/${band.sku}`,
+      free: { label: "Keep running your team with the free roles", href: "/team" },
     });
   }
 
-  // A busy counter on a phone: a Counter Register is arranged with Ascend.
-  const reg = offer("counter_register");
-  if (reg) {
-    const per = new Map<string, number>();
-    for (const s of (sales.data ?? []) as Array<{ location_id: string }>) per.set(s.location_id, (per.get(s.location_id) ?? 0) + 1);
-    const busiest = ((places.data ?? []) as Array<{ id: string; name: string }>)
-      .map((p) => ({ p, perDay: Math.round((per.get(p.id) ?? 0) / 14) }))
-      .sort((a, b) => b.perDay - a.perDay)[0];
-    if (busiest && busiest.perDay >= 60 && !gone.has(`counter:${busiest.p.id}`)) {
-      out.push({
-        key: `counter:${busiest.p.id}`,
-        kicker: "Counter Register",
-        title: `A full till for ${busiest.p.name}`,
-        why: `${busiest.p.name} handles about ${busiest.perDay} sales a day on a phone.`,
-        what: "A till with a cash drawer and scanner, with your catalogue already loaded.",
-        price: ghs(reg.amount),
-        priceNote: "one-time, device",
-        action: data.manager ? `Ask ${data.manager.name}` : "Ask Ascend",
-        href: "ask",
-      });
-    }
-  }
+  // No device suggestion from sales volume: the offer rules (T07) suggest a
+  // dedicated till only when the team reports a checkout problem (K3).
   return out;
 }
 

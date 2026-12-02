@@ -54,7 +54,12 @@ export interface BalanceSplit {
   /** Sponsored credit still left for promotion; used before own money. */
   sponsored: number;
   sponsor: { name: string; until: string | null; given: number; givenAt: string } | null;
-  entries: Array<{ id: string; at: string; kind: string; amount: number; what: string; after: number }>;
+  /**
+   * Every movement, newest first. ownDelta and sponsoredDelta split each one
+   * by the stated rule (promotion spends sponsored credit first); ownAfter is
+   * the business's own money after it (K2, the design's Balance table).
+   */
+  entries: Array<{ id: string; at: string; kind: string; amount: number; what: string; after: number; ownDelta: number; sponsoredDelta: number; ownAfter: number }>;
   /** What live and submitted campaigns may still spend (K1, 0154). */
   reserved: number;
   /** Own money that can pay for an Ascend service now, after reservations. */
@@ -139,7 +144,7 @@ export async function loadBalance(businessId: string): Promise<BalanceSplit> {
   const db = supabaseServer();
   const { data } = await db
     .from("balance_entry")
-    .select("id, kind, amount, service_key, created_at, restricted_to, sponsorship:sponsorship_id(ends_at, institution:institution_id(name))")
+    .select("id, kind, amount, service_key, created_at, restricted_to, source_entity_type, source_entity_id, sponsorship:sponsorship_id(ends_at, institution:institution_id(name))")
     .eq("business_id", businessId)
     .order("created_at")
     .limit(2000);
@@ -150,7 +155,18 @@ export async function loadBalance(businessId: string): Promise<BalanceSplit> {
     return !allowed || allowed.some((a) => "discover.click".startsWith(a) || a.startsWith("discover"));
   };
 
+  // What a Balance payment bought, by name (K1 pays passes from the Balance).
+  const orderIds = rows.filter((r) => r.source_entity_type === "ascend_order" && (r.service_key as string | null)?.startsWith("billing.")).map((r) => r.source_entity_id as string);
+  const bought = new Map<string, string>();
+  if (orderIds.length) {
+    const { data: ords } = await db.from("ascend_order").select("id, description").in("id", orderIds.slice(0, 500));
+    for (const o of (ords ?? []) as Array<{ id: string; description: string }>) bought.set(o.id, o.description);
+  }
+  const r2 = (x: number) => Math.round(x * 100) / 100;
+
   let running = 0;
+  let ownRun = 0;
+  let sponRun = 0;
   const entries: BalanceSplit["entries"] = [];
   let sponsoredIn = 0;
   let promoSpend = 0;
@@ -166,14 +182,35 @@ export async function loadBalance(businessId: string): Promise<BalanceSplit> {
         sponsor = { name: sp?.institution?.name ?? "A programme", until: sp?.ends_at ?? null, given: amount, givenAt: r.created_at as string };
       }
     }
-    if (kind === "deduction" && (r.service_key as string | null)?.startsWith("discover")) promoSpend += -amount;
-    const what = kind === "deduction" ? ((r.service_key as string | null)?.startsWith("discover") ? "Discover promotion" : "Ascend service") : WHAT[kind] ?? kind;
+    const key = (r.service_key as string | null) ?? "";
+    if (kind === "deduction" && key.startsWith("discover")) promoSpend += -amount;
+    // The pot each movement belongs to: credit for promotion is sponsored,
+    // promotion spends it first, everything else is the business's own.
+    let sponsoredDelta = 0;
+    if ((kind === "sponsor_credit" || kind === "promo_credit") && forPromotion(r)) sponsoredDelta = amount;
+    else if (kind === "deduction" && key.startsWith("discover")) sponsoredDelta = -Math.min(Math.max(0, sponRun), -amount);
+    const ownDelta = amount - sponsoredDelta;
+    sponRun += sponsoredDelta;
+    ownRun += ownDelta;
+    const what =
+      kind === "deduction"
+        ? key.startsWith("discover")
+          ? "Discover promotion"
+          : key.startsWith("messaging")
+            ? "Customer messages"
+            : key.startsWith("billing.")
+              ? (bought.get(r.source_entity_id as string) ?? "Ascend service")
+              : "Ascend service"
+        : WHAT[kind] ?? kind;
     const day = new Date(r.created_at as string).toLocaleDateString("en-CA", { timeZone: "Africa/Accra" });
     const last = entries[entries.length - 1];
     // Promotion is charged click by click: one line a day is what a person reads.
     if (kind === "deduction" && last && last.kind === "deduction" && last.what === what && last.at.slice(0, 10) === day) {
-      last.amount = Math.round((last.amount + amount) * 100) / 100;
-      last.after = Math.round(running * 100) / 100;
+      last.amount = r2(last.amount + amount);
+      last.after = r2(running);
+      last.ownDelta = r2(last.ownDelta + ownDelta);
+      last.sponsoredDelta = r2(last.sponsoredDelta + sponsoredDelta);
+      last.ownAfter = r2(Math.max(0, ownRun));
       continue;
     }
     entries.push({
@@ -182,7 +219,10 @@ export async function loadBalance(businessId: string): Promise<BalanceSplit> {
       kind,
       amount,
       what,
-      after: Math.round(running * 100) / 100,
+      after: r2(running),
+      ownDelta: r2(ownDelta),
+      sponsoredDelta: r2(sponsoredDelta),
+      ownAfter: r2(Math.max(0, ownRun)),
     });
   }
   const total = Math.round(running * 100) / 100;

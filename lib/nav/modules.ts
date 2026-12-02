@@ -31,10 +31,10 @@ export const MODULES = {
     tagline: "Reach people looking for what you sell on Ascend Discover. Paid from your Ascend Balance, never your sales.",
   },
   billing: {
-    kicker: "Ascend Plans and billing",
-    title: "Plans and billing",
+    kicker: "Ascend services",
+    title: "Services and billing",
     icon: "money",
-    tagline: "What you have and why, what would help next, and what you have paid Ascend. Nothing renews by itself.",
+    tagline: "What you have and why, packages for the job you need done, and every payment to Ascend. Nothing renews by itself.",
   },
   documents: {
     kicker: "Ascend Documents",
@@ -203,7 +203,7 @@ export function billingTabs(current: "/billing" | "/billing/add" | "/billing/bun
   return [
     { label: "What you have", href: "/billing" },
     { label: "Add to your business", href: "/billing/add" },
-    { label: "Compare bundles", href: "/billing/bundles" },
-    { label: "Usage and receipts", href: "/billing/usage" },
+    { label: "Outcome packages", href: "/billing/bundles" },
+    { label: "Balance and receipts", href: "/billing/usage" },
   ].map((t) => ({ ...t, current: t.href === current }));
 }

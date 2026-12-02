@@ -110,7 +110,7 @@ export default async function GetPage({ params, searchParams }: { params: { sku:
   return (
     <ModulePage identity={MODULES.billing} title={topUp ? "Top up" : `Get ${name}`}>
       <Link href={topUp ? "/billing/usage" : "/billing/add"} className="tap mb-3 inline-flex min-h-[44px] items-center text-[13.5px] font-semibold text-teal-700 hover:text-teal-800">
-        Back to {topUp ? "usage and receipts" : "everything Ascend offers"}
+        Back to {topUp ? "Balance and receipts" : "everything Ascend offers"}
       </Link>
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
         <div className="flex min-w-0 flex-col gap-4">

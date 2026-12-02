@@ -126,7 +126,20 @@ function dayShort(iso: string): string {
   return new Date(iso).toLocaleDateString("en-GB", { timeZone: "Africa/Accra", day: "numeric", month: "short", year: "numeric" });
 }
 
-export function BalanceCard({ b, topUpHref = "/billing/get/top-up", historyHref = "/promote/balance", compact = false }: { b: BalanceFigures; topUpHref?: string; historyHref?: string; compact?: boolean }) {
+export function BalanceCard({
+  b,
+  topUpHref = "/billing/get/top-up",
+  historyHref = "/billing/usage",
+  compact = false,
+  showHistory = true,
+}: {
+  b: BalanceFigures;
+  topUpHref?: string;
+  historyHref?: string;
+  compact?: boolean;
+  /** Off on the page that already shows the history. */
+  showHistory?: boolean;
+}) {
   return (
     <section aria-label="Ascend Balance" className="rounded-[20px] border border-line-brand bg-white px-[18px] py-4 sm:px-5">
       <div className="flex items-center gap-2">
@@ -163,9 +176,11 @@ export function BalanceCard({ b, topUpHref = "/billing/get/top-up", historyHref 
         <Link href={topUpHref} className="tap inline-flex min-h-[44px] items-center rounded-[11px] border border-line-brand px-4 text-[13.5px] font-bold text-teal-800 hover:border-teal-500">
           Top up my Balance
         </Link>
-        <Link href={historyHref} className="tap inline-flex min-h-[44px] items-center px-2 text-[13.5px] font-bold text-teal-700 hover:text-teal-800">
-          See Balance history
-        </Link>
+        {showHistory && (
+          <Link href={historyHref} className="tap inline-flex min-h-[44px] items-center px-2 text-[13.5px] font-bold text-teal-700 hover:text-teal-800">
+            See Balance history
+          </Link>
+        )}
       </div>
     </section>
   );

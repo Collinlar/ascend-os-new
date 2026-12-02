@@ -1,17 +1,23 @@
 import Link from "next/link";
 import { ModulePage } from "@/components/shell/Module";
 import { EmptyState, secondaryAction } from "@/components/shell/Page";
-import { Card, KIND_TONE, Pill, day } from "@/components/billing/Parts";
+import { Card, day } from "@/components/billing/Parts";
+import { ApproveOrder, DismissSuggestion } from "@/components/billing/BillingActions";
+import { BalanceCard, EntitlementChip, OfferCard, type EntitlementState } from "@/components/commercial/Kit";
 import { MODULES, billingTabs } from "@/lib/nav/modules";
 import { currentWorkspace } from "@/lib/nav/workspace";
 import { checkPageAccess } from "@/lib/authority/page";
-import { ascendWhatsApp, ghs, loadBilling } from "@/lib/billing/load";
+import { ascendWhatsApp, ghs, loadBilling, loadBillingSuggestions } from "@/lib/billing/load";
 
 export const dynamic = "force-dynamic";
 
-// What you have (round 3, P4), from the design: everything free, paid and
-// sponsored with why and until when, what is coming up first, the Account
-// Manager (decision 8), and what is not on yet.
+// What you have, and why (round 5, K2), from the redrawn Services and
+// billing page: running the business on Ascend is free; what is paid or
+// sponsored with its state and end date; anything paid that waits for the
+// owner; the Balance; what is coming up; the Account Manager; and at most
+// two offers from the business's own records, each with its free way.
+
+const PEOPLE = (n: number, word: string, plural: string) => `${n.toLocaleString("en-GB")} ${n === 1 ? word : plural}`;
 
 export default async function BillingPage() {
   await checkPageAccess("/billing");
@@ -24,15 +30,29 @@ export default async function BillingPage() {
     );
   }
   const d = await loadBilling(workspace.businessId);
-  const sponsoredCount = d.paid.filter((p) => p.kind === "Sponsored").length + (d.balance.sponsored > 0 ? 1 : 0);
-  const paidCount = d.paid.filter((p) => p.kind === "Paid").length;
+  const suggestions = (await loadBillingSuggestions(workspace.businessId, d).catch(() => [])).slice(0, 2);
   const waiting = d.orders.filter((o) => o.status === "waiting");
+  const awaitingApproval = d.orders.filter((o) => o.status === "paid" && o.deliveryStatus === "awaiting_approval");
+  const preparing = d.orders.filter((o) => o.status === "paid" && o.deliveryStatus === "preparing");
+
+  const free = [
+    ...d.free,
+    {
+      key: "team",
+      name: `${PEOPLE(d.counts.people, "person", "people")}, ${PEOPLE(d.counts.places, "place", "places")}`,
+      detail: "Roles and permissions for everyone on your team, at every place.",
+      kind: "Free",
+      until: null,
+      endingSoon: false,
+    },
+    { key: "today", name: "Today and your reports", detail: "The daily view on Home and your sales reports. Export your records any time.", kind: "Free", until: null, endingSoon: false },
+  ];
 
   const coming: Array<{ title: string; detail: string; href?: string; action?: string }> = [];
   for (const o of waiting) {
     coming.push({
       title: `Waiting for your payment: ${o.kind === "top_up" ? `${ghs(o.amount)} top-up` : o.description}`,
-      detail: `Pay ${ghs(o.amount)} quoting ${o.reference}. It switches on when Ascend records it.`,
+      detail: `Pay ${ghs(o.amount)} quoting ${o.reference}. It switches on when the money arrives.`,
       href: o.kind === "top_up" ? "/billing/get/top-up" : `/billing/get/${o.sku}`,
       action: "See how to pay",
     });
@@ -45,60 +65,90 @@ export default async function BillingPage() {
     coming.push({ title: `Discover credit ends ${day(d.balance.sponsor.until)}`, detail: `${ghs(d.balance.sponsored)} sponsored credit left. It is used before your own money.`, href: "/promote/new", action: "Start a campaign" });
   }
 
-  const notActive = d.offers.filter((o) => o.section === "run" && !o.active && !(o.productSet === "office" && d.offers.some((x) => x.productSet === "office" && x.active)));
-  const seen = new Set<string>();
-  const notActiveOne = notActive.filter((o) => {
-    const k = o.productSet ?? o.name.split(",")[0];
-    if (seen.has(k)) return false;
-    seen.add(k);
-    return true;
-  });
+  const chip = (kind: string, endingSoon: boolean): { state: EntitlementState; label?: string } =>
+    kind === "Sponsored" ? { state: "sponsored" } : kind === "From Ascend" ? { state: "active", label: "From Ascend" } : { state: "active", label: endingSoon ? "Ending soon" : undefined };
   const talk = ascendWhatsApp(d.manager, `Hello, this is ${d.businessName}. I would like help with what to add on Ascend.`);
+  const paidCount = d.paid.length + (d.balance.sponsored > 0 ? 1 : 0);
 
   return (
     <ModulePage identity={MODULES.billing} tabs={billingTabs("/billing")}>
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="flex min-w-0 flex-col gap-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-            <p className="max-w-[560px] text-[14px] leading-relaxed text-neutral-700">
-              <strong className="text-ink">
-                {d.free.length} free, {paidCount} paid, {sponsoredCount} sponsored.
-              </strong>{" "}
-              No monthly subscription: you only pay for what you add, and you keep everything you created.
-            </p>
+            <div className="max-w-[560px]">
+              <h2 className="font-heading text-[20px] font-extrabold text-ink-heading">What you have, and why</h2>
+              <p className="mt-1 text-[14px] leading-relaxed text-neutral-700">
+                Running your business on Ascend is free. You pay only for services that save you work, and you keep every record if you stop.
+              </p>
+            </div>
             <div className="flex flex-col sm:items-end">
               <span className="text-[12px] text-neutral-500">Paid to Ascend this year</span>
               <span className="num font-heading text-[22px] font-extrabold text-ink-heading">{ghs(d.paidThisYear)}</span>
             </div>
           </div>
 
+          {awaitingApproval.length > 0 && (
+            <Card className="border-gold/50 bg-gold-light">
+              <h2 className="font-heading text-base font-bold text-ink-heading">Paid, and waiting for you</h2>
+              {awaitingApproval.map((o) => (
+                <div key={o.id} className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <span className="flex flex-col">
+                    <span className="text-[14px] font-bold text-ink">{o.description}</span>
+                    <span className="text-[13px] text-neutral-700">Your package is active. Nothing runs until you approve it.</span>
+                  </span>
+                  <div className="sm:w-[240px]">
+                    <ApproveOrder businessId={workspace.businessId} orderId={o.id} />
+                  </div>
+                </div>
+              ))}
+            </Card>
+          )}
+
           <Card className="!px-0 !py-0">
             <h2 className="px-[18px] pb-2 pt-4 font-heading text-base font-bold text-ink-heading sm:px-5">Free, always</h2>
-            {d.free.map((f) => (
+            {free.map((f) => (
               <div key={f.key} className="flex items-start gap-3 border-t border-neutral-100 px-[18px] py-3 sm:px-5">
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <span className="text-[14px] font-bold text-ink">{f.name}</span>
                   <span className="text-[13px] leading-snug text-neutral-600">{f.detail}</span>
                 </span>
-                <Pill tone="teal">Free</Pill>
+                <EntitlementChip state="free" />
               </div>
             ))}
           </Card>
 
           <Card className="!px-0 !py-0">
-            <h2 className="px-[18px] pb-2 pt-4 font-heading text-base font-bold text-ink-heading sm:px-5">Paid and sponsored</h2>
-            {d.paid.length === 0 && d.balance.sponsored <= 0 ? (
-              <p className="border-t border-neutral-100 px-[18px] py-4 text-[13.5px] text-neutral-600 sm:px-5">Nothing paid or sponsored yet. Everything above stays free.</p>
+            <div className="flex items-baseline justify-between gap-2 px-[18px] pb-2 pt-4 sm:px-5">
+              <h2 className="font-heading text-base font-bold text-ink-heading">Paid and sponsored</h2>
+              <span className="text-[12.5px] text-neutral-500">{paidCount === 0 ? "None yet" : `${paidCount} running`}</span>
+            </div>
+            {d.paid.length === 0 && d.balance.sponsored <= 0 && preparing.length === 0 ? (
+              <p className="border-t border-neutral-100 px-[18px] py-4 text-[13.5px] text-neutral-600 sm:px-5">
+                Nothing paid or sponsored yet. Everything above stays free.{" "}
+                <Link href="/billing/add" className="font-semibold text-teal-700 underline-offset-2 hover:underline">See what you could add</Link>
+              </p>
             ) : (
               <>
-                {d.paid.map((p) => (
-                  <div key={p.key} className="flex items-start gap-3 border-t border-neutral-100 px-[18px] py-3 sm:px-5">
+                {d.paid.map((p) => {
+                  const c = chip(p.kind, p.endingSoon);
+                  return (
+                    <div key={p.key} className="flex items-start gap-3 border-t border-neutral-100 px-[18px] py-3 sm:px-5">
+                      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                        <span className="text-[14px] font-bold text-ink">{p.name}</span>
+                        <span className={`text-[12.5px] font-semibold ${p.endingSoon ? "text-gold-ink" : "text-success-ink"}`}>{p.until ? `Active until ${day(p.until)}` : "Active, no end date"}</span>
+                        <span className="text-[13px] leading-snug text-neutral-600">{p.detail}</span>
+                      </span>
+                      <EntitlementChip state={c.state} label={c.label} />
+                    </div>
+                  );
+                })}
+                {preparing.map((o) => (
+                  <div key={o.id} className="flex items-start gap-3 border-t border-neutral-100 px-[18px] py-3 sm:px-5">
                     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                      <span className="text-[14px] font-bold text-ink">{p.name}</span>
-                      <span className={`text-[12.5px] font-semibold ${p.endingSoon ? "text-gold-ink" : "text-success-ink"}`}>{p.until ? `Active until ${day(p.until)}` : "Active, no end date"}</span>
-                      <span className="text-[13px] leading-snug text-neutral-600">{p.detail}</span>
+                      <span className="text-[14px] font-bold text-ink">{o.description}</span>
+                      <span className="text-[13px] leading-snug text-neutral-600">Paid. Ascend is preparing it. If we cannot deliver, the money goes back to where it came from.</span>
                     </span>
-                    <Pill tone={KIND_TONE[p.kind] ?? "mute"}>{p.kind}</Pill>
+                    <EntitlementChip state="active" label="Being prepared" />
                   </div>
                 ))}
                 {d.balance.sponsored > 0 && (
@@ -107,10 +157,10 @@ export default async function BillingPage() {
                       <span className="text-[14px] font-bold text-ink">Discover credit</span>
                       <span className="text-[12.5px] font-semibold text-success-ink">{ghs(d.balance.sponsored)} left</span>
                       <span className="text-[13px] leading-snug text-neutral-600">
-                        {d.balance.sponsor ? `From ${d.balance.sponsor.name}. ` : ""}Promotion only{d.balance.sponsor?.until ? `, until ${day(d.balance.sponsor.until)}` : ""}.
+                        {d.balance.sponsor ? `From ${d.balance.sponsor.name}. ` : ""}For Discover promotion only{d.balance.sponsor?.until ? `, until ${day(d.balance.sponsor.until)}` : ""}.
                       </span>
                     </span>
-                    <Pill tone="warn">Sponsored</Pill>
+                    <EntitlementChip state="sponsored" />
                   </div>
                 )}
               </>
@@ -119,10 +169,15 @@ export default async function BillingPage() {
         </div>
 
         <div className="flex min-w-0 flex-col gap-4">
+          <BalanceCard
+            b={{ available: d.balance.available, own: d.balance.own, sponsored: d.balance.sponsored, reserved: d.balance.reserved, sponsorUntil: d.balance.sponsor?.until ?? null }}
+            historyHref="/billing/usage"
+          />
+
           <Card>
             <h2 className="font-heading text-base font-bold text-ink-heading">Coming up</h2>
             {coming.length === 0 ? (
-              <p className="mt-2 text-[13.5px] text-neutral-600">Nothing ends in the next 30 days.</p>
+              <p className="mt-2 text-[13.5px] text-neutral-600">Nothing ends or waits for payment in the next 30 days.</p>
             ) : (
               <div className="mt-2 flex flex-col">
                 {coming.map((c) => (
@@ -130,7 +185,7 @@ export default async function BillingPage() {
                     <strong className="text-[13.5px] text-ink">{c.title}</strong>
                     <span className="text-[13px] leading-snug text-neutral-600">{c.detail}</span>
                     {c.href && c.action && (
-                      <Link href={c.href} className={`${secondaryAction} mt-1 min-h-[40px] self-start`}>
+                      <Link href={c.href} className={`${secondaryAction} mt-1 min-h-[44px] self-start`}>
                         {c.action}
                       </Link>
                     )}
@@ -145,16 +200,16 @@ export default async function BillingPage() {
               <>
                 <strong className="text-[14px] text-ink">{d.manager.name}</strong>
                 <p className="text-[12.5px] text-neutral-500">Your Account Manager</p>
-                <p className="mt-2 text-[13px] leading-relaxed text-neutral-700">Not sure what you need next? {d.manager.name} can look at your numbers with you and set things up, at no cost.</p>
+                <p className="mt-2 text-[13px] leading-relaxed text-neutral-700">Not sure what would help? {d.manager.name} can look at your numbers with you. Advice is free.</p>
               </>
             ) : (
               <>
                 <strong className="text-[14px] text-ink">Talk to Ascend</strong>
-                <p className="mt-1 text-[13px] leading-relaxed text-neutral-700">Not sure what you need next? Ascend can look at your numbers with you and set things up, at no cost.</p>
+                <p className="mt-1 text-[13px] leading-relaxed text-neutral-700">Not sure what would help? Ascend can look at your numbers with you. Advice is free.</p>
               </>
             )}
             {talk ? (
-              <a href={talk} target="_blank" rel="noopener noreferrer" className={`${secondaryAction} mt-3 min-h-[40px]`}>
+              <a href={talk} target="_blank" rel="noopener noreferrer" className={`${secondaryAction} mt-3 min-h-[44px]`}>
                 {d.manager ? `WhatsApp ${d.manager.name}` : "WhatsApp Ascend"}
               </a>
             ) : (
@@ -162,26 +217,21 @@ export default async function BillingPage() {
             )}
           </Card>
 
-          {notActiveOne.length > 0 && (
-            <Card className="!px-0 !py-0">
-              <h2 className="px-[18px] pb-2 pt-4 font-heading text-base font-bold text-ink-heading sm:px-5">Not active</h2>
-              {notActiveOne.map((o) => (
-                <div key={o.sku} className="flex items-center gap-3 border-t border-neutral-100 px-[18px] py-3 sm:px-5">
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="text-[13.5px] font-semibold text-ink">{o.name.replace(/, .*$/, "")}</span>
-                    <span className="text-[12.5px] text-neutral-500">{o.blurb}</span>
-                  </span>
-                  {o.mode === "buy" ? (
-                    <Link href={`/billing/get/${o.sku}`} className="tap flex min-h-[44px] flex-none items-center text-[13px] font-bold text-teal-700 hover:text-teal-800">
-                      See offer
-                    </Link>
-                  ) : (
-                    <Pill tone="mute">Coming</Pill>
-                  )}
-                </div>
-              ))}
-            </Card>
-          )}
+          {suggestions.map((s) => (
+            <OfferCard
+              key={s.key}
+              kicker={s.kicker}
+              title={s.title}
+              evidence={s.why}
+              what={s.what}
+              price={s.price}
+              priceNote={s.priceNote}
+              action={{ label: s.action, href: s.href }}
+              free={s.free}
+              why="worked out from your own records this month."
+              dismiss={<DismissSuggestion suggestionKey={s.key} businessId={workspace.businessId} />}
+            />
+          ))}
 
           {!d.ready && <p className="text-[12.5px] text-neutral-500">Prices and buying switch on after this week&apos;s update.</p>}
         </div>
