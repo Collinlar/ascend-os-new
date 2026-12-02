@@ -107,6 +107,14 @@ async function handlePOST(request: NextRequest) {
     );
   }
 
+  // K4: a product saved from a photo suggestion uses one Smart Setup unit,
+  // once. Never blocks the save: a product is the merchant's either way.
+  if (body.aiSuggestion && typeof body.aiSuggestion === "object") {
+    await db.rpc("use_pack_unit", {
+      p: { business_id: body.businessId, capability: "smart_setup", entity_type: "catalogue_item", entity_id: data.item_id },
+    });
+  }
+
   return NextResponse.json({ itemId: data.item_id });
 }
 

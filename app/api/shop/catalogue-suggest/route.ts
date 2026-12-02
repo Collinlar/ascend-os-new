@@ -6,6 +6,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { currentPersonId } from "@/lib/auth/session";
 import { AiUnavailable, suggestCatalogueFromPhoto } from "@/lib/groq";
 import { withAuthority } from "@/lib/authority/with-authority";
+import { activeMembership } from "@/lib/auth/active-business";
+import { smartSetupLeft } from "@/lib/billing/packs";
 
 export const maxDuration = 60;
 
@@ -41,6 +43,24 @@ async function handlePOST(request: NextRequest) {
       { error: "That photo did not go through. Tap upload again." },
       { status: 400 }
     );
+  }
+
+  // K4: a suggestion needs a Smart Setup unit left (the first 10 are free).
+  // It uses none: only a product the merchant saves does. Before 0156 the
+  // count is unknown and photo naming works as it always did.
+  const membership = await activeMembership<{ business_id: string }>(personId, "business_id");
+  if (membership) {
+    const left = await smartSetupLeft(membership.business_id);
+    if (left !== null && left <= 0) {
+      return NextResponse.json(
+        {
+          error:
+            "Your Smart Setup products are used up. Get 10 more for GHS 10, or give this product a name yourself for free.",
+          outOfUnits: true,
+        },
+        { status: 402 }
+      );
+    }
   }
 
   const mediaType = body.mediaType as (typeof SUPPORTED_TYPES)[number];

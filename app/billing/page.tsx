@@ -9,6 +9,7 @@ import { MODULES, billingTabs } from "@/lib/nav/modules";
 import { currentWorkspace } from "@/lib/nav/workspace";
 import { checkPageAccess } from "@/lib/authority/page";
 import { ascendWhatsApp, ghs, loadBilling } from "@/lib/billing/load";
+import { PACK_UNIT, loadPacks, packState } from "@/lib/billing/packs";
 
 export const dynamic = "force-dynamic";
 
@@ -34,6 +35,8 @@ export default async function BillingPage() {
   const waiting = d.orders.filter((o) => o.status === "waiting");
   const awaitingApproval = d.orders.filter((o) => o.status === "paid" && o.deliveryStatus === "awaiting_approval");
   const preparing = d.orders.filter((o) => o.status === "paid" && o.deliveryStatus === "preparing");
+  // Usage packs (K4): the free first 10 shows only while it has units.
+  const packs = (await loadPacks(workspace.businessId).catch(() => [])).filter((p) => p.source !== "trial" || p.left > 0);
 
   const free = [
     ...d.free,
@@ -122,7 +125,7 @@ export default async function BillingPage() {
               <h2 className="font-heading text-base font-bold text-ink-heading">Paid and sponsored</h2>
               <span className="text-[12.5px] text-neutral-500">{paidCount === 0 ? "None yet" : `${paidCount} running`}</span>
             </div>
-            {d.paid.length === 0 && d.balance.sponsored <= 0 && preparing.length === 0 ? (
+            {d.paid.length === 0 && d.balance.sponsored <= 0 && preparing.length === 0 && packs.length === 0 ? (
               <p className="border-t border-neutral-100 px-[18px] py-4 text-[13.5px] text-neutral-600 sm:px-5">
                 Nothing paid or sponsored yet. Everything above stays free.{" "}
                 <Link href="/billing/add" className="font-semibold text-teal-700 underline-offset-2 hover:underline">See what you could add</Link>
@@ -139,6 +142,25 @@ export default async function BillingPage() {
                         <span className="text-[13px] leading-snug text-neutral-600">{p.detail}</span>
                       </span>
                       <EntitlementChip state={c.state} label={c.label} />
+                    </div>
+                  );
+                })}
+                {packs.map((p, i) => {
+                  const st = packState(p);
+                  const [one, many] = PACK_UNIT[p.capability];
+                  return (
+                    <div key={`${p.name}-${i}`} className="flex items-start gap-3 border-t border-neutral-100 px-[18px] py-3 sm:px-5">
+                      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                        <span className="text-[14px] font-bold text-ink">{p.name}</span>
+                        <span className={`text-[12.5px] font-semibold ${st === "active" ? "text-success-ink" : st === "running_low" ? "text-gold-ink" : "text-neutral-600"}`}>
+                          {p.left} of {p.units} {p.units === 1 ? one : many} left
+                        </span>
+                        <span className="text-[13px] leading-snug text-neutral-600">
+                          {p.capability === "smart_setup" ? "Only products you save use one. " : "Only messages that are sent use one. "}
+                          At zero it pauses and never charges.{p.expiresAt ? ` Ends ${day(p.expiresAt)}.` : " Does not expire."}
+                        </span>
+                      </span>
+                      <EntitlementChip state={p.source === "trial" ? "free" : st} label={p.source === "trial" ? "Free to try" : undefined} />
                     </div>
                   );
                 })}

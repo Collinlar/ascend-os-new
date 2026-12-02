@@ -49,8 +49,11 @@ const ACCEPTED = ["image/jpeg", "image/png", "image/webp"];
 export default function AddProducts({
   businessId,
   sellsOnline,
+  setupLeft = null,
 }: {
   businessId: string;
+  /** Smart Setup units left (K4); null before they are counted. */
+  setupLeft?: number | null;
   /** Whether this business has Ascend Shop. A till-only merchant should not
       be told their photos become a Shop they never asked for. */
   sellsOnline: boolean;
@@ -144,7 +147,8 @@ export default function AddProducts({
         patch(draft.id, { status: "needs_name", note });
         // Rate limited or misconfigured: the rest of the batch will fail
         // the same way, so stop asking and let them all be named by hand.
-        return { stopBatch: res.status === 429 || res.status === 503, note };
+        // Out of Smart Setup units (402): the rest need naming by hand too.
+        return { stopBatch: res.status === 429 || res.status === 503 || res.status === 402, note };
       }
 
       const s: Suggestion = data.suggestion;
@@ -302,6 +306,24 @@ export default function AddProducts({
               ? "Add more photos"
               : "Add product photos"}
         </button>
+
+        {setupLeft !== null && (
+          <p className="mt-3 text-sm text-ink-muted">
+            {setupLeft > 0 ? (
+              <>
+                Smart Setup: {setupLeft} product{setupLeft === 1 ? "" : "s"} from photos left. Only products you save use one.
+              </>
+            ) : (
+              <>
+                Your Smart Setup products are used up. You can still name products yourself for free, or{" "}
+                <a href="/billing/get/smart_setup_10" className="font-semibold text-teal-700 underline-offset-2 hover:underline">
+                  get 10 more for GHS 10
+                </a>
+                .
+              </>
+            )}
+          </p>
+        )}
 
         {error && <p className="mt-3 text-sm text-gold-dark">{error}</p>}
 

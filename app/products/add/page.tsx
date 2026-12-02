@@ -2,6 +2,7 @@ import AddProducts from "@/components/catalogue/AddProducts";
 import { currentWorkspace } from "@/lib/nav/workspace";
 import Link from "next/link";
 import { checkPageAccess } from "@/lib/authority/page";
+import { smartSetupLeft } from "@/lib/billing/packs";
 
 export const dynamic = "force-dynamic";
 
@@ -36,10 +37,13 @@ export default async function AddProductsPage() {
     );
   }
 
+  const setupLeft = await smartSetupLeft(workspace.businessId).catch(() => null);
+
   return (
     <AddProducts
       businessId={workspace.businessId}
       sellsOnline={workspace.capabilities.has("shop.storefront")}
+      setupLeft={setupLeft}
     />
   );
 }

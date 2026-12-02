@@ -10,6 +10,7 @@ import { EmptyState, primaryAction, secondaryAction } from "@/components/shell/P
 import { Icon } from "@/components/shell/icons";
 import type { StockRow } from "@/app/api/catalogue/items/route";
 import { checkPageAccess } from "@/lib/authority/page";
+import { OfferSlot } from "@/components/commercial/OfferSlot";
 
 export const dynamic = "force-dynamic";
 
@@ -196,6 +197,8 @@ export default async function Products() {
           sellsOnline={data.sellsOnline}
         />
       )}
+      {/* An offer, if the rules allow one (K3). After the work, never before it. */}
+      <OfferSlot surface="products" className="mt-4" />
     </ModulePage>
   );
 }

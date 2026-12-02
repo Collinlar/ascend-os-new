@@ -14,6 +14,7 @@ import { currentPersonId } from "@/lib/auth/session";
 import { currentWorkspace } from "@/lib/nav/workspace";
 import { resolveAuthority } from "@/lib/authority/context";
 import { ascendWhatsApp, ghs, loadBilling, type BillingData } from "@/lib/billing/load";
+import { smartSetupLeft } from "@/lib/billing/packs";
 
 export type Surface = "billing" | "shop" | "documents" | "inventory" | "team" | "products" | "customers";
 
@@ -46,6 +47,37 @@ const dayLabel = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { ti
 const HIDE = "Hidden for 14 days on every device if you dismiss it.";
 
 const EVALUATORS: Record<string, Evaluator> = {
+  // Still adding products one by one: three or more typed in by hand in the
+  // last 24 hours (products made from a photo suggestion do not count).
+  T01: async ({ businessId, d }) => {
+    const db = supabaseServer();
+    const { count } = await db
+      .from("catalogue_item")
+      .select("id", { count: "exact", head: true })
+      .eq("business_id", businessId)
+      .is("ai_suggestion", null)
+      .gte("created_at", new Date(Date.now() - DAY).toISOString());
+    const typed = count ?? 0;
+    if (typed < 3) return null;
+    const left = await smartSetupLeft(businessId);
+    if (left === null) return null;
+    const starter = d.offers.find((o) => o.sku === "smart_setup_10" && o.mode === "buy");
+    if (left <= 0 && !starter) return null;
+    return {
+      rule: "T01",
+      dismissKey: "t01",
+      kicker: "AI Smart Setup",
+      title: "Still adding products one by one?",
+      evidence: `You typed in ${typed} products by hand in the last day.`,
+      what: "Upload your product photos and Ascend prepares the names and descriptions for you to review. You set every price.",
+      price: left > 0 ? "Free" : starter ? ghs(starter.amount) : undefined,
+      priceNote: left > 0 ? `${left} product${left === 1 ? "" : "s"} from photos left, free` : "for 10 products",
+      action: left > 0 ? { label: "Add products from photos", href: "/products/add" } : { label: "See the Smart Setup quote", href: `/billing/get/${starter!.sku}?from=T01` },
+      free: { label: "Keep adding products myself for free", href: "/products" },
+      why: `products you added in the last day. ${HIDE}`,
+    };
+  },
+
   // A checkout problem the team reported. Never because sales are high.
   T07: async ({ businessId, d }) => {
     const db = supabaseServer();
@@ -168,7 +200,7 @@ const EVALUATORS: Record<string, Evaluator> = {
 };
 
 /** Most specific first: what the business told us, then the rest. */
-const ORDER = ["T07", "T04", "A01", "A02", "A03"];
+const ORDER = ["T07", "T01", "T04", "A01", "A02", "A03"];
 
 /** Before 0155 there is no registry: the three round 3 offers, on the billing page only. */
 const BEFORE_0155: Array<{ id: string; surfaces: string[]; dismiss_key: string; cooldown_days?: number }> = [
