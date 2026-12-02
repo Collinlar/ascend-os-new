@@ -189,9 +189,11 @@ export async function offersFor(surface: Surface, max = 1): Promise<{ businessId
     const db = supabaseServer();
     const registry = await db.from("offer_rule").select("id, surfaces, dismiss_key, cooldown_days").eq("status", "live");
     const ready = !registry.error;
-    const rules = (ready ? ((registry.data ?? []) as Array<{ id: string; surfaces: string[]; dismiss_key: string; cooldown_days?: number }>) : BEFORE_0155).filter(
-      (r) => r.surfaces.includes(surface) && EVALUATORS[r.id]
-    );
+    // The registry's dismissal key is the one that counts, in lowercase: the
+    // dismissal table (0149) only takes lowercase keys.
+    const rules = (ready ? ((registry.data ?? []) as Array<{ id: string; surfaces: string[]; dismiss_key: string; cooldown_days?: number }>) : BEFORE_0155)
+      .filter((r) => r.surfaces.includes(surface) && EVALUATORS[r.id])
+      .map((r) => ({ ...r, dismiss_key: r.dismiss_key.toLowerCase() }));
     if (rules.length === 0) return { businessId: workspace.businessId, cards: [] };
 
     const { data: dismissed } = await db.from("billing_suggestion_dismissal").select("suggestion_key, dismissed_at").eq("business_id", workspace.businessId);
@@ -218,7 +220,7 @@ export async function offersFor(surface: Surface, max = 1): Promise<{ businessId
         const { data: allowed, error } = await db.rpc("record_offer_shown", { p: { business_id: workspace.businessId, rule_id: id, surface } });
         if (error || allowed !== true) continue;
       }
-      cards.push(card);
+      cards.push({ ...card, dismissKey: rule.dismiss_key });
     }
     return { businessId: workspace.businessId, cards };
   } catch {
