@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { ModulePage } from "@/components/shell/Module";
 import { EmptyState } from "@/components/shell/Page";
 import { Card, Pill, day } from "@/components/billing/Parts";
@@ -69,6 +69,9 @@ export default async function GetPage({ params, searchParams }: { params: { sku:
   const name = topUp ? "Top up your Ascend Balance" : (offer as Offer).name.replace(/, .*$/, "");
   const waiting = d.orders.find((o) => o.status === "waiting" && (topUp ? o.kind === "top_up" : o.sku === params.sku));
   const justPaid = d.orders.find((o) => o.status === "paid" && (topUp ? o.kind === "top_up" : o.sku === params.sku) && o.recordedAt && Date.now() - new Date(o.recordedAt).getTime() < 7 * 864e5);
+  // Something Ascend prices for you is asked for, not bought here (S1);
+  // this page still shows its order once a quote is accepted.
+  if (offer && offer.mode === "ask" && !waiting && !justPaid) redirect(`/billing/ask/${offer.sku}`);
   const bands = offer?.productSet ? d.offers.filter((o) => o.productSet === offer.productSet && o.mode === "buy") : [];
   const bank = bankDetails();
 

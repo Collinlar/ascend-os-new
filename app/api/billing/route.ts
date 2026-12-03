@@ -15,7 +15,18 @@ import { startOnlinePayment } from "@/lib/billing/pay-online";
 export const dynamic = "force-dynamic";
 
 interface Body {
-  action?: "request" | "cancel" | "dismiss" | "pay_online" | "pay_quote" | "approve" | "report_checkout";
+  action?: "request" | "cancel" | "dismiss" | "pay_online" | "pay_quote" | "approve" | "report_checkout" | "ask_quote" | "withdraw_request";
+  /** ask_quote (round 6, S1): what the owner wants ready, and the rest of
+   *  the intake. Checked again in the database. */
+  wants?: string[];
+  productCount?: string;
+  recordsNow?: string;
+  places?: number;
+  deliveryWay?: string;
+  city?: string;
+  from?: string;
+  /** withdraw_request (S1). */
+  requestId?: string;
   /** dismiss (K3): the offer rule, for the record, and where it was dismissed. */
   ruleId?: string;
   surface?: string;
@@ -105,6 +116,51 @@ async function handlePOST(request: NextRequest) {
       return NextResponse.json({ error: hit?.[1] ?? "That did not go through. Tap again." }, { status: hit?.[2] ?? 500 });
     }
     return NextResponse.json(data);
+  }
+
+  if (body.action === "ask_quote") {
+    const { data, error } = await db.rpc("request_setup", {
+      p: {
+        business_id: business,
+        actor_membership_id: membership.id,
+        sku: body.sku ?? "",
+        wants: Array.isArray(body.wants) ? body.wants.filter((w) => typeof w === "string").slice(0, 9) : [],
+        product_count: body.productCount ?? "",
+        records_now: body.recordsNow ?? "",
+        places: Number.isInteger(body.places) ? String(body.places) : "",
+        delivery_way: body.deliveryWay ?? "",
+        city: (body.city ?? "").slice(0, 60),
+        note: (body.note ?? "").slice(0, 600),
+        from: body.from && /^[TA][0-9]{2}$/.test(body.from) ? body.from : "",
+      },
+    });
+    if (error) {
+      const denied = deniedByDatabase(error);
+      if (denied) return denied;
+      const said: Array<[RegExp, string, number]> = [
+        [/say_what_you_want_ready/, "Pick at least one thing you want ready.", 422],
+        [/_check/, "One of the answers was not one we know. Pick from the list.", 422],
+        [/not_by_quote/, "This one is bought straight away. Open it from Add to your business.", 409],
+        [/not_in_the_price_book/, "That is not offered for your country right now.", 404],
+        [/function .* does not exist|Could not find the function|relation .* does not exist/, "Asking for a quote switches on after this week's update.", 503],
+      ];
+      const hit = said.find(([re]) => re.test(error.message));
+      return NextResponse.json({ error: hit?.[1] ?? "That did not go through. Tap again." }, { status: hit?.[2] ?? 500 });
+    }
+    return NextResponse.json(data);
+  }
+
+  if (body.action === "withdraw_request") {
+    if (!body.requestId) return NextResponse.json({ error: "We could not tell which request." }, { status: 422 });
+    const { error } = await db.rpc("withdraw_setup_request", { p: { business_id: business, actor_membership_id: membership.id, request_id: body.requestId } });
+    if (error) {
+      const denied = deniedByDatabase(error);
+      if (denied) return denied;
+      if (/request_not_open/.test(error.message)) return NextResponse.json({ error: "This request has already moved on. Refresh the page to see where it is." }, { status: 409 });
+      if (/request_not_found/.test(error.message)) return NextResponse.json({ error: "We could not find that request." }, { status: 404 });
+      return NextResponse.json({ error: "That did not go through. Tap again." }, { status: 500 });
+    }
+    return NextResponse.json({ withdrawn: true });
   }
 
   if (body.action === "pay_quote") {

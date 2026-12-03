@@ -7,7 +7,8 @@ import { ReportCheckout } from "@/components/billing/BillingActions";
 import { MODULES, billingTabs } from "@/lib/nav/modules";
 import { currentWorkspace } from "@/lib/nav/workspace";
 import { checkPageAccess } from "@/lib/authority/page";
-import { ascendWhatsApp, ghs, loadBilling, type Offer } from "@/lib/billing/load";
+import { ghs, loadBilling, type Offer } from "@/lib/billing/load";
+import { currentFor, loadSetupRequests, requestState } from "@/lib/billing/setup";
 
 export const dynamic = "force-dynamic";
 
@@ -69,6 +70,16 @@ function term(o: Offer): string {
   return "one-time";
 }
 
+// The owner-initiated offer each quote belongs to (round 6, S1), so the
+// Control Center's funnel counts requests made from the catalogue.
+const RULE_FOR: Record<string, string> = {
+  setup_starter: "T03",
+  setup_multi: "T03",
+  setup_migration: "T02",
+  setup_location: "T08",
+  printer_58mm: "T06",
+};
+
 export default async function AddPage({ searchParams }: { searchParams: { show?: string } }) {
   await checkPageAccess("/billing");
   const workspace = await currentWorkspace().catch(() => null);
@@ -82,8 +93,9 @@ export default async function AddPage({ searchParams }: { searchParams: { show?:
   const d = await loadBilling(workspace.businessId);
   const show = FILTERS.some(([k]) => k === searchParams.show) ? (searchParams.show as string) : "all";
   const shown = d.offers.filter((o) => groupOf(o) !== null && matches(o, show));
-  const ask = ascendWhatsApp(d.manager, `Hello, this is ${d.businessName}. I would like a quote for something on Ascend.`);
-  const askLabel = d.manager ? `Ask ${d.manager.name} for a quote` : "Ask Ascend for a quote";
+  // Requests asked for (S1), so each quote offer says where it is. Before
+  // 0159 there are none, and every quote offer opens the ask page anyway.
+  const requests = (await loadSetupRequests(workspace.businessId)) ?? [];
   // A campaign on Discover is bought on its own page and paid from the Balance.
   const showCampaign = show === "all" || show === "passes";
 
@@ -152,7 +164,7 @@ export default async function AddPage({ searchParams }: { searchParams: { show?:
                         </span>
                         <span className="flex flex-none items-center justify-between gap-3 sm:justify-end">
                           <span className="flex flex-col sm:items-end">
-                            <span className="num text-[14px] font-bold text-ink">{o.mode === "ask" ? `Around ${ghs(o.amount)}` : ghs(o.amount)}</span>
+                            <span className="num text-[14px] font-bold text-ink">{o.mode === "ask" ? (o.amount > 0 ? `Around ${ghs(o.amount)}` : "Priced by quote") : ghs(o.amount)}</span>
                             <span className="text-[11.5px] text-neutral-500">{term(o)}</span>
                           </span>
                           {o.active ? (
@@ -160,11 +172,18 @@ export default async function AddPage({ searchParams }: { searchParams: { show?:
                           ) : o.mode === "buy" ? (
                             <Link href={`/billing/get/${o.sku}`} className={`${secondaryAction} min-h-[44px]`}>See the quote</Link>
                           ) : o.mode === "ask" ? (
-                            ask ? (
-                              <a href={ask} target="_blank" rel="noopener noreferrer" className={`${secondaryAction} min-h-[44px]`}>{askLabel}</a>
-                            ) : (
-                              <Pill tone="info">Through Ascend</Pill>
-                            )
+                            (() => {
+                              const req = currentFor(requests, o.sku);
+                              const st = req ? requestState(req) : null;
+                              return (
+                                <span className="flex flex-col items-end gap-1">
+                                  {st && <Pill tone={st.tone}>{st.label}</Pill>}
+                                  <Link href={`/billing/ask/${o.sku}${RULE_FOR[o.sku] && !req ? `?from=${RULE_FOR[o.sku]}` : ""}`} className={`${secondaryAction} min-h-[44px]`}>
+                                    {!req ? "Ask for a quote" : req.status === "quoted" ? "See my quote" : "See my request"}
+                                  </Link>
+                                </span>
+                              );
+                            })()
                           ) : (
                             <Pill tone="mute">Coming</Pill>
                           )}

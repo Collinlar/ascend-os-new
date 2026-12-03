@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ModulePage } from "@/components/shell/Module";
 import { EmptyState, secondaryAction } from "@/components/shell/Page";
-import { Card, day } from "@/components/billing/Parts";
+import { Card, Pill, day } from "@/components/billing/Parts";
 import { ApproveOrder } from "@/components/billing/BillingActions";
 import { BalanceCard, EntitlementChip, type EntitlementState } from "@/components/commercial/Kit";
 import { OfferSlot } from "@/components/commercial/OfferSlot";
@@ -9,6 +9,7 @@ import { MODULES, billingTabs } from "@/lib/nav/modules";
 import { currentWorkspace } from "@/lib/nav/workspace";
 import { checkPageAccess } from "@/lib/authority/page";
 import { ascendWhatsApp, ghs, loadBilling } from "@/lib/billing/load";
+import { loadSetupRequests, requestState } from "@/lib/billing/setup";
 import { PACK_UNIT, loadPacks, packState } from "@/lib/billing/packs";
 
 export const dynamic = "force-dynamic";
@@ -70,6 +71,12 @@ export default async function BillingPage() {
 
   const chip = (kind: string, endingSoon: boolean): { state: EntitlementState; label?: string } =>
     kind === "Sponsored" ? { state: "sponsored" } : kind === "From Ascend" ? { state: "active", label: "From Ascend" } : { state: "active", label: endingSoon ? "Ending soon" : undefined };
+  // Requests to Ascend still moving (round 6, S1): open, or paid and not
+  // yet delivered. Before 0159 there are none.
+  const asked = ((await loadSetupRequests(workspace.businessId)) ?? []).filter(
+    (r) => r.status === "new" || r.status === "quoted" || (r.status === "accepted" && r.order?.status !== "cancelled" && r.order?.deliveryStatus !== "delivered"),
+  );
+  const nameOf = (sku: string) => d.offers.find((o) => o.sku === sku)?.name ?? "Your request";
   const talk = ascendWhatsApp(d.manager, `Hello, this is ${d.businessName}. I would like help with what to add on Ascend.`);
   const paidCount = d.paid.length + (d.balance.sponsored > 0 ? 1 : 0);
 
@@ -104,6 +111,24 @@ export default async function BillingPage() {
                   </div>
                 </div>
               ))}
+            </Card>
+          )}
+
+          {asked.length > 0 && (
+            <Card className="!px-0 !py-0">
+              <h2 className="px-[18px] pb-2 pt-4 font-heading text-base font-bold text-ink-heading sm:px-5">Asked from Ascend</h2>
+              {asked.map((r) => {
+                const st = requestState(r);
+                return (
+                  <Link key={r.id} href={`/billing/ask/${r.sku}`} className="tap flex min-h-[52px] items-center gap-3 border-t border-neutral-100 px-[18px] py-3 hover:bg-neutral-50 sm:px-5">
+                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <span className="text-[14px] font-bold text-ink">{nameOf(r.sku)}</span>
+                      <span className="num font-mono text-[12px] text-neutral-500">{r.reference}</span>
+                    </span>
+                    <Pill tone={st.tone}>{st.label}</Pill>
+                  </Link>
+                );
+              })}
             </Card>
           )}
 

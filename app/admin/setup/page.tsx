@@ -1,0 +1,180 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { currentAdmin } from "@/lib/auth/admin";
+import { supabaseServer } from "@/lib/supabase";
+import { EmptyState, PageHeader, PageShell, Panel } from "@/components/shell/Page";
+import { DeclineRequest, QuoteWriter } from "@/components/admin/SetupDesk";
+import { ghs } from "@/lib/billing/load";
+import { DELIVERY_WAYS, PRODUCT_COUNTS, RECORDS_NOW, REQUEST_COLUMNS, WANTS, labelOf, withQuotes, type SetupRequest } from "@/lib/billing/setup";
+
+export const dynamic = "force-dynamic";
+
+// The setup desk (round 6, S1): requests from businesses for setup, moving
+// records in, another place, devices and bundles. Waiting for a quote
+// first, oldest first; then quoted and waiting for the owner; then what was
+// accepted, declined or withdrawn in the last 30 days. S2 and S3 add the
+// operator's access and the checklist.
+
+const DAY = 864e5;
+const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { timeZone: "Africa/Accra", day: "numeric", month: "short" });
+const ago = (iso: string) => {
+  const d = Math.floor((Date.now() - new Date(iso).getTime()) / DAY);
+  return d === 0 ? "today" : `${d} day${d === 1 ? "" : "s"} ago`;
+};
+
+type Row = SetupRequest & { businessId: string; businessName: string; offerName: string; offerAmount: number };
+
+function Answers({ r }: { r: Row }) {
+  const parts = [
+    r.wants.length ? `Ready: ${r.wants.map((w) => labelOf(WANTS, w) ?? w).join(", ")}` : null,
+    r.productCount ? `Products: ${labelOf(PRODUCT_COUNTS, r.productCount)}` : null,
+    r.recordsNow ? `Records: ${labelOf(RECORDS_NOW, r.recordsNow)}` : null,
+    r.places ? `Places: ${r.places}` : null,
+    r.deliveryWay ? labelOf(DELIVERY_WAYS, r.deliveryWay) : null,
+    r.city,
+  ].filter(Boolean);
+  return (
+    <>
+      <span className="text-[12.5px] text-neutral-600">{parts.join(" · ")}</span>
+      {r.note && <span className="mt-1 whitespace-pre-line rounded-[10px] bg-neutral-50 px-3 py-2 text-[13px] text-ink">{r.note}</span>}
+    </>
+  );
+}
+
+export default async function AdminSetup() {
+  const admin = await currentAdmin();
+  if (!admin) notFound();
+  const db = supabaseServer();
+  const since = new Date(Date.now() - 30 * DAY).toISOString();
+  const [open, closed] = await Promise.all([
+    db.from("setup_request").select(`${REQUEST_COLUMNS}, business:business_id(name), entry:price_book_entry_id(name, amount)`).in("status", ["new", "quoted"]).order("created_at").limit(200),
+    db
+      .from("setup_request")
+      .select(`${REQUEST_COLUMNS}, business:business_id(name), entry:price_book_entry_id(name, amount)`)
+      .in("status", ["accepted", "declined", "withdrawn"])
+      .gte("updated_at", since)
+      .order("updated_at", { ascending: false })
+      .limit(100),
+  ]);
+  if (open.error) {
+    return (
+      <PageShell>
+        <PageHeader title="Setup desk" intro="Requests for setup, moving records in, another place and devices." />
+        <EmptyState title="This needs this week's update (0159)." detail="Requests start once it has run." />
+      </PageShell>
+    );
+  }
+  const enrich = async (rows: Array<Record<string, unknown>>): Promise<Row[]> => {
+    const base = await withQuotes(rows);
+    return base.map((r, k) => ({
+      ...r,
+      businessId: rows[k].business_id as string,
+      businessName: (rows[k].business as { name: string } | null)?.name ?? "A business",
+      offerName: (rows[k].entry as { name: string } | null)?.name ?? r.sku,
+      offerAmount: Number((rows[k].entry as { amount: number } | null)?.amount ?? 0),
+    }));
+  };
+  const openRows = await enrich((open.data ?? []) as Array<Record<string, unknown>>);
+  const closedRows = await enrich((closed.data ?? []) as Array<Record<string, unknown>>);
+  const toQuote = openRows.filter((r) => r.status === "new");
+  const quoted = openRows.filter((r) => r.status === "quoted");
+  const canChange = admin.role === "admin";
+
+  const head = (r: Row) => (
+    <span className="flex flex-wrap items-baseline gap-x-2">
+      <Link href={`/admin/businesses/${r.businessId}`} className="text-[14px] font-semibold text-ink underline-offset-2 hover:underline">
+        {r.businessName}
+      </Link>
+      <span className="text-[13px] text-ink">{r.offerName}</span>
+      <span className="num font-mono text-[12px] text-neutral-500">{r.reference}</span>
+    </span>
+  );
+
+  return (
+    <PageShell>
+      <PageHeader
+        title="Setup desk"
+        intro="Requests for setup, moving records in, another place, devices and bundles. Write each quote for the business in front of you: what is included, what is not, and an estimate you can keep. Paying never gives anyone access; the owner approves that separately."
+      />
+      <div className="flex flex-col gap-4">
+        <Panel>
+          <h2 className="px-5 pb-1 pt-4 font-heading text-base font-bold text-ink-heading">
+            Waiting for a quote {toQuote.length > 0 && <span className="text-neutral-500">({toQuote.length})</span>}
+          </h2>
+          {!canChange && <p className="px-5 pb-2 text-[12.5px] text-neutral-600">Only a platform admin can quote or decline.</p>}
+          {toQuote.length === 0 ? (
+            <p className="border-t border-neutral-100 px-5 py-4 text-sm text-neutral-600">No one is waiting for a quote.</p>
+          ) : (
+            toQuote.map((r) => (
+              <div key={r.id} className="flex flex-col gap-2 border-t border-neutral-100 px-5 py-3">
+                {head(r)}
+                <span className="text-[12.5px] text-neutral-600">
+                  Asked {day(r.createdAt)}, {ago(r.askedAgainAt ?? r.createdAt)}
+                  {r.askedAgainAt ? " · asked again after the last quote lapsed" : ""}
+                  {r.offerAmount > 0 ? ` · usually around ${ghs(r.offerAmount)}` : " · priced by quote"}
+                </span>
+                <Answers r={r} />
+                {canChange && (
+                  <div className="mt-1 flex flex-col gap-2">
+                    <QuoteWriter requestId={r.id} firstLine={{ label: r.offerName, amount: r.offerAmount }} />
+                    <DeclineRequest requestId={r.id} />
+                  </div>
+                )}
+              </div>
+            ))
+          )}
+        </Panel>
+
+        <Panel>
+          <h2 className="px-5 pb-2 pt-4 font-heading text-base font-bold text-ink-heading">
+            Quoted, waiting for the owner {quoted.length > 0 && <span className="text-neutral-500">({quoted.length})</span>}
+          </h2>
+          {quoted.length === 0 ? (
+            <p className="border-t border-neutral-100 px-5 py-4 text-sm text-neutral-600">No quotes waiting.</p>
+          ) : (
+            quoted.map((r) => {
+              const lapsed = !r.quote || r.quote.status !== "open" || new Date(r.quote.heldUntil).getTime() <= Date.now();
+              return (
+                <div key={r.id} className="flex flex-col gap-2 border-t border-neutral-100 px-5 py-3">
+                  {head(r)}
+                  <span className="text-[12.5px] text-neutral-600">
+                    {r.quote ? `${r.quote.reference} · ${ghs(r.quote.amount)} · ${lapsed ? `lapsed ${day(r.quote.heldUntil)}` : `held until ${day(r.quote.heldUntil)}`}` : "No quote found"}
+                  </span>
+                  <Answers r={r} />
+                  {canChange && (
+                    <div className="mt-1 flex flex-col gap-2">
+                      <QuoteWriter requestId={r.id} firstLine={{ label: r.offerName, amount: r.quote?.amount ?? r.offerAmount }} requote />
+                      <DeclineRequest requestId={r.id} />
+                    </div>
+                  )}
+                </div>
+              );
+            })
+          )}
+        </Panel>
+
+        <Panel>
+          <h2 className="px-5 pb-2 pt-4 font-heading text-base font-bold text-ink-heading">Last 30 days</h2>
+          {closedRows.length === 0 ? (
+            <p className="border-t border-neutral-100 px-5 py-4 text-sm text-neutral-600">Nothing accepted, declined or withdrawn yet.</p>
+          ) : (
+            closedRows.map((r) => (
+              <div key={r.id} className="flex flex-col gap-1 border-t border-neutral-100 px-5 py-3">
+                {head(r)}
+                <span className="text-[12.5px] text-neutral-600">
+                  {r.status === "accepted"
+                    ? `Accepted${r.quote ? `, ${ghs(r.quote.amount)}` : ""} · ${
+                        r.order?.status === "waiting" ? "waiting for payment" : r.order?.deliveryStatus === "delivered" ? "delivered" : r.order?.status === "cancelled" ? "order cancelled" : "paid, Ascend is preparing it"
+                      }`
+                    : r.status === "declined"
+                      ? `Declined: ${r.declineReason ?? ""}`
+                      : "Withdrawn by the owner"}
+                </span>
+              </div>
+            ))
+          )}
+        </Panel>
+      </div>
+    </PageShell>
+  );
+}

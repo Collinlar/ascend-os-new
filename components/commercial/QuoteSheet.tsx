@@ -21,6 +21,8 @@ export interface SheetQuote {
   terms: string[];
   freeAlternative: string | null;
   freeAlternativeHref: string | null;
+  /** A quote Ascend wrote for this business (round 6, S1). */
+  scope?: { included: string[]; excluded: string[]; ownerProvides: string[]; estimate: string } | null;
 }
 
 type Funding = "balance" | "online" | "transfer";
@@ -137,6 +139,38 @@ export function QuoteSheet({
           <span className="num text-ink">{ghsExact(quote.amount)}</span>
         </div>
       </div>
+
+      {quote.scope && (
+        <div className="mt-4 flex flex-col gap-3 border-t border-neutral-100 pt-3 text-[13px]">
+          {(
+            [
+              ["Included", quote.scope.included],
+              ["Not included", quote.scope.excluded],
+              ["What you provide", quote.scope.ownerProvides],
+            ] as Array<[string, string[]]>
+          )
+            .filter(([, items]) => items.length > 0)
+            .map(([title, items]) => (
+              <div key={title}>
+                <h3 className="text-[12px] font-bold uppercase tracking-eyebrow text-neutral-500">{title}</h3>
+                <ul className="mt-1 flex flex-col gap-1">
+                  {items.map((t) => (
+                    <li key={t} className="flex gap-2 text-ink">
+                      <span aria-hidden className={`mt-[7px] h-1.5 w-1.5 flex-none rounded-full ${title === "Not included" ? "bg-neutral-400" : "bg-teal"}`} />
+                      {t}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          {quote.scope.estimate && (
+            <p className="text-ink">
+              <span className="font-bold">How long: </span>
+              {quote.scope.estimate}
+            </p>
+          )}
+        </div>
+      )}
 
       <fieldset className="mt-4">
         <legend className="text-[12px] font-bold uppercase tracking-eyebrow text-neutral-500">Pay with</legend>

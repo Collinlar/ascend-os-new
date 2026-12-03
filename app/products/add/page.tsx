@@ -3,6 +3,8 @@ import { currentWorkspace } from "@/lib/nav/workspace";
 import Link from "next/link";
 import { checkPageAccess } from "@/lib/authority/page";
 import { smartSetupLeft } from "@/lib/billing/packs";
+import { currentPersonId } from "@/lib/auth/session";
+import { resolveAuthority } from "@/lib/authority/context";
 
 export const dynamic = "force-dynamic";
 
@@ -38,12 +40,18 @@ export default async function AddProductsPage() {
   }
 
   const setupLeft = await smartSetupLeft(workspace.businessId).catch(() => null);
+  // Asking Ascend for help (round 6, S1: T02 and T03) is for whoever buys
+  // for the business; a cashier adding products never sees it.
+  const personId = await currentPersonId();
+  const ctx = personId ? await resolveAuthority(personId, workspace.businessId).catch(() => null) : null;
+  const canAsk = !!ctx?.active && ctx.permissions.has("business.settings");
 
   return (
     <AddProducts
       businessId={workspace.businessId}
       sellsOnline={workspace.capabilities.has("shop.storefront")}
       setupLeft={setupLeft}
+      canAsk={canAsk}
     />
   );
 }

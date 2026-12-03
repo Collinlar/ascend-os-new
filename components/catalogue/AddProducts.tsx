@@ -50,8 +50,11 @@ export default function AddProducts({
   businessId,
   sellsOnline,
   setupLeft = null,
+  canAsk = false,
 }: {
   businessId: string;
+  /** Whoever buys for the business sees Ascend's help (round 6, S1). */
+  canAsk?: boolean;
   /** Smart Setup units left (K4); null before they are counted. */
   setupLeft?: number | null;
   /** Whether this business has Ascend Shop. A till-only merchant should not
@@ -323,6 +326,18 @@ export default function AddProducts({
               </>
             )}
           </p>
+        )}
+
+        {canAsk && (
+          <div className="mt-5 flex flex-col gap-1 border-t border-neutral-100 pt-4 text-sm">
+            <a href="/billing/ask/setup_starter?from=T03" className="tap flex min-h-[44px] items-center font-semibold text-teal-700 underline-offset-2 hover:underline">
+              Want Ascend to set this up with you?
+            </a>
+            <a href="/billing/ask/setup_migration?from=T02" className="tap flex min-h-[44px] items-center font-semibold text-teal-700 underline-offset-2 hover:underline">
+              Moving from Excel or another system? Ascend can help
+            </a>
+            <span className="text-ink-muted">You get a quote first. Adding products yourself stays free.</span>
+          </div>
         )}
 
         {error && <p className="mt-3 text-sm text-gold-dark">{error}</p>}

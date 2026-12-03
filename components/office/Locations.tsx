@@ -143,6 +143,11 @@ export default function Locations({
             Tills, bookings and stock all belong to one of these.
             {!canManage && " Only the owner can add or change where you trade."}
           </p>
+          {canManage && (
+            <a href="/billing/ask/setup_location?from=T08" className="tap inline-flex min-h-[44px] items-center text-[13px] font-semibold text-teal-700 underline-offset-2 hover:underline">
+              Opening a new branch? Ascend can set up its stock, staff and tills
+            </a>
+          )}
         </div>
         {canManage && !adding && !editing && (
           <button

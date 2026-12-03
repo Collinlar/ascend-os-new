@@ -150,6 +150,7 @@ export const ROUTE_POLICY: Record<string, Partial<Record<Method, Policy>>> = {
   "pos/sync": { POST: { kind: "device", why: "Paired till, device token" } },
   "admin/discover": { POST: { kind: "admin", why: "Platform moderation" } },
   "admin/billing": { POST: { kind: "admin", why: "Recording money paid to Ascend and assigning Account Managers; checked again in the database" } },
+  "admin/setup": { POST: { kind: "admin", why: "Writing and declining setup quotes (admins only); checked again in the database" } },
   "admin/offers": { POST: { kind: "admin", why: "Pausing and resuming offer rules (admins only) and marking prepared services delivered; delivery is checked again in the database" } },
   "admin/messaging": { POST: { kind: "admin", why: "Completing deletion requests and changing messaging limits" } },
   "admin/risk": { POST: { kind: "admin", why: "The Risk desk: cases, states, restrictions, reports, appeals; each re-checked in the database" } },

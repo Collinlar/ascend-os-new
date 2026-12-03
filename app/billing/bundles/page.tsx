@@ -162,20 +162,20 @@ export default async function PackagesPage() {
     });
   }
   if (setup) {
-    const link = ask("setting up with Ascend");
     packages.push({
       key: "start",
       name: "Get Started",
       line: "A new place or catalogue ready fast, with help.",
       parts: [
         { label: "An Ascend operator sets it up with you", state: "sold" },
-        { label: "AI Smart Setup: products from your photos", state: "coming" },
+        { label: "AI Smart Setup: products from your photos", state: "sold" },
       ],
       free: "Setting up yourself stays free.",
       price: `Around ${ghs(setup.amount)}`,
       per: "per place, by quote",
       status: "available",
-      action: link ? { label: d.manager ? `Ask ${d.manager.name} for a quote` : "Ask Ascend for a quote", href: link, external: true } : null,
+      // Asked for on its own page since round 6 (S1), not on WhatsApp.
+      action: { label: "Ask for a setup quote", href: `/billing/ask/${setup.sku}`, external: false },
     });
   }
   const several = ask("a combined price for several packages");

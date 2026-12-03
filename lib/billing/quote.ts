@@ -28,6 +28,16 @@ export interface Quote {
   /** switches_on, needs_approval, prepared */
   delivery: string;
   heldUntil: string;
+  /** A quote Ascend wrote for a request (round 6, S1): what is and is not
+   *  included, what the owner provides, and an estimate for this job. */
+  scope: QuoteScope | null;
+}
+
+export interface QuoteScope {
+  included: string[];
+  excluded: string[];
+  ownerProvides: string[];
+  estimate: string;
 }
 
 export type QuoteResult =
@@ -50,8 +60,18 @@ function toQuote(r: Record<string, unknown>): Quote {
     freeAlternativeHref: (r.free_alternative_href as string) ?? null,
     delivery: (r.delivery as string) ?? "switches_on",
     heldUntil: r.held_until as string,
+    scope: toScope(r.scope),
   };
 }
+
+export function toScope(v: unknown): QuoteScope | null {
+  if (!v || typeof v !== "object") return null;
+  const o = v as Record<string, unknown>;
+  const list = (x: unknown) => (Array.isArray(x) ? x.map(String) : []);
+  return { included: list(o.included), excluded: list(o.excluded), ownerProvides: list(o.owner_provides), estimate: String(o.estimate ?? "") };
+}
+
+export { toQuote };
 
 /** from: the offer rule that led here (K3), recorded once on a new quote. */
 export async function openQuote(businessId: string, membershipId: string, sku: string, from?: string): Promise<QuoteResult> {
