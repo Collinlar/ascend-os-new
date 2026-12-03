@@ -5,6 +5,7 @@ import { supabaseServer } from "@/lib/supabase";
 import { riskNotice, CONTROL_FOR_BUSINESS, STATE_HEADLINE, STATE_MEANS } from "@/lib/risk/notice";
 import { PageHeader, PageShell, Panel } from "@/components/shell/Page";
 import AppealForm from "@/components/risk/AppealForm";
+import { checkPageAccess } from "@/lib/authority/page";
 
 export const dynamic = "force-dynamic";
 
@@ -29,6 +30,9 @@ async function isOwner(personId: string, businessId: string) {
 }
 
 export default async function Standing() {
+  // An Ascend operator never opens this page (round 6, S2); for the
+  // business's own team the check records only.
+  await checkPageAccess("/standing");
   const workspace = await currentWorkspace();
   if (!workspace) redirect("/signin");
 

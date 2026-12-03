@@ -2,7 +2,9 @@
 // (lines, what is and is not included, what the owner provides, an
 // estimate for this job), or decline it with a reason the owner reads.
 // Only a platform admin (not a moderator) sets a price; the database checks
-// it again (write_setup_quote, decline_setup_request, 0159).
+// it again (write_setup_quote, decline_setup_request, 0159). S2: propose
+// which Ascend staff member does the work, for how many days (the owner
+// then decides), or withdraw a proposal the owner has not answered (0160).
 
 import { NextRequest, NextResponse } from "next/server";
 import { currentAdmin } from "@/lib/auth/admin";
@@ -12,7 +14,12 @@ import { withAuthority } from "@/lib/authority/with-authority";
 export const dynamic = "force-dynamic";
 
 interface Body {
-  action?: "write_quote" | "decline";
+  action?: "write_quote" | "decline" | "propose_operator" | "withdraw_operator";
+  /** propose_operator and withdraw_operator (round 6, S2). */
+  operatorPersonId?: string;
+  days?: number;
+  note?: string;
+  assignmentId?: string;
   requestId?: string;
   title?: string;
   lines?: Array<{ label?: string; amount?: number | string; detail?: string }>;
@@ -36,8 +43,46 @@ async function handlePOST(request: NextRequest) {
   } catch {
     return NextResponse.json({ error: "That did not go through." }, { status: 400 });
   }
-  if (!body.requestId) return NextResponse.json({ error: "We could not tell which request." }, { status: 422 });
   const db = supabaseServer();
+
+  if (body.action === "withdraw_operator") {
+    if (!body.assignmentId) return NextResponse.json({ error: "We could not tell which proposal." }, { status: 422 });
+    const { error } = await db.rpc("withdraw_setup_operator", { p: { admin_person_id: admin.personId, assignment_id: body.assignmentId } });
+    if (error) {
+      if (/assignment_not_proposed/.test(error.message)) return NextResponse.json({ error: "The owner has already answered. Refresh the page." }, { status: 409 });
+      return NextResponse.json({ error: "That did not go through." }, { status: 500 });
+    }
+    return NextResponse.json({ withdrawn: true });
+  }
+
+  if (!body.requestId) return NextResponse.json({ error: "We could not tell which request." }, { status: 422 });
+
+  if (body.action === "propose_operator") {
+    if (!body.operatorPersonId) return NextResponse.json({ error: "Choose who does the work." }, { status: 422 });
+    const { data, error } = await db.rpc("propose_setup_operator", {
+      p: {
+        admin_person_id: admin.personId,
+        request_id: body.requestId,
+        operator_person_id: body.operatorPersonId,
+        days: String(Number.isInteger(body.days) ? body.days : 7),
+        note: (body.note ?? "").trim().slice(0, 300),
+      },
+    });
+    if (error) {
+      const said: Array<[RegExp, string, number]> = [
+        [/not_paid_yet|request_not_accepted/, "The owner has not paid for this yet.", 409],
+        [/not_being_prepared/, "This order is not being prepared any more.", 409],
+        [/operator_not_ascend_staff/, "Only Ascend staff can be the operator this round.", 422],
+        [/operator_already_in_this_business/, "That person is already in this business another way. Choose someone else.", 409],
+        [/operator_already_working/, "Someone is already working in this business for this request.", 409],
+        [/days_out_of_range/, "Between 1 and 14 days.", 422],
+        [/admin_only/, "Only a platform admin can propose an operator.", 403],
+      ];
+      const hit = said.find(([re]) => re.test(error.message));
+      return NextResponse.json({ error: hit?.[1] ?? "That did not go through." }, { status: hit?.[2] ?? 500 });
+    }
+    return NextResponse.json({ assignment: (data as { id: string }).id });
+  }
 
   if (body.action === "write_quote") {
     const lines = (Array.isArray(body.lines) ? body.lines : []).slice(0, 8).map((l) => ({

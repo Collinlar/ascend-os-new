@@ -201,3 +201,75 @@ export function WithdrawRequest({ businessId, requestId }: { businessId: string;
     </div>
   );
 }
+
+// Letting an Ascend operator in, or not (round 6, S2). The owner sees who,
+// for how long, and what they can and cannot do, before anything opens.
+export function OperatorDecision({ businessId, assignmentId, name, until }: { businessId: string; assignmentId: string; name: string; until: string }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState<"approve" | "decline" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  async function decide(decision: "approve" | "decline") {
+    setBusy(decision);
+    setError(null);
+    const r = await post({ action: "decide_operator", businessId, assignmentId, decision });
+    setBusy(null);
+    if (!r.ok) return setError((r.data.error as string) ?? "That did not go through. Tap again.");
+    router.refresh();
+  }
+  return (
+    <div className="flex flex-col gap-2">
+      <button type="button" disabled={busy !== null} onClick={() => decide("approve")} className={`${primaryAction} justify-center`}>
+        {busy === "approve" ? `Letting ${name} in` : `Let ${name} in until ${until}`}
+      </button>
+      <button
+        type="button"
+        disabled={busy !== null}
+        onClick={() => decide("decline")}
+        className="tap inline-flex min-h-[44px] items-center justify-center text-[13.5px] font-semibold text-neutral-600 hover:text-ink"
+      >
+        {busy === "decline" ? "Saying no" : "Not now"}
+      </button>
+      {error && <p role="alert" className="text-[13px] text-danger-ink">{error}</p>}
+    </div>
+  );
+}
+
+export function RemoveOperator({ businessId, assignmentId, name }: { businessId: string; assignmentId: string; name: string }) {
+  const router = useRouter();
+  const [sure, setSure] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (!sure) {
+    return (
+      <button type="button" onClick={() => setSure(true)} className="tap inline-flex min-h-[44px] items-center rounded-[11px] border border-line-brand bg-white px-3 text-[13px] font-bold text-teal-800">
+        Remove {name}&apos;s access now
+      </button>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="text-[13px] text-ink">{name} stops at once. What they already did stays, and is in your audit log.</p>
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            setError(null);
+            const r = await post({ action: "revoke_operator", businessId, assignmentId });
+            setBusy(false);
+            if (!r.ok) return setError((r.data.error as string) ?? "That did not go through. Tap again.");
+            router.refresh();
+          }}
+          className="tap inline-flex min-h-[44px] items-center rounded-[11px] border border-line-brand bg-white px-3 text-[13px] font-bold text-teal-800"
+        >
+          {busy ? "Removing" : `Yes, remove ${name}`}
+        </button>
+        <button type="button" onClick={() => setSure(false)} className="tap inline-flex min-h-[44px] items-center px-2 text-[13px] font-semibold text-neutral-600">
+          Keep their access
+        </button>
+      </div>
+      {error && <p role="alert" className="text-[13px] text-danger-ink">{error}</p>}
+    </div>
+  );
+}

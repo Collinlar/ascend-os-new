@@ -18,6 +18,7 @@ import { Icon, type IconName } from "@/components/shell/icons";
 import RiskBanner from "@/components/risk/RiskBanner";
 import { riskNotice } from "@/lib/risk/notice";
 import { expirySummary } from "@/lib/domains/inventory";
+import { checkPageAccess } from "@/lib/authority/page";
 
 export const dynamic = "force-dynamic";
 
@@ -37,6 +38,9 @@ export const dynamic = "force-dynamic";
 const ACCRA = "Africa/Accra";
 
 export default async function Dashboard() {
+  // An Ascend operator never opens this page (round 6, S2); for the
+  // business's own team the check records only.
+  await checkPageAccess("/dashboard");
   const personId = await currentPersonId();
   const data = personId ? await loadDashboard(personId) : null;
   const workspace = data ? await currentWorkspace().catch(() => null) : null;

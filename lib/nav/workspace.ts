@@ -12,6 +12,7 @@ import { effectiveAccess } from "@/lib/domains/entitlements";
 import { supabaseServer } from "@/lib/supabase";
 import type { ProductSetKey, UUID } from "@/lib/domains/types";
 import type { NavItem } from "./routes";
+import { OPERATOR_PAGES, OPERATOR_ROLE } from "@/lib/authority/operator";
 
 export type { NavItem } from "./routes";
 export { isBareRoute } from "./routes";
@@ -212,6 +213,7 @@ const ROLE_NAME: Record<string, string> = {
   owner: "Owner",
   manager: "Manager",
   cashier: "Cashier",
+  setup_operator: "Ascend operator",
 };
 
 // Once per request. The shell, the page and the module band all ask, and
@@ -306,6 +308,13 @@ async function resolveWorkspace(): Promise<Workspace | null> {
   // Every business can see what it pays for, whatever it runs. Last,
   // because nobody opens it before serving a customer.
   items.push(BILLING);
+
+  // An Ascend operator (round 6, S2) sees only the pages they may open.
+  const roleKey = (membership.role as unknown as { key: string } | null)?.key ?? "";
+  if (roleKey === OPERATOR_ROLE) {
+    const keep = items.filter((i) => OPERATOR_PAGES.has(i.href));
+    items.splice(0, items.length, ...keep);
+  }
 
   return {
     personId,

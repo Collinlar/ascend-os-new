@@ -3,6 +3,7 @@ import { supabaseServer } from "@/lib/supabase";
 import { currentPersonId } from "@/lib/auth/session";
 import { activeMembership } from "@/lib/auth/active-business";
 import { formatGHS } from "@/lib/money";
+import { checkPageAccess } from "@/lib/authority/page";
 
 export const dynamic = "force-dynamic";
 
@@ -55,6 +56,9 @@ async function load(): Promise<Outlook | null> {
 }
 
 export default async function Sponsorship() {
+  // An Ascend operator never opens this page (round 6, S2); for the
+  // business's own team the check records only.
+  await checkPageAccess("/sponsorship");
   const outlook = await load();
 
   return (

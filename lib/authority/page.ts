@@ -17,31 +17,42 @@ import { resolveAuthority } from "./context";
 import { decideMember } from "./decide";
 import { recordDecision } from "./log";
 import { pageEnforced } from "./enforce";
+import { OPERATOR_HOME, OPERATOR_PAGES, OPERATOR_ROLE } from "./operator";
 
 export async function checkPageAccess(path: string): Promise<void> {
-  const enforced = await pageEnforced(path);
+  let enforced = await pageEnforced(path);
   let refuse = false;
   let reason: string | null = null;
+  // An Ascend operator (round 6, S2) opens only their short list of pages,
+  // and on those the check is always enforced, whatever the group setting.
+  let operator = false;
+  let operatorAway = false;
   try {
     const rule = PAGE_POLICY[path];
-    if (!rule) return;
     const personId = await currentPersonId();
     if (!personId) return; // the page itself asks a signed-out visitor to sign in
-    const membership = await activeMembership<{ business_id: string }>(personId);
-    const ctx = await resolveAuthority(personId, membership?.business_id ?? null);
-    const outcome = decideMember(ctx, rule, enforced ? "deny" : "would_deny");
-    await recordDecision({
-      surface: "page",
-      route: path,
-      mode: enforced ? "enforce" : "shadow",
-      personId,
-      businessId: ctx.businessId,
-      membershipId: ctx.membershipId,
-      role: ctx.role,
-      outcome,
-    });
-    refuse = enforced && outcome.decision === "deny";
-    reason = outcome.reason;
+    const membership = await activeMembership<{ business_id: string; role: { key: string } | null }>(personId, "business_id, role:role_id(key)");
+    if (membership?.role?.key === OPERATOR_ROLE) {
+      operator = true;
+      enforced = true;
+      operatorAway = !OPERATOR_PAGES.has(path);
+    }
+    if (rule && !operatorAway) {
+      const ctx = await resolveAuthority(personId, membership?.business_id ?? null);
+      const outcome = decideMember(ctx, rule, enforced ? "deny" : "would_deny");
+      await recordDecision({
+        surface: "page",
+        route: path,
+        mode: enforced ? "enforce" : "shadow",
+        personId,
+        businessId: ctx.businessId,
+        membershipId: ctx.membershipId,
+        role: ctx.role,
+        outcome,
+      });
+      refuse = enforced && outcome.decision === "deny";
+      reason = outcome.reason;
+    }
   } catch (e) {
     await recordDecision({
       surface: "page",
@@ -56,6 +67,11 @@ export async function checkPageAccess(path: string): Promise<void> {
     refuse = enforced;
   }
   // Outside the try: redirect() works by throwing, and must not be caught.
+  // An operator outside their pages goes to Products. An operator refused
+  // on one of their own pages (the business lacks the product) goes to
+  // choose a business, so the redirect can never loop.
+  if (operatorAway) redirect(OPERATOR_HOME);
+  if (refuse && operator) redirect("/switch");
   // Missing a product: /grow, where it can be added. Anything else (the role
   // does not allow it, access has ended): back to the dashboard.
   if (refuse) redirect(reason === "business_lacks_capability" ? "/grow" : "/dashboard");

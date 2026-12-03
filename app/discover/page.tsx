@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import { supabaseServer } from "@/lib/supabase";
 import { ResultRow, SellerNote, ShopCard, type DiscoverRow } from "@/components/discover/DiscoverResults";
+import { checkPageAccess } from "@/lib/authority/page";
 
 export const dynamic = "force-dynamic";
 
@@ -101,6 +102,9 @@ export default async function Discover({
 }: {
   searchParams: { q?: string; city?: string; category?: string };
 }) {
+  // An Ascend operator never opens this page (round 6, S2); for the
+  // business's own team the check records only.
+  await checkPageAccess("/discover");
   const { q, city, category } = searchParams;
   const { rows, categories, cities } = await load(q, city, category);
   const searching = Boolean(q || category);

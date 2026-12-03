@@ -162,6 +162,11 @@ export function refusal(reason: string | null): NextResponse {
         { error: "Your role does not allow this. Ask the owner or a manager." },
         { status: 403 }
       );
+    case "outside_setup_access":
+      return NextResponse.json(
+        { error: "Your setup access covers products and stock only. Ask the owner for anything else." },
+        { status: 403 }
+      );
     default:
       return NextResponse.json(
         { error: "You do not have access to this business." },

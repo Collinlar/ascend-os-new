@@ -489,6 +489,10 @@ async function handlePOST(request: NextRequest) {
         not_allowed: "Only the owner or a manager can change roles.",
         not_your_business: "That person is not on your team.",
         unknown_role: "Pick one of the roles listed.",
+        // Round 6, S2 (0160): an Ascend operator's access comes only from
+        // the owner's approval, and is never turned into a team role.
+        operator_role_is_fixed: "Someone from Ascend keeps their setup access until it ends or you remove it under Ascend access. It cannot become a team role.",
+        operator_role_only_by_approval: "Setup access for Ascend is given only by approving their proposal, not as a team role.",
       };
       const key = Object.keys(said).find((k) => error.message.includes(k));
       return NextResponse.json(

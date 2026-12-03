@@ -15,7 +15,12 @@ import { startOnlinePayment } from "@/lib/billing/pay-online";
 export const dynamic = "force-dynamic";
 
 interface Body {
-  action?: "request" | "cancel" | "dismiss" | "pay_online" | "pay_quote" | "approve" | "report_checkout" | "ask_quote" | "withdraw_request";
+  action?: "request" | "cancel" | "dismiss" | "pay_online" | "pay_quote" | "approve" | "report_checkout" | "ask_quote" | "withdraw_request" | "decide_operator" | "revoke_operator";
+  /** decide_operator and revoke_operator (round 6, S2): the assignment,
+   *  and approve or decline. Only someone who may authorise outside access
+   *  (the owner) can; the database checks it. */
+  assignmentId?: string;
+  decision?: "approve" | "decline";
   /** ask_quote (round 6, S1): what the owner wants ready, and the rest of
    *  the intake. Checked again in the database. */
   wants?: string[];
@@ -161,6 +166,31 @@ async function handlePOST(request: NextRequest) {
       return NextResponse.json({ error: "That did not go through. Tap again." }, { status: 500 });
     }
     return NextResponse.json({ withdrawn: true });
+  }
+
+  if (body.action === "decide_operator" || body.action === "revoke_operator") {
+    if (!body.assignmentId) return NextResponse.json({ error: "We could not tell which operator." }, { status: 422 });
+    const revoke = body.action === "revoke_operator";
+    const { data, error } = revoke
+      ? await db.rpc("revoke_setup_operator", { p: { business_id: business, actor_membership_id: membership.id, assignment_id: body.assignmentId } })
+      : await db.rpc("decide_setup_operator", {
+          p: { business_id: business, actor_membership_id: membership.id, assignment_id: body.assignmentId, decision: body.decision === "approve" ? "approve" : "decline" },
+        });
+    if (error) {
+      if (/permission_denied/.test(error.message)) {
+        return NextResponse.json({ error: "Only the owner can let someone from Ascend into the business, or remove them." }, { status: 403 });
+      }
+      const said: Array<[RegExp, string, number]> = [
+        [/assignment_not_proposed/, "This has already been answered. Refresh the page.", 409],
+        [/assignment_not_active/, "Their access has already ended. Refresh the page.", 409],
+        [/assignment_not_found/, "We could not find that.", 404],
+        [/operator_not_ascend_staff/, "This person no longer works for Ascend, so they cannot be let in. Ascend will propose someone else.", 409],
+        [/operator_already_in_this_business/, "This person is already in your team another way. Ascend will propose someone else.", 409],
+      ];
+      const hit = said.find(([re]) => re.test(error.message));
+      return NextResponse.json({ error: hit?.[1] ?? "That did not go through. Tap again." }, { status: hit?.[2] ?? 500 });
+    }
+    return NextResponse.json(data);
   }
 
   if (body.action === "pay_quote") {

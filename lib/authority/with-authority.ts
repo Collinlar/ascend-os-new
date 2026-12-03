@@ -25,6 +25,7 @@ import { supabaseServer } from "@/lib/supabase";
 import { decideMember, mergeRules, needsAssignment, type Outcome } from "./decide";
 import { recordDecision } from "./log";
 import { routeEnforced, refusal, checkUnavailable } from "./enforce";
+import { OPERATOR_ROLE, OPERATOR_ROUTES } from "./operator";
 
 type RouteContext = { params?: Record<string, string> } | undefined;
 
@@ -175,6 +176,14 @@ async function evaluate(
     }
   }
 
+  // An Ascend operator (round 6, S2) is always held to their short list,
+  // enforced or not: a route not on it refuses them, and anything the check
+  // would refuse is refused.
+  if (ctx && ctx.role === OPERATOR_ROLE) {
+    if (!OPERATOR_ROUTES.has(route)) outcome = { ...outcome, decision: "deny", reason: "outside_setup_access" };
+    else if (outcome.decision === "would_deny") outcome = { ...outcome, decision: "deny" };
+  }
+
   await recordDecision({
     surface: "api", route, method, mode, action,
     personId,
@@ -228,6 +237,29 @@ async function auditHighRisk(route: string, method: Method, facts: AuditFacts, s
   }
 }
 
+// Every change an Ascend operator makes in a business is in its audit log
+// under their own membership (round 6, S2), so the owner sees exactly what
+// was done while they had access. Never the reason a request fails.
+async function auditOperator(route: string, method: Method, facts: AuditFacts, status: number): Promise<void> {
+  try {
+    const ctx = facts.ctx;
+    if (!ctx || ctx.role !== OPERATOR_ROLE || method === "GET" || status >= 400) return;
+    await supabaseServer().rpc("record_audit", {
+      p: {
+        business_id: ctx.businessId ?? "",
+        actor_person_id: ctx.personId ?? "",
+        actor_membership_id: ctx.membershipId ?? "",
+        action: "operator:" + route + ":" + method + (facts.action ? ":" + facts.action : ""),
+        reason: "",
+        authorization_source: "role:setup_operator (approved by the owner)",
+        detail: { route, method, action: facts.action ?? null, status },
+      },
+    });
+  } catch {
+    // Swallowed on purpose; see above.
+  }
+}
+
 export function withAuthority<C extends RouteContext>(
   route: string,
   method: Method,
@@ -241,7 +273,8 @@ export function withAuthority<C extends RouteContext>(
       // A suspended or closed business is refused in every group; everything
       // else only where the group is enforced.
       const businessHold = outcome?.reason === "business_suspended" || outcome?.reason === "business_closed";
-      if ((enforced || businessHold) && outcome?.decision === "deny") return refusal(outcome.reason);
+      const operator = facts.ctx?.role === OPERATOR_ROLE;
+      if ((enforced || businessHold || operator) && outcome?.decision === "deny") return refusal(outcome.reason);
     } catch (e) {
       await recordDecision({
         surface: "api", route, method, mode: enforced ? "enforce" : "shadow",
@@ -256,6 +289,7 @@ export function withAuthority<C extends RouteContext>(
     }
     const response = await handler(request, context);
     await auditHighRisk(route, method, facts, response.status);
+    await auditOperator(route, method, facts, response.status);
     return response;
   };
 }

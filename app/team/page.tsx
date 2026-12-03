@@ -13,6 +13,9 @@ import TeamDirectory, { type TeamRow } from "@/components/office/TeamDirectory";
 import Locations, { type LocationRow } from "@/components/office/Locations";
 import { checkPageAccess } from "@/lib/authority/page";
 import { OfferSlot } from "@/components/commercial/OfferSlot";
+import { OperatorAccess } from "@/components/billing/OperatorAccess";
+import { loadAssignments, type Assignment } from "@/lib/billing/setup";
+import { OPERATOR_ROLE } from "@/lib/authority/operator";
 
 export const dynamic = "force-dynamic";
 
@@ -30,6 +33,10 @@ async function load(): Promise<{
   canManage: boolean;
   isOwner: boolean;
   canManageLocations: boolean;
+  /** Ascend operators proposed or working (round 6, S2), and whether this
+   *  person may let them in or remove them. Not counted as the team. */
+  operators: Assignment[];
+  canAuthorize: boolean;
 } | null> {
   try {
     const personId = await currentPersonId();
@@ -139,6 +146,10 @@ async function load(): Promise<{
       cashier: 3,
       staff: 4,
     };
+    // An Ascend operator is not part of the team (round 6, S2): shown
+    // apart, under Ascend access, where only the owner removes them.
+    rows.splice(0, rows.length, ...rows.filter((r) => r.roleKey !== OPERATOR_ROLE));
+    const operators = ((await loadAssignments(membership.business_id).catch(() => null)) ?? []).filter((a) => a.state === "proposed" || a.state === "active");
     rows.sort(
       (a, b) =>
         (rank[a.roleKey] ?? 9) - (rank[b.roleKey] ?? 9) || a.name.localeCompare(b.name)
@@ -176,6 +187,8 @@ async function load(): Promise<{
       // unless they have delegated it. The database refuses anyone else
       // (0079), so the controls are only offered to someone who holds it.
       canManageLocations: permissions.has("business.settings"),
+      operators,
+      canAuthorize: permissions.has("external_access.authorize"),
     };
   } catch {
     return null;
@@ -252,6 +265,14 @@ export default async function Team({ searchParams }: { searchParams: { add?: str
                 startAdding={searchParams.add === "1"}
               />
               <Locations locations={data.locations} canManage={data.canManageLocations} />
+              {data.operators.length > 0 && (
+                <section className="flex flex-col gap-3" aria-label="Ascend access">
+                  <h2 className="text-lg font-extrabold tracking-[-0.02em] text-ink">Ascend access</h2>
+                  {data.operators.map((a) => (
+                    <OperatorAccess key={a.id} a={a} businessId={data.businessId} canDecide={data.canAuthorize} />
+                  ))}
+                </section>
+              )}
             </div>
             <div className="flex flex-col gap-4">
               <section className="flex flex-col gap-2.5 rounded-[20px] border border-line-brand bg-white px-[18px] py-4">

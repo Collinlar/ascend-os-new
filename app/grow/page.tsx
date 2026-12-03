@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { currentWorkspace } from "@/lib/nav/workspace";
 import { growthOptions } from "@/lib/domains/growth";
 import AddSet from "@/components/growth/AddSet";
+import { checkPageAccess } from "@/lib/authority/page";
 
 export const dynamic = "force-dynamic";
 
@@ -25,6 +26,9 @@ export const dynamic = "force-dynamic";
 const ICON: Record<string, IconName> = { shop: "store", pos: "device", services: "calendar", documents: "file" };
 
 export default async function Grow() {
+  // An Ascend operator never opens this page (round 6, S2); for the
+  // business's own team the check records only.
+  await checkPageAccess("/grow");
   const workspace = await currentWorkspace().catch(() => null);
   if (!workspace) redirect("/onboarding");
 

@@ -177,3 +177,79 @@ export function DeclineRequest({ requestId }: { requestId: string }) {
     </div>
   );
 }
+
+// Naming who does the work (round 6, S2). The owner sees the proposal and
+// decides; nothing opens until they do.
+export function ProposeOperator({ requestId, staff }: { requestId: string; staff: Array<{ id: string; name: string }> }) {
+  const router = useRouter();
+  const [who, setWho] = useState(staff[0]?.id ?? "");
+  const [days, setDays] = useState("5");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <form
+      className="flex flex-col gap-2 rounded-[14px] bg-neutral-50 p-3"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        setError(null);
+        const r = await post({ action: "propose_operator", requestId, operatorPersonId: who, days: parseInt(days, 10), note });
+        setBusy(false);
+        if (!r.ok) return setError((r.data.error as string) ?? "That did not go through.");
+        router.refresh();
+      }}
+    >
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_120px]">
+        <label className="flex flex-col gap-1">
+          <span className="text-[13px] font-bold text-ink">Who does the work</span>
+          <select value={who} onChange={(e) => setWho(e.target.value)} className={input}>
+            {staff.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className="text-[13px] font-bold text-ink">Days, up to 14</span>
+          <input value={days} onChange={(e) => setDays(e.target.value)} inputMode="numeric" className={input} />
+        </label>
+      </div>
+      <label className="flex flex-col gap-1">
+        <span className="text-[13px] font-bold text-ink">A note the owner reads</span>
+        <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} placeholder="Afua will call you on Monday to agree a time" className={input} />
+      </label>
+      <button type="submit" disabled={busy || !who} className="tap inline-flex min-h-[44px] items-center justify-center rounded-control bg-teal-700 px-4 text-[13.5px] font-bold text-white hover:bg-teal-800 disabled:opacity-60">
+        {busy ? "Sending to the owner" : "Ask the owner to let them in"}
+      </button>
+      {error && <p role="alert" className="text-[12.5px] text-danger-ink">{error}</p>}
+    </form>
+  );
+}
+
+export function WithdrawOperator({ assignmentId }: { assignmentId: string }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <span className="flex flex-col items-start gap-1">
+      <button
+        type="button"
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true);
+          setError(null);
+          const r = await post({ action: "withdraw_operator", assignmentId });
+          setBusy(false);
+          if (!r.ok) return setError((r.data.error as string) ?? "That did not go through.");
+          router.refresh();
+        }}
+        className="tap min-h-[44px] text-[13px] font-semibold text-neutral-600"
+      >
+        {busy ? "Withdrawing" : "Withdraw this proposal"}
+      </button>
+      {error && <span role="alert" className="text-[12.5px] text-danger-ink">{error}</span>}
+    </span>
+  );
+}

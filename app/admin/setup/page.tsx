@@ -3,9 +3,21 @@ import { notFound } from "next/navigation";
 import { currentAdmin } from "@/lib/auth/admin";
 import { supabaseServer } from "@/lib/supabase";
 import { EmptyState, PageHeader, PageShell, Panel } from "@/components/shell/Page";
-import { DeclineRequest, QuoteWriter } from "@/components/admin/SetupDesk";
+import { DeclineRequest, ProposeOperator, QuoteWriter, WithdrawOperator } from "@/components/admin/SetupDesk";
 import { ghs } from "@/lib/billing/load";
-import { DELIVERY_WAYS, PRODUCT_COUNTS, RECORDS_NOW, REQUEST_COLUMNS, WANTS, labelOf, withQuotes, type SetupRequest } from "@/lib/billing/setup";
+import {
+  ASSIGNMENT_COLUMNS,
+  DELIVERY_WAYS,
+  PRODUCT_COUNTS,
+  RECORDS_NOW,
+  REQUEST_COLUMNS,
+  WANTS,
+  labelOf,
+  toAssignment,
+  withQuotes,
+  type Assignment,
+  type SetupRequest,
+} from "@/lib/billing/setup";
 
 export const dynamic = "force-dynamic";
 
@@ -46,7 +58,7 @@ export default async function AdminSetup() {
   if (!admin) notFound();
   const db = supabaseServer();
   const since = new Date(Date.now() - 30 * DAY).toISOString();
-  const [open, closed] = await Promise.all([
+  const [open, closed, accepted, staffRows] = await Promise.all([
     db.from("setup_request").select(`${REQUEST_COLUMNS}, business:business_id(name), entry:price_book_entry_id(name, amount)`).in("status", ["new", "quoted"]).order("created_at").limit(200),
     db
       .from("setup_request")
@@ -55,6 +67,9 @@ export default async function AdminSetup() {
       .gte("updated_at", since)
       .order("updated_at", { ascending: false })
       .limit(100),
+    // Paid requests that may need someone to do the work (S2).
+    db.from("setup_request").select(`${REQUEST_COLUMNS}, business:business_id(name), entry:price_book_entry_id(name, amount)`).eq("status", "accepted").order("updated_at").limit(200),
+    db.from("platform_admin").select("person_id, role, person:person_id(full_name)").is("revoked_at", null).limit(200),
   ]);
   if (open.error) {
     return (
@@ -76,6 +91,20 @@ export default async function AdminSetup() {
   };
   const openRows = await enrich((open.data ?? []) as Array<Record<string, unknown>>);
   const closedRows = await enrich((closed.data ?? []) as Array<Record<string, unknown>>);
+  const paidRows = (await enrich((accepted.data ?? []) as Array<Record<string, unknown>>)).filter((r) => r.order?.status === "paid" && r.order.deliveryStatus === "preparing");
+  const { data: assignRows, error: assignError } = paidRows.length
+    ? await db.from("setup_assignment").select(ASSIGNMENT_COLUMNS).in("setup_request_id", paidRows.map((r) => r.id)).order("proposed_at", { ascending: false })
+    : { data: [], error: null };
+  const assignmentsByRequest = new Map<string, Assignment>();
+  for (const a of ((assignRows ?? []) as Array<Record<string, unknown>>).map(toAssignment)) {
+    const prev = assignmentsByRequest.get(a.requestId);
+    // The open one if there is one, else the latest.
+    if (!prev || (a.state === "proposed" || a.state === "active") && !(prev.state === "proposed" || prev.state === "active")) assignmentsByRequest.set(a.requestId, a);
+  }
+  const staff = ((staffRows.data ?? []) as Array<Record<string, unknown>>).map((x) => ({
+    id: x.person_id as string,
+    name: `${(x.person as { full_name: string | null } | null)?.full_name ?? "Ascend staff"}${x.role === "moderator" ? "" : " (admin)"}`,
+  }));
   const toQuote = openRows.filter((r) => r.status === "new");
   const quoted = openRows.filter((r) => r.status === "quoted");
   const canChange = admin.role === "admin";
@@ -147,6 +176,48 @@ export default async function AdminSetup() {
                       <DeclineRequest requestId={r.id} />
                     </div>
                   )}
+                </div>
+              );
+            })
+          )}
+        </Panel>
+
+        <Panel>
+          <h2 className="px-5 pb-1 pt-4 font-heading text-base font-bold text-ink-heading">
+            Paid, Ascend is preparing it {paidRows.length > 0 && <span className="text-neutral-500">({paidRows.length})</span>}
+          </h2>
+          <p className="px-5 pb-2 text-[12.5px] text-neutral-600">
+            Paying gives nobody access. Propose who does the work; the owner sees what they can and cannot do, and lets them in for up to 14 days.
+          </p>
+          {assignError && <p className="px-5 pb-2 text-[12.5px] text-neutral-600">Operator access needs this week&apos;s update (0160).</p>}
+          {paidRows.length === 0 ? (
+            <p className="border-t border-neutral-100 px-5 py-4 text-sm text-neutral-600">Nothing paid and waiting to be done.</p>
+          ) : (
+            paidRows.map((r) => {
+              const a = assignmentsByRequest.get(r.id) ?? null;
+              const open = a && (a.state === "proposed" || a.state === "active");
+              return (
+                <div key={r.id} className="flex flex-col gap-2 border-t border-neutral-100 px-5 py-3">
+                  {head(r)}
+                  <span className="text-[12.5px] text-neutral-600">
+                    {r.quote ? `${ghs(r.quote.amount)} paid` : "Paid"} · {r.order?.reference}
+                    {a
+                      ? a.state === "proposed"
+                        ? ` · ${a.operatorName} proposed for ${a.days} days, waiting for the owner`
+                        : a.state === "active"
+                          ? ` · ${a.operatorName} working until ${day(a.endsAt as string)}`
+                          : a.state === "declined"
+                            ? ` · the owner said no to ${a.operatorName}`
+                            : a.state === "revoked"
+                              ? ` · the owner removed ${a.operatorName}`
+                              : a.state === "expired"
+                                ? ` · ${a.operatorName}'s access ended ${day(a.endsAt as string)}`
+                                : ""
+                      : " · nobody proposed yet"}
+                  </span>
+                  <Answers r={r} />
+                  {canChange && !assignError && a?.state === "proposed" && <WithdrawOperator assignmentId={a.id} />}
+                  {canChange && !assignError && !open && staff.length > 0 && <ProposeOperator requestId={r.id} staff={staff} />}
                 </div>
               );
             })

@@ -161,3 +161,70 @@ export function requestState(r: SetupRequest): { label: string; tone: "teal" | "
   if (r.status === "declined") return { label: "Ascend could not take this on", tone: "mute" };
   return { label: "Withdrawn", tone: "mute" };
 }
+
+// ---------------------------------------------------------------------------
+// Operator access (round 6, S2): who Ascend proposed, whether the owner let
+// them in, and until when. An approved assignment past its end date is
+// shown as ended: the membership already stopped by itself.
+// ---------------------------------------------------------------------------
+
+export type AssignmentState = "proposed" | "active" | "expired" | "declined" | "revoked" | "withdrawn" | "ended";
+
+export interface Assignment {
+  id: string;
+  requestId: string;
+  operatorName: string;
+  days: number;
+  note: string | null;
+  state: AssignmentState;
+  proposedAt: string;
+  endsAt: string | null;
+  endedAt: string | null;
+  endReason: string | null;
+}
+
+export const ASSIGNMENT_COLUMNS = "id, business_id, setup_request_id, days, note, status, proposed_at, ends_at, ended_at, end_reason, operator:operator_person_id(full_name)";
+
+export function toAssignment(r: Record<string, unknown>): Assignment {
+  const status = r.status as AssignmentState;
+  const endsAt = (r.ends_at as string) ?? null;
+  return {
+    id: r.id as string,
+    requestId: r.setup_request_id as string,
+    operatorName: (r.operator as { full_name: string | null } | null)?.full_name ?? "An Ascend operator",
+    days: Number(r.days),
+    note: (r.note as string) ?? null,
+    state: status === "active" && endsAt && new Date(endsAt).getTime() <= Date.now() ? "expired" : status,
+    proposedAt: r.proposed_at as string,
+    endsAt,
+    endedAt: (r.ended_at as string) ?? null,
+    endReason: (r.end_reason as string) ?? null,
+  };
+}
+
+/** A business's operator assignments, newest first. Null before 0160. */
+export async function loadAssignments(businessId: string): Promise<Assignment[] | null> {
+  const { data, error } = await supabaseServer()
+    .from("setup_assignment")
+    .select(ASSIGNMENT_COLUMNS)
+    .eq("business_id", businessId)
+    .order("proposed_at", { ascending: false })
+    .limit(30);
+  if (error) return null;
+  return ((data ?? []) as Array<Record<string, unknown>>).map(toAssignment);
+}
+
+/** What an operator may and may not do, said the same everywhere. */
+export const OPERATOR_CAN = [
+  "Add and edit your products and services",
+  "Set the price of a product they add",
+  "Count and receive stock, and record expiry dates",
+  "Prepare your Shop listings",
+];
+export const OPERATOR_CANNOT = [
+  "Change the price of a product you already sell",
+  "See or move money, payments or payouts",
+  "See your customers or your sales",
+  "Add or remove your team, or change anyone's role",
+  "Buy anything, change settings or export your data",
+];

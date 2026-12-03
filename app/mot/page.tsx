@@ -3,6 +3,7 @@ import { supabaseServer } from "@/lib/supabase";
 import { currentPersonId } from "@/lib/auth/session";
 import { activeMembership } from "@/lib/auth/active-business";
 import MotReview, { type MotCheck } from "@/components/readiness/MotReview";
+import { checkPageAccess } from "@/lib/authority/page";
 
 export const dynamic = "force-dynamic";
 
@@ -40,6 +41,9 @@ async function load() {
 }
 
 export default async function Mot() {
+  // An Ascend operator never opens this page (round 6, S2); for the
+  // business's own team the check records only.
+  await checkPageAccess("/mot");
   const data = await load();
 
   return (
