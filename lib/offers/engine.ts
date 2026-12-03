@@ -15,6 +15,7 @@ import { currentWorkspace } from "@/lib/nav/workspace";
 import { resolveAuthority } from "@/lib/authority/context";
 import { ascendWhatsApp, ghs, loadBilling, type BillingData } from "@/lib/billing/load";
 import { smartSetupLeft } from "@/lib/billing/packs";
+import { expiryRows, expirySummary } from "@/lib/domains/inventory";
 
 export type Surface = "billing" | "shop" | "documents" | "inventory" | "team" | "products" | "customers";
 
@@ -47,6 +48,60 @@ const dayLabel = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { ti
 const HIDE = "Hidden for 14 days on every device if you dismiss it.";
 
 const EVALUATORS: Record<string, Evaluator> = {
+  // Recorded expiry dates inside the next 14 days, and no Stock Watch.
+  T11: async ({ businessId, d }) => {
+    const sw = d.offers.find((o) => o.sku === "stock_watch_30d");
+    if (!sw || sw.active || sw.mode !== "buy") return null;
+    const rows = (await expiryRows(businessId, 14)).filter((r) => r.daysLeft >= 0);
+    if (rows.length === 0) return null;
+    const s = await expirySummary(businessId);
+    return {
+      rule: "T11",
+      dismissKey: "t11",
+      kicker: "Stock Watch",
+      title: `${rows.length} batch${rows.length === 1 ? "" : "es"} expire in the next 14 days`,
+      evidence: s && s.unknownQuantity > 0
+        ? `From the expiry dates you recorded. ${s.unknownQuantity} units have no expiry date, so they are not counted as safe.`
+        : "From the expiry dates you recorded on your stock.",
+      what: "A weekly summary of what is close to its date, low or not moving. Expired-stock warnings stay free.",
+      price: ghs(sw.amount),
+      priceNote: "30 days, does not renew",
+      action: { label: "See the Stock Watch quote", href: `/billing/get/${sw.sku}?from=T11` },
+      free: { label: "View recorded expiry dates for free", href: "/inventory?tab=expiry" },
+      why: `expiry dates you recorded on your stock. ${HIDE}`,
+    };
+  },
+
+  // Sales or money opened on 3 different days this week, and no Pulse.
+  T16: async ({ businessId, d }) => {
+    const bp = d.offers.find((o) => o.sku === "business_pulse_30d");
+    if (!bp || bp.active || bp.mode !== "buy") return null;
+    const db = supabaseServer();
+    const { data } = await db
+      .from("authority_decision")
+      .select("at")
+      .eq("business_id", businessId)
+      .eq("surface", "page")
+      .in("route", ["/sales", "/money"])
+      .gte("at", new Date(Date.now() - 7 * DAY).toISOString())
+      .limit(500);
+    const days = new Set(((data ?? []) as Array<{ at: string }>).map((x) => new Date(x.at).toLocaleDateString("en-CA", { timeZone: "Africa/Accra" })));
+    if (days.size < 3) return null;
+    return {
+      rule: "T16",
+      dismissKey: "t16",
+      kicker: "Business Pulse",
+      title: "Get your week without opening each report",
+      evidence: `You opened your sales or money reports on ${days.size} different days this week.`,
+      what: "A weekly owner summary: recorded sales against the week before, money received, what is owed and what is on its way. Today on Home stays free.",
+      price: ghs(bp.amount),
+      priceNote: "30 days, does not renew",
+      action: { label: "See the Business Pulse quote", href: `/billing/get/${bp.sku}?from=T16` },
+      free: { label: "Keep using Today on Home for free", href: "/dashboard" },
+      why: `the reports you opened this week. ${HIDE}`,
+    };
+  },
+
   // Still adding products one by one: three or more typed in by hand in the
   // last 24 hours (products made from a photo suggestion do not count).
   T01: async ({ businessId, d }) => {
@@ -200,7 +255,7 @@ const EVALUATORS: Record<string, Evaluator> = {
 };
 
 /** Most specific first: what the business told us, then the rest. */
-const ORDER = ["T07", "T01", "T04", "A01", "A02", "A03"];
+const ORDER = ["T07", "T11", "T01", "T04", "T16", "A01", "A02", "A03"];
 
 /** Before 0155 there is no registry: the three round 3 offers, on the billing page only. */
 const BEFORE_0155: Array<{ id: string; surfaces: string[]; dismiss_key: string; cooldown_days?: number }> = [

@@ -96,6 +96,8 @@ const SET_NAME: Record<string, string> = {
   office: "Office Team Pass",
   advanced_inventory: "Multi-location inventory",
   documents_plus: "Documents Plus",
+  stock_watch: "Stock Watch",
+  business_pulse: "Business Pulse",
   readiness: "Ascend Readiness",
 };
 

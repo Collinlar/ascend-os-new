@@ -123,34 +123,44 @@ export default async function PackagesPage() {
     status: "available",
     action: { label: "Plan a campaign", href: "/promote/new" },
   });
-  packages.push({
-    key: "stock",
-    name: "Stock Watch",
-    line: "Stay ahead of expiry dates and low stock without checking every day.",
-    parts: [
-      { label: "Scheduled expiry summaries", state: "coming" },
-      { label: "Low and slow stock alerts", state: "coming" },
-    ],
-    free: "Expiry dates you record and expired-stock warnings stay free.",
-    price: null,
-    per: "30 days",
-    status: "coming",
-    action: null,
-  });
-  packages.push({
-    key: "pulse",
-    name: "Business Pulse",
-    line: "Your owner summary, delivered, without opening each report.",
-    parts: [
-      { label: "Weekly owner summary", state: "coming" },
-      { label: "Sales and money watch", state: "coming" },
-    ],
-    free: "Today on Home and your reports stay free.",
-    price: null,
-    per: "30 days",
-    status: "coming",
-    action: null,
-  });
+  const sw = offer("stock_watch_30d");
+  const bp = offer("business_pulse_30d");
+  {
+    const own = has("stock_watch");
+    const st: Part["state"] = sw ? (own ? "owned" : "sold") : "coming";
+    packages.push({
+      key: "stock",
+      name: "Stock Watch",
+      line: "Stay ahead of expiry dates and low stock without checking every day.",
+      parts: [
+        { label: "A weekly summary of expiry dates in your report inbox", state: st },
+        { label: "Low, out and slow stock", state: st },
+      ],
+      free: "Expiry dates you record and expired-stock warnings stay free.",
+      price: sw ? ghs(sw.amount) : null,
+      per: "30 days, does not renew",
+      status: !sw ? "coming" : own ? "active" : "available",
+      action: sw && !own ? { label: "See the quote", href: `/billing/get/${sw.sku}` } : null,
+    });
+  }
+  {
+    const own = has("business_pulse");
+    const st: Part["state"] = bp ? (own ? "owned" : "sold") : "coming";
+    packages.push({
+      key: "pulse",
+      name: "Business Pulse",
+      line: "Your owner summary each week, without opening each report.",
+      parts: [
+        { label: "Recorded sales against the week before", state: st },
+        { label: "Money received, owed and on its way", state: st },
+      ],
+      free: "Today on Home and your reports stay free.",
+      price: bp ? ghs(bp.amount) : null,
+      per: "30 days, does not renew",
+      status: !bp ? "coming" : own ? "active" : "available",
+      action: bp && !own ? { label: "See the quote", href: `/billing/get/${bp.sku}` } : null,
+    });
+  }
   if (setup) {
     const link = ask("setting up with Ascend");
     packages.push({

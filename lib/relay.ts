@@ -4,6 +4,7 @@
 // re-delivered event is harmless (ARC-007).
 
 import { supabaseServer } from "@/lib/supabase";
+import { buildDueReports } from "@/lib/reports/build";
 import { processEventForEvidence } from "@/lib/domains/evidence";
 import { dispatchQueuedMessages } from "@/lib/messaging/send";
 import type { BusinessEventType } from "@/lib/domains/events";
@@ -113,6 +114,10 @@ export async function processOutboxBatch(limit = 50): Promise<RelayResult> {
   } catch {
     // Transport failure only; the next tick retries.
   }
+
+  // Stock Watch and Business Pulse summaries (round 5, K6): a few a tick,
+  // one a week per business. Before 0158 there is nothing to build.
+  await buildDueReports(5).catch(() => 0);
 
   // Outbound messages ride the same worker: a merchant should never wait on
   // WhatsApp during a page load.
