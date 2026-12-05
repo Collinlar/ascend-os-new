@@ -1,157 +1,362 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { ModulePage } from "@/components/shell/Module";
 import { EmptyState } from "@/components/shell/Page";
-import { Card, day } from "@/components/billing/Parts";
+import { Icon } from "@/components/shell/icons";
 import { ghsExact } from "@/components/commercial/Kit";
-import { MODULES } from "@/lib/nav/modules";
+import { MODULES, reportsTabs } from "@/lib/nav/modules";
 import { currentWorkspace } from "@/lib/nav/workspace";
 import { checkPageAccess } from "@/lib/authority/page";
-import { supabaseServer } from "@/lib/supabase";
-import { buildDueReports, type PulseFigures, type StockWatchFigures } from "@/lib/reports/build";
+import { resolveAuthority } from "@/lib/authority/context";
+import { METHOD_LABEL } from "@/lib/reporting/home";
+import {
+  busiest,
+  dayLabel,
+  loadBasicReport,
+  loadExpiryWatch,
+  loadUnsent,
+  resolvePeriod,
+  type BasicReport,
+  type ExpiryWatch,
+  type Period,
+} from "@/lib/reports/basic";
 
 export const dynamic = "force-dynamic";
 
-// Your reports (round 5, K6): the Stock Watch and Business Pulse summaries a
-// business bought, newest first. Each says its week, when it was worked out
-// and what it could not see. Opening the page marks them read. The free
-// pages they draw on are linked from each one.
+// Basic reports (round 8, R1), from the December design (Ascend Reports,
+// screen 71) and the Advanced Reporting addendum, section 2: free for good.
+// Totals, sales by day, top products, stock, expiry, money and shifts, for a
+// period and a place, with the raw sales free to export. Every figure comes
+// from basic_report_figures (0169), worked out as Home works out sales.
 
-const money = (n: number | null) => (n === null ? "Unknown" : ghsExact(n));
-const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { timeZone: "Africa/Accra", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+type Search = { period?: string; from?: string; to?: string; place?: string };
 
-function change(now: number | null, before: number | null): string {
-  if (now === null || before === null) return "No comparison: a week could not be read.";
-  if (before === 0) return now === 0 ? "The same as the week before." : `Up from nothing the week before.`;
-  const pct = Math.round(((now - before) / before) * 100);
-  return pct === 0 ? "The same as the week before." : `${pct > 0 ? "Up" : "Down"} ${Math.abs(pct)}% on the week before (${ghsExact(before)}).`;
-}
+const card = "flex flex-col gap-3 rounded-[16px] border border-line-brand bg-white px-5 py-[18px]";
+const chip = (on: boolean) =>
+  `tap inline-flex min-h-[44px] flex-none items-center whitespace-nowrap rounded-full border-[1.5px] px-3.5 text-[13px] font-semibold ${
+    on ? "border-teal-700 bg-teal-50 text-teal-800" : "border-neutral-200 bg-white text-neutral-700 hover:border-teal-brand"
+  }`;
 
-function List({ rows }: { rows: string[] }) {
-  if (rows.length === 0) return null;
+export default async function ReportsPage({ searchParams }: { searchParams: Search }) {
+  await checkPageAccess("/reports");
+  const workspace = await currentWorkspace().catch(() => null);
+  if (!workspace) redirect("/signin");
+
+  const ctx = await resolveAuthority(workspace.personId, workspace.businessId).catch(() => null);
+  if (!ctx || !ctx.permissions.has("reports.view")) {
+    return (
+      <ModulePage identity={MODULES.reports}>
+        <EmptyState title="Reports are for the owner, managers and the accountant." detail="Ask the owner if you need to see them." />
+      </ModulePage>
+    );
+  }
+  const canExport = ctx.permissions.has("data.export");
+
+  // A member limited to some places sees only those, and never "All places",
+  // which would add in places they cannot see.
+  const scoped = !!ctx.locationScope && ctx.locationScope.length > 0;
+  const places = workspace.places;
+  const offerAll = !scoped && places.length > 1;
+  const asked = searchParams.place;
+  const placeId: string | null =
+    asked && places.some((p) => p.id === asked)
+      ? asked
+      : offerAll || (!scoped && places.length <= 1)
+        ? null
+        : places[0]?.id ?? null;
+  const placeName = placeId ? places.find((p) => p.id === placeId)?.name ?? "This place" : places.length > 1 ? "All places" : places[0]?.name ?? "Your business";
+
+  const period = resolvePeriod(searchParams);
+  const [report, expiry, unsent] = await Promise.all([
+    loadBasicReport(workspace.businessId, period, placeId),
+    loadExpiryWatch(workspace.businessId, placeId),
+    loadUnsent(workspace.businessId, placeId).catch(() => []),
+  ]);
+
+  const href = (patch: Partial<Search>) => {
+    const p = new URLSearchParams();
+    const next: Search = { period: period.key === "month" ? undefined : period.key, from: period.key === "custom" ? period.from : undefined, to: period.key === "custom" ? period.to : undefined, place: placeId ?? undefined, ...patch };
+    if (next.period) p.set("period", next.period);
+    if (next.period === "custom" && next.from) p.set("from", next.from);
+    if (next.period === "custom" && next.to) p.set("to", next.to);
+    if (next.place) p.set("place", next.place);
+    const s = p.toString();
+    return s ? `/reports?${s}` : "/reports";
+  };
+  const exportHref = `/api/reports/export?from=${period.from}&to=${period.to}${placeId ? `&place=${placeId}` : ""}`;
+  const sells = workspace.capabilities.has("pos.sell");
+  const countsStock = workspace.capabilities.has("inventory.basic") || workspace.capabilities.has("inventory.connection");
+
   return (
-    <ul className="mt-1 flex flex-col gap-0.5 text-[13px] text-ink">
-      {rows.map((r, i) => <li key={i}>{r}</li>)}
-    </ul>
+    <ModulePage identity={MODULES.reports} tabs={reportsTabs("/reports")}>
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13.5px] text-neutral-700">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-2.5 py-1 text-[12.5px] font-bold text-teal-800">
+              <Icon name="check" size={14} />
+              Included free, always
+            </span>
+            <span>
+              {placeName} · {period.label}
+            </span>
+          </p>
+          {canExport && (
+            <a href={exportHref} className="tap inline-flex min-h-[44px] items-center gap-2 self-start rounded-control border-[1.5px] border-neutral-200 bg-white px-4 text-[13.5px] font-bold text-teal-700 hover:border-teal-brand lg:self-auto">
+              <Icon name="download" size={16} />
+              Export this period&apos;s sales
+            </a>
+          )}
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0" role="group" aria-label="Period">
+            {(
+              [
+                ["today", "Today"],
+                ["week", "This week"],
+                ["month", "This month"],
+                ["custom", "Choose dates"],
+              ] as Array<[Period["key"], string]>
+            ).map(([k, l]) => (
+              <Link key={k} href={href({ period: k === "month" ? undefined : k, from: undefined, to: undefined })} aria-current={period.key === k ? "page" : undefined} className={chip(period.key === k)}>
+                {l}
+              </Link>
+            ))}
+          </div>
+          {period.key === "custom" && <CustomDates period={period} place={placeId} />}
+          {(offerAll || (scoped && places.length > 1)) && (
+            <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0" role="group" aria-label="Place">
+              {offerAll && (
+                <Link href={href({ place: undefined })} aria-current={placeId === null ? "page" : undefined} className={chip(placeId === null)}>
+                  All places
+                </Link>
+              )}
+              {places.map((p) => (
+                <Link key={p.id} href={href({ place: p.id })} aria-current={placeId === p.id ? "page" : undefined} className={chip(placeId === p.id)}>
+                  {p.name}
+                </Link>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {unsent.length > 0 && (
+          <p role="status" className="flex items-start gap-2 rounded-[12px] bg-gold-100 px-3.5 py-2.5 text-[13px] text-gold-700">
+            <Icon name="alert" size={16} />
+            <span>
+              {unsent.map((u) => `${u.label} has ${u.count} sale${u.count === 1 ? "" : "s"}`).join(", ")} not sent yet. They are missing from these figures, not zero, and appear once the till is back online.
+            </span>
+          </p>
+        )}
+
+        {report === null ? (
+          <EmptyState title="We could not work out your reports just now." detail="Your records are safe. Refresh in a moment." />
+        ) : (
+          <Body report={report} expiry={expiry} sells={sells} countsStock={countsStock} />
+        )}
+      </div>
+    </ModulePage>
   );
 }
 
-function StockWatch({ f }: { f: StockWatchFigures }) {
+function CustomDates({ period, place }: { period: Period; place: string | null }) {
+  const input = "min-h-[44px] rounded-[10px] border border-neutral-300 bg-white px-3 text-base text-ink focus:border-teal-700 focus:outline-none";
   return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-      <div>
-        <h4 className="text-[13.5px] font-bold text-ink">{f.expiredCount === 0 ? "No recorded batches past their date" : `${f.expiredCount} batch${f.expiredCount === 1 ? "" : "es"} past their date`}</h4>
-        {f.expiredCount > 0 && <p className="text-[12.5px] text-danger-ink">Take these off sale. They are never suggested for promotion.</p>}
-        <List rows={f.expired.map((r) => `${r.item}${r.place ? `, ${r.place}` : ""}: ${r.quantity} since ${day(r.expiresOn)}`)} />
-      </div>
-      <div>
-        <h4 className="text-[13.5px] font-bold text-ink">{f.soonCount === 0 ? "Nothing recorded expires in the next 14 days" : `${f.soonCount} batch${f.soonCount === 1 ? "" : "es"} expire in the next 14 days, ${ghsExact(f.soonValue)}`}</h4>
-        <List rows={f.soon.map((r) => `${r.item}${r.place ? `, ${r.place}` : ""}: ${r.quantity}, in ${r.daysLeft} day${r.daysLeft === 1 ? "" : "s"}`)} />
-      </div>
-      <div>
-        <h4 className="text-[13.5px] font-bold text-ink">{f.lowCount} low, {f.outCount} out of stock</h4>
-        <List rows={[...f.out.map((r) => `${r.item}: none left`), ...f.low.map((r) => `${r.item}: ${r.available} left${r.lowAt !== null ? `, low at ${r.lowAt}` : ""}`)]} />
-      </div>
-      <div>
-        <h4 className="text-[13.5px] font-bold text-ink">{f.slowCount === 0 ? "No slow stock" : `${f.slowCount} product${f.slowCount === 1 ? "" : "s"} not moving`}</h4>
-        <List rows={f.slow.map((r) => `${r.item}: ${r.available} on hand${r.lastMovedAt ? `, last moved ${day(r.lastMovedAt)}` : ", never moved"}`)} />
-      </div>
-      {f.repeated !== undefined && (
-        <div>
-          <h4 className="text-[13.5px] font-bold text-ink">
-            {f.repeatedCount === 0 ? "Nothing ran low more than once" : `${f.repeatedCount} product${f.repeatedCount === 1 ? "" : "s"} kept running low`}
-          </h4>
-          {(f.repeatedCount ?? 0) > 0 && <p className="text-[12.5px] text-neutral-600">Worth reordering sooner, or more at a time. You place every order yourself.</p>}
-          <List rows={f.repeated.map((r) => `${r.item}: down to its low mark of ${r.lowAt} ${r.times} times in 30 days`)} />
-        </div>
-      )}
+    <form method="get" action="/reports" className="flex flex-wrap items-end gap-2">
+      <input type="hidden" name="period" value="custom" />
+      {place && <input type="hidden" name="place" value={place} />}
+      <label className="flex flex-col gap-1 text-[13px] font-semibold text-ink">
+        From
+        <input type="date" name="from" defaultValue={period.from} className={input} />
+      </label>
+      <label className="flex flex-col gap-1 text-[13px] font-semibold text-ink">
+        To
+        <input type="date" name="to" defaultValue={period.to} className={input} />
+      </label>
+      <button type="submit" className="tap inline-flex min-h-[44px] items-center rounded-control bg-teal-700 px-4 text-[13.5px] font-bold text-white hover:bg-teal-800">
+        Show these dates
+      </button>
+      <span className="w-full text-[12.5px] text-neutral-500">Up to a year at a time.</span>
+    </form>
+  );
+}
+
+function Figure({ label, value, sub }: { label: string; value: string; sub: string }) {
+  return (
+    <div className="flex flex-col gap-[3px] rounded-[16px] border border-line-brand bg-white px-4 py-3.5">
+      <span className="text-[13px] text-neutral-600">{label}</span>
+      <span className="num font-heading text-[22px] font-extrabold text-ink-heading">{value}</span>
+      <span className="text-[12.5px] text-neutral-600">{sub}</span>
     </div>
   );
 }
 
-function Pulse({ f }: { f: PulseFigures }) {
-  const rows: Array<[string, string, string]> = [
-    ["Recorded sales", money(f.sales), f.saleCount === null ? "" : `${f.saleCount} sale${f.saleCount === 1 ? "" : "s"}. ${change(f.sales, f.salesBefore)}`],
-    ["Money received", money(f.received), change(f.received, f.receivedBefore)],
-    ["Owed to you now", money(f.owed), f.owedCustomers === null ? "" : `${f.owedCustomers} customer${f.owedCustomers === 1 ? "" : "s"}${f.overdueCount ? `, ${f.overdueCount} overdue (${money(f.overdueAmount)})` : ""}`],
-    ["On its way from the payment provider", money(f.onItsWay), "Paid, not yet in your account. Kept apart from money received."],
-    ["Confirmed bookings in the next 7 days", f.bookingsAhead === null ? "Unknown" : String(f.bookingsAhead), ""],
-  ];
+function Row({ k, v, sub }: { k: string; v: string; sub?: string }) {
   return (
-    <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-      {rows.map(([k, v, d]) => (
-        <div key={k}>
-          <dt className="text-[12px] font-semibold text-neutral-500">{k}</dt>
-          <dd className="num font-heading text-[18px] font-extrabold text-ink-heading">{v}</dd>
-          {d && <dd className="text-[12.5px] text-neutral-600">{d}</dd>}
-        </div>
-      ))}
-    </dl>
+    <div className="flex items-baseline justify-between gap-3 border-t border-neutral-100 pt-2.5 first:border-t-0 first:pt-0">
+      <span className="flex min-w-0 flex-col">
+        <span className="text-[13.5px] text-ink">{k}</span>
+        {sub && <span className="text-[12.5px] text-neutral-600">{sub}</span>}
+      </span>
+      <strong className="num flex-none text-[14px] font-bold text-ink">{v}</strong>
+    </div>
   );
 }
 
-export default async function ReportsPage() {
-  await checkPageAccess("/billing");
-  const workspace = await currentWorkspace().catch(() => null);
-  if (!workspace) {
-    return (
-      <ModulePage identity={MODULES.billing} title="Your reports">
-        <EmptyState title="Sign in to see this." detail="We send a code to the WhatsApp number your business is set up with." />
-      </ModulePage>
-    );
-  }
-  // A summary that is due (just bought, or a week since the last) is built
-  // now rather than waiting for the next tick.
-  await buildDueReports(2, workspace.businessId).catch(() => 0);
-  const db = supabaseServer();
-  const { data, error } = await db
-    .from("report_snapshot")
-    .select("id, kind, period_start, period_end, as_of, figures, coverage, read_at")
-    .eq("business_id", workspace.businessId)
-    .order("created_at", { ascending: false })
-    .limit(20);
-  const reports = (data ?? []) as Array<{ id: string; kind: string; period_start: string; period_end: string; as_of: string; figures: unknown; coverage: { notes?: string[] }; read_at: string | null }>;
-  const unread = reports.filter((r) => !r.read_at).map((r) => r.id);
-  if (unread.length) await db.from("report_snapshot").update({ read_at: new Date().toISOString() }).in("id", unread);
+function Body({ report: r, expiry, sells, countsStock }: { report: BasicReport; expiry: ExpiryWatch | null; sells: boolean; countsStock: boolean }) {
+  const avg = r.saleCount > 0 ? r.net / r.saleCount : null;
+  const max = Math.max(...r.days.map((d) => d.sales), 1);
+  const line = busiest(r.days);
+  const cash = r.paymentMix.find((m) => m.method === "cash")?.amount ?? 0;
+  const momo = r.paymentMix.find((m) => m.method === "mobile_money")?.amount ?? 0;
+  const other = r.paymentMix.filter((m) => m.method !== "cash" && m.method !== "mobile_money");
+  const many = r.days.length > 31;
 
   return (
-    <ModulePage identity={MODULES.billing} title="Your reports">
-      <div className="flex max-w-[860px] flex-col gap-4">
-        <p className="text-[13.5px] leading-relaxed text-neutral-600">
-          Summaries from Stock Watch and Business Pulse, one a week while they run. Each one says its week and what it could not see. Your stock pages and Today on Home stay free.
-        </p>
-        {error || reports.length === 0 ? (
-          <EmptyState
-            title="No summaries yet."
-            detail="With Stock Watch or Business Pulse running, your first summary arrives within a few minutes, then one each week."
-          />
-        ) : (
-          reports.map((r) => (
-            <Card key={r.id} className="flex flex-col gap-3">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <h2 className="font-heading text-[17px] font-bold text-ink-heading">
-                  {r.kind === "stock_watch" ? "Stock Watch" : "Business Pulse"}
-                  {!r.read_at && <span className="ml-2 inline-flex h-[20px] items-center rounded-full bg-teal-50 px-2 align-middle text-[11px] font-bold text-teal-800">New</span>}
-                </h2>
-                <span className="text-[12.5px] text-neutral-500">
-                  {day(r.period_start)} to {day(r.period_end)} · worked out {when(r.as_of)}
-                </span>
-              </div>
-              {r.kind === "stock_watch" ? <StockWatch f={r.figures as StockWatchFigures} /> : <Pulse f={r.figures as PulseFigures} />}
-              {(r.coverage?.notes ?? []).length > 0 && (
-                <div className="rounded-[12px] bg-neutral-50 px-3 py-2">
-                  <span className="text-[11px] font-bold uppercase tracking-eyebrow text-neutral-500">What this could not see</span>
-                  <ul className="mt-1 flex flex-col gap-0.5 text-[12.5px] text-neutral-700">
-                    {(r.coverage.notes ?? []).map((n, i) => <li key={i}>{n}</li>)}
-                  </ul>
-                </div>
-              )}
-              <Link href={r.kind === "stock_watch" ? "/inventory" : "/dashboard"} className="tap inline-flex min-h-[44px] items-center self-start text-[13.5px] font-bold text-teal-700 hover:text-teal-800">
-                {r.kind === "stock_watch" ? "See your stock now" : "See today on Home"}
-              </Link>
-            </Card>
-          ))
-        )}
+    <>
+      <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+        <Figure label="Net sales" value={ghsExact(r.net)} sub={r.refundCount === 0 ? "No refunds" : `After ${r.refundCount} refund${r.refundCount === 1 ? "" : "s"}`} />
+        <Figure label="Sales" value={r.saleCount.toLocaleString("en-GB")} sub="Completed sales" />
+        <Figure label="Average sale" value={avg === null ? "None yet" : ghsExact(Math.round(avg * 100) / 100)} sub="Net sales divided by sales" />
+        <Figure
+          label="Owed to you"
+          value={ghsExact(r.owed.amount)}
+          sub={r.owed.count === 0 ? "Nothing open" : `${r.owed.count} open${r.owed.overdueCount ? `, ${r.owed.overdueCount} overdue` : ""}, today`}
+        />
       </div>
-    </ModulePage>
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.6fr_1fr]">
+        <section aria-labelledby="by-day" className={card}>
+          <div className="flex flex-col gap-0.5">
+            <h2 id="by-day" className="font-heading text-base font-bold text-ink-heading">Sales by day</h2>
+            <span className="text-[13px] text-neutral-600">{line ?? "Every channel, after refunds"}</span>
+          </div>
+          {r.saleCount === 0 ? (
+            <p className="text-[13.5px] text-neutral-600">No sales recorded in this period.</p>
+          ) : r.days.length === 1 ? (
+            <p className="text-[13.5px] text-neutral-700">
+              {r.saleCount} sale{r.saleCount === 1 ? "" : "s"} on {dayLabel(r.days[0].day)}, {ghsExact(r.days[0].sales)} after refunds. Choose This week or This month to see days side by side.
+            </p>
+          ) : (
+            <>
+              <div aria-hidden className={`flex h-[150px] items-end ${many ? "gap-px" : "gap-1"}`}>
+                {r.days.map((d) => {
+                  const h = d.sales > 0 ? Math.max(4, Math.round((d.sales / max) * 100)) : 2;
+                  return <span key={d.day} className={`flex-1 rounded-[4px] ${d.sales > 0 ? "bg-teal-300" : "bg-neutral-100"}`} style={{ height: `${h}%` }} />;
+                })}
+              </div>
+              <div aria-hidden className="flex justify-between text-[12px] text-neutral-500">
+                <span>{dayLabel(r.days[0].day)}</span>
+                <span>{dayLabel(r.days[r.days.length - 1].day)}</span>
+              </div>
+              <table className="sr-only">
+                <caption>Sales by day</caption>
+                <tbody>
+                  {r.days.map((d) => (
+                    <tr key={d.day}>
+                      <th scope="row">{d.day}</th>
+                      <td>{ghsExact(d.sales)}</td>
+                      <td>{d.count} sales</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
+          )}
+        </section>
+
+        <section aria-labelledby="top" className={card}>
+          <h2 id="top" className="font-heading text-base font-bold text-ink-heading">Top products</h2>
+          {r.topProducts.length === 0 ? (
+            <p className="text-[13.5px] text-neutral-600">Nothing sold in this period.</p>
+          ) : (
+            <ol className="flex flex-col gap-2.5">
+              {r.topProducts.map((p, i) => (
+                <li key={p.name} className="flex items-baseline justify-between gap-3">
+                  <span className="flex min-w-0 items-baseline gap-2">
+                    <span className="num w-4 flex-none text-[12.5px] font-bold text-neutral-500">{i + 1}</span>
+                    <span className="truncate text-[13.5px] text-ink">{p.name}</span>
+                  </span>
+                  <span className="num flex-none text-[13px] font-semibold text-neutral-700">{p.quantity.toLocaleString("en-GB", { maximumFractionDigits: 3 })} sold</span>
+                </li>
+              ))}
+            </ol>
+          )}
+        </section>
+      </div>
+
+      <div className={`grid grid-cols-1 gap-4 ${countsStock && expiry && !expiry.untracked ? "lg:grid-cols-3" : countsStock ? "lg:grid-cols-2" : ""}`}>
+        {countsStock && (
+          <section aria-labelledby="stock" className={card}>
+            <div className="flex items-baseline justify-between gap-2">
+              <h2 id="stock" className="font-heading text-base font-bold text-ink-heading">Stock</h2>
+              <span className="text-[12.5px] text-neutral-600">now</span>
+            </div>
+            {r.stock.tracked === 0 ? (
+              <p className="text-[13.5px] text-neutral-600">No products are being counted yet.</p>
+            ) : (
+              <div className="flex flex-col gap-2.5">
+                <Row k="Products in stock" v={r.stock.inStock.toLocaleString("en-GB")} />
+                <Row k="Running low" v={r.stock.low.toLocaleString("en-GB")} />
+                <Row k="Out of stock" v={r.stock.out.toLocaleString("en-GB")} />
+                <Row k="Stock movements in this period" v={r.movements.toLocaleString("en-GB")} />
+              </div>
+            )}
+            <Link href="/inventory" className="tap inline-flex min-h-[44px] items-center self-start text-[13.5px] font-bold text-teal-700 hover:text-teal-800">
+              See your stock
+            </Link>
+          </section>
+        )}
+
+        {countsStock && expiry && !expiry.untracked && (
+          <section aria-labelledby="expiry" className={card}>
+            <div className="flex items-baseline justify-between gap-2">
+              <h2 id="expiry" className="font-heading text-base font-bold text-ink-heading">Expiry dates</h2>
+              <span className="rounded-full bg-teal-50 px-2 py-0.5 text-[12px] font-bold text-teal-800">Always free</span>
+            </div>
+            <div className="flex flex-col gap-2.5">
+              <Row
+                k="Expire in the next 30 days"
+                sub={expiry.soonNames.length ? expiry.soonNames.join(", ") + (expiry.soonProducts > expiry.soonNames.length ? " and others" : "") : undefined}
+                v={`${expiry.soonProducts} product${expiry.soonProducts === 1 ? "" : "s"}`}
+              />
+              <Row
+                k="Already expired"
+                sub={expiry.expiredProducts > 0 ? "Take them off sale until you check them" : undefined}
+                v={`${expiry.expiredProducts} product${expiry.expiredProducts === 1 ? "" : "s"}`}
+              />
+            </div>
+            <p className="text-[12.5px] text-neutral-600">Safety warnings never need a paid report.</p>
+          </section>
+        )}
+
+        <section aria-labelledby="money" className={card}>
+          <h2 id="money" className="font-heading text-base font-bold text-ink-heading">Money</h2>
+          <div className="flex flex-col gap-2.5">
+            <Row k="Unpaid, owed to you" v={ghsExact(r.owed.amount)} sub={r.owed.overdueCount ? `${ghsExact(r.owed.overdueAmount)} of it overdue` : undefined} />
+            <Row k="Paid by mobile money" v={ghsExact(momo)} />
+            <Row k="Paid in cash" v={ghsExact(cash)} />
+            {other.map((m) => (
+              <Row key={m.method} k={`Paid by ${(METHOD_LABEL[m.method] ?? m.method).toLowerCase()}`} v={ghsExact(m.amount)} />
+            ))}
+            {sells && (
+              <Row
+                k="Shift summaries"
+                sub={
+                  r.shifts.last
+                    ? `Last: ${new Date(r.shifts.last.closedAt).toLocaleDateString("en-GB", { timeZone: "Africa/Accra", weekday: "short", day: "numeric", month: "short" })}${r.shifts.last.cashier ? `, ${r.shifts.last.cashier}` : ""}${r.shifts.withDifference ? `. ${r.shifts.withDifference} with a cash difference` : ""}`
+                    : "No shifts closed in this period"
+                }
+                v={`${r.shifts.count} shift${r.shifts.count === 1 ? "" : "s"}`}
+              />
+            )}
+          </div>
+          <p className="text-[12.5px] text-neutral-600">Payments received in this period. Payments are never counted as sales.</p>
+          <Link href="/money" className="tap inline-flex min-h-[44px] items-center self-start text-[13.5px] font-bold text-teal-700 hover:text-teal-800">
+            Open Money
+          </Link>
+        </section>
+      </div>
+    </>
   );
 }

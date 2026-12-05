@@ -90,6 +90,12 @@ export const MODULES = {
     icon: "store",
     tagline: "Your catalogue, online. Create value first, ask for the rest later.",
   },
+  reports: {
+    kicker: "Ascend Reports",
+    title: "Reports",
+    icon: "chart",
+    tagline: "Basic reports are free. Advanced reports answer one business question each, when you need them.",
+  },
   money: {
     kicker: "Ascend Money",
     title: "Money",
@@ -195,6 +201,15 @@ export function promotionsTabs(current: "/promote" | "/promote/new" | "/promote/
     { label: "New campaign", href: "/promote/new" },
     { label: "Review and reports", href: "/promote/review" },
     { label: "Ascend Balance", href: "/promote/balance" },
+  ].map((t) => ({ ...t, current: t.href === current }));
+}
+
+/** Reports (round 8, R1). The summaries a business bought sit beside the
+ *  free reports; advanced reports join in R2. */
+export function reportsTabs(current: "/reports" | "/reports/summaries"): ModuleTab[] {
+  return [
+    { label: "Basic reports", href: "/reports" },
+    { label: "Your summaries", href: "/reports/summaries" },
   ].map((t) => ({ ...t, current: t.href === current }));
 }
 

@@ -563,6 +563,7 @@ export interface ExpiryRow {
   item: string;
   itemId: string;
   place: string;
+  placeId: string;
   batchCode: string | null;
   expiresOn: string;
   daysLeft: number;
@@ -596,6 +597,7 @@ export async function expiryRows(businessId: string, days = 30): Promise<ExpiryR
     item: itemName.get(r.item_id) ?? "A product",
     itemId: r.item_id,
     place: placeName.get(r.location_id) ?? "",
+    placeId: r.location_id,
     batchCode: r.batch_code,
     expiresOn: r.expires_on,
     daysLeft: Number(r.days_left),

@@ -1,0 +1,205 @@
+# Round 8: the December design update
+
+Status: approved 5 December 2026 (Reports first; prices loaded as drawn). R1 done; R2 next.
+The Advanced Reporting addendum Collins attached is kept beside this plan:
+[Ascend_Advanced_Reporting_and_Decision_Intelligence_Addendum_v1.0.md](Ascend_Advanced_Reporting_and_Decision_Intelligence_Addendum_v1.0.md).
+
+Source: the AscendSME design file (claude.ai artifact 6sYDL7gnSTXZNdNVDDKvPd), the four
+artboards Collins linked:
+
+| Link | Page in the design | Modules index |
+|------|--------------------|---------------|
+| #artboard-c450152c32ca | Ascend Reports | screens 71 to 75 |
+| #artboard-4e33494398e1 | Ascend Products and Setup (web and phone) | screens 21 to 37 |
+| #artboard-d28213b16d75 | Ascend Services and Billing | screens 76 to 80 |
+| #artboard-7e2fe8c62994 | Ascend Business Web Canvas (20 screens) | the whole web app |
+
+## What is new against the app today
+
+### 1. Reports: almost all new
+
+Today `/reports` lists only the Stock Watch and Business Pulse summaries a business bought.
+It sits under Services and billing.
+
+The design makes Reports a module of its own, under "Run the business":
+
+- **Basic reports, free for good** (screen 71):
+  - net sales after refunds, completed sales, average sale, and money owed with its open invoices;
+  - sales by day, with the busiest days named, and the top 5 products;
+  - stock: in stock, running low, out, and movements this month;
+  - expiry dates, always free;
+  - money: unpaid invoices, and mobile money against cash;
+  - shift summaries;
+  - Today, This week, This month or Custom, filtered by location;
+  - free raw export;
+  - one calm invitation to Sales & Stock Intelligence, with "Keep using basic reports".
+- **Advanced reports by question** (72). Five groups: Stock, Sales, Money, Customers, All together.
+  - Each report names the question it answers, such as "What should I stop buying?".
+  - A report that lacks data says what to add, for free, instead of selling ("61 products have no cost").
+  - The less ready reports are folded away under "More reports when your data is ready".
+  - Three ways to buy:
+    - one report, GHS 10;
+    - Sales & Stock Intelligence, GHS 35 for 30 days;
+    - Complete Business Intelligence, GHS 80 for 30 days.
+  - Nothing renews by itself.
+- **Preview and buy** (73):
+  - real facts from the business's own records, such as sales lines, products and stock movements;
+  - coverage bars, such as the share of products that have a cost;
+  - an illustrative layout with no figures;
+  - the scope (location and period);
+  - the quote we already use: price held, paid from Balance or directly.
+- **A report: Slow and non-moving stock** (74):
+  - its sources, coverage and any days not yet synced, stated up front;
+  - its findings, and products to review sorted by money tied up;
+  - free actions first ("Mark as do not reorder", "Set a discount yourself");
+  - optional actions, each needing its own approval;
+  - "Read with care" limits;
+  - raw data free, plus a PDF.
+- **Business Decision Review** (75):
+  - three priorities, each with its evidence and an action;
+  - each area (sales, stock, money, customers) marked included, partly included or left out;
+  - what the review leaves out.
+
+### 2. Products and setup: mostly new
+
+Today `/products/import` is a free, checked CSV import, and setup help is a quote (`setup_starter`,
+`setup_migration`).
+
+The design adds a module named "Products and setup" with:
+
+- **Add products your way** (21): five routes, free first.
+  - The free routes: add by hand, or the standard template.
+  - Bulk Setup, from GHS 25.
+  - AI Bulk Setup.
+  - Let Ascend do it, by quote.
+  - Also: one drop zone, "Recent setup jobs", the Bulk Setup capacity packs, and what you have.
+- **Bulk Setup packs:**
+  - 250 products for GHS 25, 1,000 for GHS 75, 2,500 for GHS 150, 5,000 for GHS 250, larger by quote;
+  - they buy processing capacity, not a product limit;
+  - duplicates and failed rows never use capacity;
+  - capacity lasts 90 days.
+- **Free analysis** (22). Any POS export or spreadsheet is counted and mapped for free:
+  - the products, the categories, possible duplicates, missing selling prices, and cartons that need a pack size;
+  - the column mapping is saved as a profile;
+  - then the recommended pack and its quote.
+- **Review before anything goes live** (23):
+  - the owner sets missing prices, and we never guess;
+  - duplicates are merged and never charged;
+  - pack sizes;
+  - an import manifest;
+  - "Approve without the 14 and price them later".
+- **Import report** (24):
+  - accepted, skipped and failed counts;
+  - stock reconciliation (units in the file against opening stock recorded, as a dated movement);
+  - capacity left;
+  - where the products appear;
+  - next steps.
+- **Supplier update** (26): a repeat file matched by SKU and barcode.
+  - It shows new products, cost changes (with a selling price rule the owner picks), unchanged rows and conflicts.
+  - Nothing is deleted because a file leaves it out.
+- **Software-only Counter POS** (25, 33 to 37): mostly built in D4c (the Counter's setup screens). It needs a link from here and the "What this costs" panel.
+- **Get ready to sell online** (27) and **AI Bulk Setup from photos and PDFs** (29): both need AI to write product details.
+- **Phone versions** (28 to 32): the same routes on the phone, with "finish on a computer" moving the job to the web.
+
+### 3. Services and billing: built in round 5, now redrawn in places
+
+| Tab | What changed |
+|-----|--------------|
+| What you have | Each free basic shows its live use, such as "Mobile POS on 4 phones" or "46 products, 6 services live". There is a new free line, "One business question a day" (Ask Ascend, once a day), which needs AI. |
+| Add to your business | Rebuilt around the job: five job tiles filter the list; a search box; at most two suggestions, each with Not now (14 days, every channel); every service in five folded groups; a side panel with options, price, how you pay and "Free way"; Coming soon folded away with "Tell me when". Today it is filter chips and open lists. |
+| Outcome packages | The line-up becomes Customer Return, Get Paid Faster, Run My Team, Stock Watch, Business Pulse, Grow My Business, Protect My Business and Get Started. Each package marks what you already have. Customer Return and Protect My Business are new. Stock Across My Places is not in the design. |
+| Customer Return checkout (79) | Quote, then paid, then a draft workflow that sends nothing, then the owner approves it, then it runs: what it sends, when, who receives it, the most it can cost, who approved it, and how to stop it. It uses the customers who agreed to hear from you (`marketing_consent`). |
+| Balance and receipts | Close to what is built. The usage meters add the free daily question. |
+
+### 4. Business Web Canvas
+
+This is the overview of the whole web app: 20 screens across four sample businesses. Most of it was built
+in D3. What clearly differs from the app:
+
+- **The menu.** Under "Run the business" it shows Office, Products and setup, Inventory and Reports. "Account" holds Services and billing.
+- **Reports and Plan and billing** (screens 17 and 18) now point at the two pages above.
+
+I do not have the earlier version of the canvas to compare against. Apart from the menu, I'll check each of
+its 20 screens against the app while building, and list anything else that differs in each step's results.
+
+## Proposed steps (round 8)
+
+Each step follows the usual loop:
+
+1. Build.
+2. Test the migration on PGlite.
+3. Live test with ZZ throwaway data.
+4. Collins runs the migration.
+5. Live test again.
+6. Commit.
+
+| Step | What | Migration |
+|------|------|-----------|
+| R1 | Reports in the menu. Reports becomes a module with Basic reports and Your summaries (today's page); Advanced joins in R2. Basic reports from live records, with period and place filters and the free CSV export. | 0169 (one read-only function) |
+| R2 | The advanced report catalogue, grouped by question. Each report gets its ready, needs-data or thin status from real coverage. The three ways to buy go into the price book and are paid through the existing quote and Balance. The first report is Slow and non-moving stock, with "Mark as do not reorder". | 0169 (report SKUs, report runs, a do-not-reorder flag) |
+| R3 | The remaining Sales & Stock reports (restock, stock efficiency, sales performance, product performance), plus receivables. Business Decision Review, worked out by rules from the same records, with no AI. | maybe |
+| R4 | Products and setup, Bulk Setup part one: the five routes, upload with a free analysis (columns, duplicates, missing prices, pack sizes), saved mapping, capacity packs and quote, and recent setup jobs. | 0170 (setup jobs, mapping profiles, capacity) |
+| R5 | Bulk Setup part two: review and manifest, import in resumable batches, the import report with stock reconciliation, and the link to the Counter setup. | maybe |
+| R6 | Supplier update: matching, cost changes with price rules, and conflicts. | maybe |
+| R7 | Services and billing: the Add tab rebuilt, the new package line-up, Customer Return from quote to draft to approved to running, Coming soon with "Tell me when", and the free basics' live use. | 0171 (packages, Tell me when) |
+| Later | The AI parts: AI Bulk Setup from photos and PDFs, Get ready to sell online, "Ask about this report", and One business question a day. Also the phone versions of Products and setup. | |
+
+## Decisions for Collins
+
+1. **Order.** I recommend Reports first (R1 to R3).
+   - Basic reports are free, every business benefits, and there is no payment risk.
+   - Then Products and setup (R4 to R6), then Services and billing (R7).
+2. **Prices.** The design marks every price as a Ghana price test, not approved. I would load them into the price book exactly as drawn:
+   - reports: GHS 10, 35 and 80;
+   - Bulk Setup: GHS 25, 75, 150 and 250;
+   - Customer Return: GHS 265.
+
+   Prices can be changed later in the price book without code. Or you give me approved figures.
+3. **AI.** The app has no Claude API key or client today. Those parts wait under "Later" until you decide on the key and the cost. Nothing else depends on them.
+4. **Excel files.** The design accepts .xlsx as well as CSV. Reading .xlsx needs one small library (SheetJS, community edition). The other choice is CSV only for now, with "Save as CSV" help.
+5. **Stock Across My Places.** It is not in the design's package line-up. Keep it on the page, or drop it from the packages page (it stays buyable in Add to your business)?
+
+## R1 results
+
+Built:
+- `0169_basic_reports.sql`: `basic_report_figures(p)`, read only. It works sales out the way Home does.
+- `lib/reports/basic.ts`, `app/reports/page.tsx` (Basic reports).
+- `app/reports/summaries/page.tsx`: the old `/reports`, moved.
+- `app/api/reports/export/route.ts`: the free CSV export.
+- The menu entry, the Reports module header and tabs, and the access rules.
+
+Local test on PGlite: 18/18.
+
+Live test before 0169: 13/13 (one wrong check in the test was removed). Covered:
+- the menu;
+- both tabs;
+- a page that degrades when its figures cannot be read;
+- the export adding up to net sales, by place;
+- an accountant limited to one place;
+- a cashier refused;
+- bad dates refused.
+
+Live test after 0169 (Collins ran it on 5 December): 21/21. It checked:
+- net sales, sales count, average, top products, MoMo and cash, and stock;
+- one place alone;
+- the place-limited accountant;
+- a custom period kept within a year.
+
+One check had matched the sidebar's "Sales" link instead of the figure; it was fixed and re-run.
+
+Screens were checked at 1440px and at 375px:
+- nothing scrolls sideways;
+- every control is at least 44px.
+
+Two fixes came from that:
+- a single day now shows a sentence instead of one bar filling the chart;
+- the bottom row has no empty column when expiry is not tracked.
+
+### Choices made while building
+
+1. **"Products and setup" in the menu waits for R4.** Renaming Products now would point the new name at the old screen.
+2. **Who can export.** The export needs the data-export permission: the owner and the accountant. Managers can see reports but not export, as the permission catalogue (0074) already says.
+3. **Place limits.** A member limited to some places sees and exports only those, and is never offered "All places".
+4. **Low and out are counted apart.** Low means some left but at or under its mark; out means none left. (Home counts an empty product as low too.)
+5. **The Sales & Stock invitation waits for R2.** The design's invitation on the Basic tab only appears once there is something to buy.
+6. **Unsent sales are named.** A till holding unsent sales is named at the top, so missing sales are never read as zero (addendum gate 4).

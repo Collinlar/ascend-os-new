@@ -127,6 +127,18 @@ const DESTINATIONS: Array<NavItem & { requires: string | string[] }> = [
   // The catalogue. Inside Inventory as its Products tab whenever Inventory
   // is there; on its own for a business that sells without counting stock.
   { href: "/products", label: "Products", short: "Products", icon: "tag", group: "run", rank: 9, requires: "catalogue.core" },
+  // Reports (round 8, R1): basic reports are free for every business that
+  // sells, whatever it sells through. Last of Run the business, as the
+  // design draws it.
+  {
+    href: "/reports",
+    label: "Reports",
+    short: "Reports",
+    icon: "chart",
+    group: "run",
+    rank: 15,
+    requires: ["pos.sell", "shop.orders", "services.bookings", "documents.issue"],
+  },
   { href: "/promote", label: "Promotions", short: "Promote", icon: "target", group: "grow", rank: 13, requires: "discover.listing" },
   {
     href: "/readiness",

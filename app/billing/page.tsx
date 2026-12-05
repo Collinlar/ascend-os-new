@@ -225,7 +225,7 @@ export default async function BillingPage() {
             <Card>
               <h2 className="font-heading text-base font-bold text-ink-heading">Your reports</h2>
               <p className="mt-1 text-[13px] text-neutral-700">Your Stock Watch and Business Pulse summaries arrive here once a week.</p>
-              <Link href="/reports" className="tap mt-1 inline-flex min-h-[44px] items-center text-[13.5px] font-bold text-teal-700 hover:text-teal-800">Open your reports</Link>
+              <Link href="/reports/summaries" className="tap mt-1 inline-flex min-h-[44px] items-center text-[13.5px] font-bold text-teal-700 hover:text-teal-800">Open your reports</Link>
             </Card>
           )}
 
