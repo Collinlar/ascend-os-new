@@ -1,0 +1,83 @@
+# Round 7: the field partner network (plan, 5 December 2026, for Collins to approve)
+
+Sources: GTM and Commercial Operations Strategy v2.0 (sections 3 to 13, 17, 21, 28), Balance, Pricing and Entitlements v2.0 (section 12, cases B19 and B20), Setup and Migration PRD v2.0 (sections 5 and 13), Revenue and Unit Economics Model v1.0 (CAC and commission treatment). Builds on round 6: setup requests and quotes (0159), operator access the owner approves (0160), acceptance (0161).
+
+## 1. The holistic view
+
+The GTM strategy wants a **controlled activation network, not an unmanaged sales force**: every partner action attributable, permissioned, paid centrally, time-bound, auditable and measurable. In Ascend terms that is five things, most of which round 6 already started:
+
+1. **Who the partner is**, and a way for a merchant to check them on the spot (photo, Agent ID, QR, active or not).
+2. **Which businesses they brought**, recorded once and permanently, with a 30-day activation window before Merchant Success takes over.
+3. **Setup access through the round 6 operator grant**: the owner approves, it is time-bound, products and stock only, revoked on acceptance. Today only Ascend staff can be operators; partners become a second kind.
+4. **Commission for outcomes, not sign-ups**: part when the merchant pays Ascend, part when the owner accepts the work; held, approved by two people, paid outside Ascend by Finance and recorded; reversed by a compensating entry when money goes back.
+5. **Complaints that bite**: a merchant reports a partner (asked for personal payment, unauthorised access, misleading price); serious reports pause the partner's new work at once.
+
+The money rule runs through all of it: **a partner never collects a merchant's money**. Merchants pay Ascend through the existing quote and payment flow (Balance, MoMo, card, transfer).
+
+## 2. What exists
+
+| The strategy asks for | Ascend today | Gap |
+|---|---|---|
+| Official order with partner, channel, payment state, setup entitlement | `ascend_quote`, `ascend_order`, setup requests (0154, 0159) | Order and request carry no partner |
+| Time-bound setup access approved by the merchant | `setup_assignment`, `setup_operator` role, the owner's approval (0160) | Operators must be Ascend staff |
+| Acceptance of delivery | `accept_setup` (0161) | Nothing qualifies on it yet |
+| Attribution | `business.onboarding_source` jsonb, written once at creation, free-form | **New**: an attribution record with origin, partner and window |
+| Account ownership after handoff | `account_manager` (0149) | Handoff at the end of the window |
+| Partner identity, verification, QR | None (`/partner/[token]` is bank report sharing, unrelated) | **New** |
+| Commission rules, entries, states, clawback, payout | None | **New** |
+| Complaints | Risk cases for businesses (0111) | **New**: about a partner |
+
+## 3. Where I push back
+
+1. **No ID numbers stored.** "Verified identity" can be met by recording that Ascend checked a Ghana Card (who checked, when, which document type) without keeping the number or a scan. That keeps us clear of holding national ID data under the Data Protection Act 2012. The photo is kept (merchants need it to verify), in the private bucket, shown only through the verify page.
+2. **No self-signup for partners in the pilot.** Section 21 says start with a controlled cohort. Ascend creates each partner in the Control Center after training. A public application form can come once the pilot proves out.
+3. **Commission rates are yours to set, and I won't invent them.** The documents give one illustration (GHS 50 on a GHS 250 setup, 20%). I propose a table per offer below; until you approve a rate for an offer, it earns nothing.
+4. **Payout stays outside Ascend.** Ascend records what is payable and Finance pays by MoMo, then records the reference. Moving money to partners from Ascend would be a payout service with its own licensing questions; it also has to wait for the Paystack terms.
+5. **Contract classification and the launch allowance are out of the code.** The strategy says employment or contract status must be validated locally before rollout. The allowance is HR, not product.
+6. **Visits are not tracked.** Field metrics list "visits", but recording every walk-in would mean partners logging activity by hand, which is unreliable and invites gaming. We measure what Ascend can see: businesses brought, paid, set up, first real sale, still operating at 30 days, complaints, refunds.
+
+## 4. Steps
+
+| Step | What | Migration |
+|---|---|---|
+| **F1 Partner identity and the verify page** | `field_partner`: the person (signs in with WhatsApp like anyone), Agent ID (`AG-` and 5 characters), photo, territory, training completed date, identity checked (by whom, when, document type, no number), status (active, paused, inactive) with a reason. Control Center **Field partners**: create from a phone number, record the identity check and training, pause or reactivate (admins only, audited). Public `/verify/AG-XXXXX` (the QR opens it): photo, first name, territory, active or not, "Never pay a partner personally. Pay Ascend only", and Report this partner. | 0164 |
+| **F2 Bringing a business** | `business_attribution`: one row per business, written once: origin (field, digital, partner, self), partner, when, window end (30 days), handed off. Two ways in: the partner's link or QR (`/start?agent=AG-XXXXX`) carried through sign-up; or the owner enters an Agent ID in their first 14 days ("Who helped you set up?"), once. Never changed after, so one business is never counted twice. A **partner area** on the phone: my Agent ID and QR, the businesses I brought with where each is (created, first sale, paid setup, accepted), and what I have earned. | 0165 |
+| **F3 Setup by a partner** | The round 6 assignment takes a partner as operator: a partner may ask to set up a business they brought, once its setup is paid; Ascend may also assign one. The owner approves exactly as today (same card, same lists of can and can never, the partner's photo and Agent ID shown). An inactive or paused partner loses access at once. Their changes are in the audit log under their name. | 0166 |
+| **F4 Commission ledger** | `commission_rule` per offer (version, acquisition amount or percent, activation amount or percent, cap per order, active from), `commission_entry` (immutable: business, order, partner, component, amount, state, qualified at, reversal of). Acquisition qualifies when an attributed business pays an eligible order in its window; activation when the owner accepts the delivery. States: qualified, then payable after a 14-day hold, approved, paid; a refund or cancelled order adds a reversal entry (clawback), never an edit. Registration alone earns nothing (B19), and a refund after payment opens a clawback (B20). | 0167 |
+| **F5 Payouts and complaints** | Payout run: one admin prepares (payable entries per partner), a second admin approves, Finance pays by MoMo outside Ascend and records the reference; the same person cannot prepare and approve. Complaints: from the verify page or the business's app (categories from section 13). A serious one (personal payment, unauthorised access, fraud) pauses the partner's new assignments and attributions at once and opens a review; the outcome is recorded. | 0168 |
+| **F6 Handoff and field metrics** | At the end of a business's 30-day window it is handed to Merchant Success (its Account Manager if set). Control Center: per partner and cohort, businesses brought, paid, set up and accepted, first real sale within 30 days, still operating at 30 days, complaints, refunds, commission qualified, payable and paid. No test data counts: a business with no real sale is not activated. | none |
+
+Each step runs the usual loop: PGlite test the migration, live test with ZZ data before it, you run it by hand, live test after, then commit locally.
+
+## 5. Decisions for Collins
+
+1. **Identity**: record that Ascend checked a Ghana Card (who, when, document type), keep the photo, store no ID number or scan (recommended)?
+2. **Who becomes a partner**: Ascend creates each partner after training; no public signup in the pilot (recommended)?
+3. **Commission rates** (proposed for the pilot; nothing pays until you approve a line):
+
+   | Offer | On payment | On the owner's acceptance | Cap |
+   |---|---|---|---|
+   | Setup (one place, several places, another place, moving records) | 10% of the paid quote | 10% of the paid quote | GHS 300 per order |
+   | Smart POS | GHS 100 | GHS 100 | |
+   | Counter Register | GHS 150 | GHS 150 | |
+   | Receipt printer | GHS 20 | GHS 20 | |
+   | Smart Setup packs | 10% | none (switches on) | GHS 25 |
+   | Passes, Discover, top-ups | none | none | |
+
+   Approve, change, or leave the table empty until Finance sets it?
+4. **Window**: the partner earns on a business's purchases in its first 30 days, and is credited as its originator forever; Merchant Success owns it after (recommended)?
+5. **Payout**: a 14-day hold after qualifying, two admins (one prepares, one approves), Finance pays by MoMo outside Ascend and records the reference (recommended)?
+6. **Complaints**: a serious report pauses the partner's new work at once, pending review (recommended)?
+7. **Order**: F1 to F6 as listed (recommended)?
+
+## 6. Approved (5 December 2026), and what was built
+
+All seven decisions approved as recommended, including the commission table in decision 3.
+
+### F1 Partner identity and the verify page (done, 5 December 2026; 0164 run on live)
+
+- **0164**: `field_partner` (person, Agent ID `AG-` plus five characters without 0, O, 1 or I, the name merchants see, territory, photo path in the private `reports` bucket under `partners/<id>/`, identity document type with who and when, training date, status inactive, active or paused with a reason). Only a partner with a checked identity, training and a photo can be active, enforced by a check constraint as well as the functions. `field_partner_event` is the partner's own history, so partner records never write business-less audit rows that cannot be erased. `create_field_partner` (from a WhatsApp number; an existing person is reused), `update_field_partner`, `set_field_partner_status` (a reason for pausing or switching off): platform admins only. `field_partner_public` returns the seven fields the verify page may show.
+- **Control Center** `/admin/partners` (admin menu: Partners): add a partner; per partner the photo (made 480 pixels and a JPEG in the browser), "I checked it matches them" with the document type, "They finished training today", activate, pause or switch off with a reason, and "See what merchants see".
+- **Public** `/verify` (type an Agent ID) and `/verify/AG-XXXXX`: photo, the name they go by, territory, "Active with Ascend today" or "Not working for Ascend right now" or "No Ascend partner has this Agent ID", always "Never pay a partner personally", and a WhatsApp report link while F5's form is not built. No sign-in, nothing private, not indexed.
+- **QR code**: `qrcode` 1.5.4 added with Collins's approval. `components/partners/PartnerQr.tsx` draws it on the server as SVG (no QR code shipped to phones); each partner in the Control Center has one opening their verify page, to print on their card. The partner area (F2) shows it too.
+- Tested: PGlite 18/18 (0164 applied twice). Live before 0164, 6/6. After 0164 on live, 22/22: not staff gets nothing, a moderator cannot create, a number without its country code explained; created with an Agent ID; not active before the check; only a JPEG photo, into the partner's private folder; checked, trained, activated; the verify page with the photo through a signed link, name, territory, active, the payment rule and nothing private; lower-case IDs work; pausing needs a reason and the verify page then says not working, without the reason; an unknown ID says not an Ascend partner; the Control Center lists it all; six history rows (refused attempts are not recorded). The QR renders in the Control Center pointing at the verify page. ZZ data removed (`cleanPartners.mjs "ZZ <prefix>"` removes partners, their history, photos, sessions and people).

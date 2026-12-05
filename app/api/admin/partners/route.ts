@@ -1,0 +1,124 @@
+// Field partners, for Ascend (round 7, F1): create a partner from a WhatsApp
+// number, record the identity check (the document type, never the number),
+// training and a photo, and activate, pause or switch them off. Platform
+// admins only; the database checks it again (0164).
+
+import { NextRequest, NextResponse } from "next/server";
+import { currentAdmin } from "@/lib/auth/admin";
+import { supabaseServer } from "@/lib/supabase";
+import { withAuthority } from "@/lib/authority/with-authority";
+
+export const dynamic = "force-dynamic";
+
+interface Body {
+  action?: "create" | "update" | "photo" | "status";
+  partnerId?: string;
+  phone?: string;
+  fullName?: string;
+  displayName?: string;
+  territory?: string;
+  identityDocument?: string;
+  trained?: boolean;
+  /** photo: a JPEG as a data URL, already made small in the browser. */
+  photo?: string;
+  status?: "active" | "paused" | "inactive";
+  reason?: string;
+}
+
+const MAX_PHOTO = 1_500_000;
+
+async function handlePOST(request: NextRequest) {
+  const admin = await currentAdmin();
+  if (!admin) return NextResponse.json({ error: "Not found." }, { status: 404 });
+  if (admin.role !== "admin") return NextResponse.json({ error: "Only a platform admin can manage field partners." }, { status: 403 });
+  let body: Body;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "That did not go through." }, { status: 400 });
+  }
+  const db = supabaseServer();
+  const said = (message: string, map: Array<[RegExp, string, number]>) => {
+    const hit = map.find(([re]) => re.test(message));
+    return NextResponse.json({ error: hit?.[1] ?? "That did not go through." }, { status: hit?.[2] ?? 500 });
+  };
+
+  if (body.action === "create") {
+    const { data, error } = await db.rpc("create_field_partner", {
+      p: {
+        admin_person_id: admin.personId,
+        phone: (body.phone ?? "").replace(/\s/g, ""),
+        full_name: (body.fullName ?? "").trim().slice(0, 80),
+        display_name: (body.displayName ?? "").trim().slice(0, 60),
+        territory: (body.territory ?? "").trim().slice(0, 80),
+      },
+    });
+    if (error) {
+      return said(error.message, [
+        [/phone_invalid/, "The WhatsApp number needs its country code, like +233 24 123 4567.", 422],
+        [/name_invalid/, "Their full name, 2 to 80 letters.", 422],
+        [/already_a_partner/, "This person is already a partner.", 409],
+        [/field_partner_territory_check/, "Say where they work, like Kumasi, Adum.", 422],
+        [/field_partner_name_check/, "The name merchants see, 2 to 60 letters.", 422],
+        [/function .* does not exist|Could not find the function/, "This needs this week's update (0164).", 503],
+      ]);
+    }
+    return NextResponse.json({ agentCode: (data as { agent_code: string }).agent_code });
+  }
+
+  if (!body.partnerId) return NextResponse.json({ error: "We could not tell which partner." }, { status: 422 });
+
+  if (body.action === "photo") {
+    const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(body.photo ?? "");
+    if (!m) return NextResponse.json({ error: "Choose a photo of their face." }, { status: 422 });
+    const bytes = Buffer.from(m[1], "base64");
+    if (bytes.byteLength > MAX_PHOTO || bytes[0] !== 0xff || bytes[1] !== 0xd8) return NextResponse.json({ error: "That photo could not be used. Choose another." }, { status: 422 });
+    const path = `partners/${body.partnerId}/photo-${crypto.randomUUID()}.jpg`;
+    const { error: up } = await db.storage.from("reports").upload(path, bytes, { contentType: "image/jpeg", upsert: false });
+    if (up) return NextResponse.json({ error: "The photo did not upload. Try again in a moment." }, { status: 502 });
+    const { error } = await db.rpc("update_field_partner", { p: { admin_person_id: admin.personId, partner_id: body.partnerId, photo_path: path } });
+    if (error) {
+      await db.storage.from("reports").remove([path]);
+      return said(error.message, [[/partner_not_found/, "We could not find that partner.", 404]]);
+    }
+    return NextResponse.json({ photo: true });
+  }
+
+  if (body.action === "update") {
+    const p: Record<string, unknown> = { admin_person_id: admin.personId, partner_id: body.partnerId };
+    if (body.displayName !== undefined) p.display_name = body.displayName.trim().slice(0, 60);
+    if (body.territory !== undefined) p.territory = body.territory.trim().slice(0, 80);
+    if (body.identityDocument) p.identity_document = body.identityDocument;
+    if (body.trained) p.trained = true;
+    const { error } = await db.rpc("update_field_partner", { p });
+    if (error) {
+      return said(error.message, [
+        [/field_partner_document_check/, "Choose the document you checked.", 422],
+        [/field_partner_territory_check/, "Say where they work, like Kumasi, Adum.", 422],
+        [/field_partner_name_check/, "The name merchants see, 2 to 60 letters.", 422],
+        [/partner_not_found/, "We could not find that partner.", 404],
+      ]);
+    }
+    return NextResponse.json({ updated: true });
+  }
+
+  if (body.action === "status") {
+    const { error } = await db.rpc("set_field_partner_status", {
+      p: { admin_person_id: admin.personId, partner_id: body.partnerId, status: body.status ?? "", reason: (body.reason ?? "").trim().slice(0, 300) },
+    });
+    if (error) {
+      return said(error.message, [
+        [/needs_identity_check/, "Record the identity check first.", 422],
+        [/needs_training/, "Record their training first.", 422],
+        [/needs_photo/, "Add their photo first. Merchants check it before letting them in.", 422],
+        [/say_why/, "Say why, in a few words. It is kept on their record.", 422],
+        [/partner_not_found/, "We could not find that partner.", 404],
+      ]);
+    }
+    return NextResponse.json({ status: body.status });
+  }
+
+  return NextResponse.json({ error: "We could not tell what to do." }, { status: 422 });
+}
+
+export const POST = withAuthority("admin/partners", "POST", handlePOST);
