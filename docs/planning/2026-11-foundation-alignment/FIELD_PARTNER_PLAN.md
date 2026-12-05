@@ -124,3 +124,13 @@ All seven decisions approved as recommended, including the commission table in d
 - Tested on live, 20/20: a business through the link with setup paid and accepted and a sale; a business credited 40 days ago with a sale in its fourth week; Kwame's numbers (brought 2, paid 1 of 2, accepted 1 of 2, first sale 2 of 2, still selling 1 of 1, GHS 60 earned, nothing paid); both months listed; no real business was waiting, so handing over touched only the test business; a moderator cannot hand over; one handed over, its time set, Kwame still its originator, in its audit log; again does nothing; the other stays with Kwame; listed without an Account Manager until one is set; Kwame's partner area shows it with Ascend's team. Checked at phone width with no sideways scroll. ZZ data removed.
 
 **Round 7 complete** (F1 to F6, 0164 to 0168, all run on live).
+
+### Choices made while building, kept by Collins (5 December 2026)
+
+1. **F3**: a partner can ask to do a business's setup only inside its 30-day window; after that Ascend can still name them from the Setup desk.
+2. **F4**: a paused partner keeps earning on businesses that pay or are delivered while paused; F5 holds their payouts until they are reactivated.
+3. **F4**: an order paid before the business was credited to a partner earns nothing (no back-dating).
+4. **F4**: one admin can change a commission rate alone, with a reason kept on the rate (payouts need two people).
+5. **F4**: Ascend records refunds on its own orders (to the Balance, or sent back with a reference); this did not exist before and clawback needs it.
+6. **F5**: a serious complaint from someone not signed in does not pause the partner by itself; it goes to the top of the Complaints list with a one-tap pause. One from an owner signed in to their business pauses at once.
+7. **F5**: recording a complaint's outcome does not reactivate the partner; reactivating is a separate, deliberate step.
