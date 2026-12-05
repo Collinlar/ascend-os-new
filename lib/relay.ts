@@ -3,6 +3,7 @@
 // analytics join the same loop later. Consumers are idempotent, so a
 // re-delivered event is harmless (ARC-007).
 
+import { handOffEnded } from "@/lib/partners/handoff";
 import { supabaseServer } from "@/lib/supabase";
 import { buildDueReports } from "@/lib/reports/build";
 import { processEventForEvidence } from "@/lib/domains/evidence";
@@ -118,6 +119,10 @@ export async function processOutboxBatch(limit = 50): Promise<RelayResult> {
   // Stock Watch and Business Pulse summaries (round 5, K6): a few a tick,
   // one a week per business. Before 0158 there is nothing to build.
   await buildDueReports(5).catch(() => 0);
+
+  // Businesses whose 30 days with the partner who brought them ended go to
+  // Merchant Success (round 7, F6). Before 0165 there is nothing to hand off.
+  await handOffEnded(50).catch(() => ({ handedOff: 0 }));
 
   // Outbound messages ride the same worker: a merchant should never wait on
   // WhatsApp during a page load.

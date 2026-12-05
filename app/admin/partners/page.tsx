@@ -52,6 +52,9 @@ export default async function AdminPartners() {
           <Link href="/admin/partners/commission" className="tap inline-flex min-h-[44px] items-center text-[13.5px] font-semibold text-teal-700">
             Commission: the rates, and what each partner has earned
           </Link>
+          <Link href="/admin/partners/field" className="tap inline-flex min-h-[44px] items-center text-[13.5px] font-semibold text-teal-700">
+            Field results
+          </Link>
           <Link href="/admin/partners/payouts" className="tap inline-flex min-h-[44px] items-center text-[13.5px] font-semibold text-teal-700">
             Payouts
           </Link>

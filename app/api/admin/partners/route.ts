@@ -9,11 +9,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { currentAdmin } from "@/lib/auth/admin";
 import { supabaseServer } from "@/lib/supabase";
 import { withAuthority } from "@/lib/authority/with-authority";
+import { handOffEnded } from "@/lib/partners/handoff";
 
 export const dynamic = "force-dynamic";
 
 interface Body {
-  action?: "create" | "update" | "photo" | "status" | "set_rule" | "prepare_payout" | "approve_payout" | "record_paid" | "cancel_payout" | "decide_complaint";
+  action?: "create" | "update" | "photo" | "status" | "set_rule" | "prepare_payout" | "approve_payout" | "record_paid" | "cancel_payout" | "decide_complaint" | "hand_off";
   /** Payouts and complaints (F5). */
   payoutId?: string;
   payTo?: string;
@@ -142,6 +143,12 @@ async function handlePOST(request: NextRequest) {
     const { data, error } = await db.rpc(fnName, { p });
     if (error) return said(error.message, PAYOUT_ERRORS);
     return NextResponse.json({ status: (data as { status: string }).status, reference: (data as { reference: string }).reference });
+  }
+
+  // Round 7, F6: hand businesses whose 30 days ended to Merchant Success now
+  // (the relay does it every tick).
+  if (body.action === "hand_off") {
+    return NextResponse.json(await handOffEnded(200));
   }
 
   if (body.action === "decide_complaint") {
