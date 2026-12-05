@@ -14,7 +14,7 @@ import { withAuthority } from "@/lib/authority/with-authority";
 export const dynamic = "force-dynamic";
 
 interface Body {
-  action?: "write_quote" | "decline" | "propose_operator" | "withdraw_operator";
+  action?: "write_quote" | "decline" | "propose_operator" | "withdraw_operator" | "mark_ready";
   /** propose_operator and withdraw_operator (round 6, S2). */
   operatorPersonId?: string;
   days?: number;
@@ -56,6 +56,21 @@ async function handlePOST(request: NextRequest) {
   }
 
   if (!body.requestId) return NextResponse.json({ error: "We could not tell which request." }, { status: 422 });
+
+  if (body.action === "mark_ready") {
+    const { error } = await db.rpc("mark_setup_ready", { p: { admin_person_id: admin.personId, request_id: body.requestId, note: (body.note ?? "").trim().slice(0, 600) } });
+    if (error) {
+      const said: Array<[RegExp, string, number]> = [
+        [/already_delivered/, "The owner has already accepted this.", 409],
+        [/not_being_prepared|request_not_accepted/, "This is not paid and being prepared.", 409],
+        [/admin_only/, "Only a platform admin can mark it ready.", 403],
+        [/function .* does not exist|Could not find the function/, "This needs this week's update (0161).", 503],
+      ];
+      const hit = said.find(([re]) => re.test(error.message));
+      return NextResponse.json({ error: hit?.[1] ?? "That did not go through." }, { status: hit?.[2] ?? 500 });
+    }
+    return NextResponse.json({ ready: true });
+  }
 
   if (body.action === "propose_operator") {
     if (!body.operatorPersonId) return NextResponse.json({ error: "Choose who does the work." }, { status: 422 });

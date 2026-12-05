@@ -3,7 +3,9 @@ import { notFound } from "next/navigation";
 import { currentAdmin } from "@/lib/auth/admin";
 import { supabaseServer } from "@/lib/supabase";
 import { EmptyState, PageHeader, PageShell, Panel } from "@/components/shell/Page";
-import { DeclineRequest, ProposeOperator, QuoteWriter, WithdrawOperator } from "@/components/admin/SetupDesk";
+import { DeclineRequest, MarkReady, ProposeOperator, QuoteWriter, WithdrawOperator } from "@/components/admin/SetupDesk";
+import { SetupChecklist } from "@/components/billing/SetupChecklist";
+import { setupChecklist, type CheckItem } from "@/lib/billing/setup-check";
 import { ghs } from "@/lib/billing/load";
 import {
   ASSIGNMENT_COLUMNS,
@@ -101,6 +103,9 @@ export default async function AdminSetup() {
     // The open one if there is one, else the latest.
     if (!prev || (a.state === "proposed" || a.state === "active") && !(prev.state === "proposed" || prev.state === "active")) assignmentsByRequest.set(a.requestId, a);
   }
+  // The owner's checklist for each paid job (S3), read from the business.
+  const checks = new Map<string, CheckItem[]>();
+  await Promise.all(paidRows.map(async (r) => checks.set(r.id, await setupChecklist(r.businessId, r.wants, r.sku).catch(() => []))));
   const staff = ((staffRows.data ?? []) as Array<Record<string, unknown>>).map((x) => ({
     id: x.person_id as string,
     name: `${(x.person as { full_name: string | null } | null)?.full_name ?? "Ascend staff"}${x.role === "moderator" ? "" : " (admin)"}`,
@@ -216,6 +221,18 @@ export default async function AdminSetup() {
                       : " · nobody proposed yet"}
                   </span>
                   <Answers r={r} />
+                  <span className={`text-[12.5px] font-semibold ${r.readyAt ? "text-gold-ink" : r.correctionAt ? "text-danger-ink" : "text-neutral-600"}`}>
+                    {r.readyAt
+                      ? `Ready for the owner to check since ${day(r.readyAt)}`
+                      : r.correctionAt
+                        ? `The owner asked for a correction on ${day(r.correctionAt)}`
+                        : "Not yet marked ready"}
+                  </span>
+                  {r.correctionAt && !r.readyAt && r.correctionNote && (
+                    <span className="whitespace-pre-line rounded-[10px] bg-danger-tint px-3 py-2 text-[13px] text-danger-ink">{r.correctionNote}</span>
+                  )}
+                  <SetupChecklist items={checks.get(r.id) ?? []} />
+                  {canChange && !r.readyAt && <MarkReady requestId={r.id} again={!!r.correctionAt} />}
                   {canChange && !assignError && a?.state === "proposed" && <WithdrawOperator assignmentId={a.id} />}
                   {canChange && !assignError && !open && staff.length > 0 && <ProposeOperator requestId={r.id} staff={staff} />}
                 </div>
@@ -235,7 +252,7 @@ export default async function AdminSetup() {
                 <span className="text-[12.5px] text-neutral-600">
                   {r.status === "accepted"
                     ? `Accepted${r.quote ? `, ${ghs(r.quote.amount)}` : ""} · ${
-                        r.order?.status === "waiting" ? "waiting for payment" : r.order?.deliveryStatus === "delivered" ? "delivered" : r.order?.status === "cancelled" ? "order cancelled" : "paid, Ascend is preparing it"
+                        r.order?.status === "waiting" ? "waiting for payment" : r.deliveredAt ? `accepted by the owner ${day(r.deliveredAt)}` : r.order?.deliveryStatus === "delivered" ? "delivered" : r.order?.status === "cancelled" ? "order cancelled" : "paid, Ascend is preparing it"
                       }`
                     : r.status === "declined"
                       ? `Declined: ${r.declineReason ?? ""}`

@@ -273,3 +273,58 @@ export function RemoveOperator({ businessId, assignmentId, name }: { businessId:
     </div>
   );
 }
+
+// Checking the work (round 6, S3): accept it, which records delivery and
+// ends any Ascend access at once, or say what needs fixing.
+export function CheckWork({ businessId, requestId, operatorName }: { businessId: string; requestId: string; operatorName: string | null }) {
+  const router = useRouter();
+  const [fixing, setFixing] = useState(false);
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState<"accept" | "fix" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  async function send(action: "accept_setup" | "request_correction") {
+    setBusy(action === "accept_setup" ? "accept" : "fix");
+    setError(null);
+    const r = await post({ action, businessId, requestId, note });
+    setBusy(null);
+    if (!r.ok) return setError((r.data.error as string) ?? "That did not go through. Tap again.");
+    router.refresh();
+  }
+  if (fixing) {
+    return (
+      <form
+        className="flex flex-col gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          send("request_correction");
+        }}
+      >
+        <label className="flex flex-col gap-1.5">
+          <span className="text-[14px] font-bold text-ink">What needs fixing?</span>
+          <textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={600} rows={3} placeholder="Drinks are GHS 2 too high. Malt should be GHS 10." className={`${field} py-2`} />
+        </label>
+        <button type="submit" disabled={busy !== null} className={`${primaryAction} justify-center`}>
+          {busy === "fix" ? "Sending to Ascend" : "Send this to Ascend"}
+        </button>
+        <button type="button" onClick={() => setFixing(false)} className="tap inline-flex min-h-[44px] items-center justify-center text-[13.5px] font-semibold text-neutral-600">
+          Back
+        </button>
+        {error && <p role="alert" className="text-[13px] text-danger-ink">{error}</p>}
+      </form>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-2">
+      <button type="button" disabled={busy !== null} onClick={() => send("accept_setup")} className={`${primaryAction} justify-center`}>
+        {busy === "accept" ? "Recording it as done" : "It is done, accept the work"}
+      </button>
+      <p className="text-[12.5px] text-neutral-600">
+        {operatorName ? `${operatorName}'s access ends the moment you accept.` : "Accepting marks it delivered."}
+      </p>
+      <button type="button" onClick={() => setFixing(true)} className="tap inline-flex min-h-[44px] items-center justify-center text-[13.5px] font-semibold text-teal-700 hover:text-teal-800">
+        Something needs fixing
+      </button>
+      {error && <p role="alert" className="text-[13px] text-danger-ink">{error}</p>}
+    </div>
+  );
+}

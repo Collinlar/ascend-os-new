@@ -61,6 +61,13 @@ export interface SetupRequest {
   declineReason: string | null;
   /** The latest quote Ascend wrote for it, whatever its state. */
   quote: (Quote & { status: string; orderId: string | null }) | null;
+  /** Delivery (S3, 0161): Ascend said it is ready, the owner asked for a
+   *  correction, or accepted it. All null before 0161. */
+  readyAt: string | null;
+  readyNote: string | null;
+  correctionAt: string | null;
+  correctionNote: string | null;
+  deliveredAt: string | null;
   /** The order the accepted quote made, when there is one. */
   order: { id: string; reference: string; status: string; deliveryStatus: string | null } | null;
 }
@@ -88,6 +95,11 @@ export function toRequest(
     createdAt: r.created_at as string,
     askedAgainAt: (r.asked_again_at as string) ?? null,
     declineReason: (r.decline_reason as string) ?? null,
+    readyAt: (r.ready_at as string) ?? null,
+    readyNote: (r.ready_note as string) ?? null,
+    correctionAt: (r.correction_at as string) ?? null,
+    correctionNote: (r.correction_note as string) ?? null,
+    deliveredAt: (r.delivered_at as string) ?? null,
     quote: quoteRow ? { ...toQuote(quoteRow), status: quoteRow.status as string, orderId: (quoteRow.order_id as string) ?? null } : null,
     order: orderRow
       ? { id: orderRow.id as string, reference: orderRow.reference as string, status: orderRow.status as string, deliveryStatus: (orderRow.delivery_status as string) ?? null }
@@ -114,9 +126,15 @@ export async function withQuotes(rows: Array<Record<string, unknown>>): Promise<
     ? await db.from("ascend_order").select("id, reference, status, delivery_status").in("id", orderIds)
     : { data: [] as Array<Record<string, unknown>> };
   const byId = new Map(((orders ?? []) as Array<Record<string, unknown>>).map((o) => [o.id as string, o]));
+  // The delivery steps, read apart so the rest still works before 0161.
+  const { data: steps } = await db
+    .from("setup_request")
+    .select("id, ready_at, ready_note, correction_at, correction_note, delivered_at")
+    .in("id", rows.map((r) => r.id as string));
+  const stepOf = new Map(((steps ?? []) as Array<Record<string, unknown>>).map((x) => [x.id as string, x]));
   return rows.map((r) => {
     const qr = latest.get(r.id as string) ?? null;
-    return toRequest(r, qr, qr?.order_id ? byId.get(qr.order_id as string) ?? null : null);
+    return toRequest({ ...r, ...(stepOf.get(r.id as string) ?? {}) }, qr, qr?.order_id ? byId.get(qr.order_id as string) ?? null : null);
   });
 }
 
@@ -155,7 +173,9 @@ export function requestState(r: SetupRequest): { label: string; tone: "teal" | "
   }
   if (r.status === "accepted") {
     if (r.order?.status === "waiting") return { label: "Waiting for your payment", tone: "warn" };
-    if (r.order?.deliveryStatus === "delivered") return { label: "Delivered", tone: "teal" };
+    if (r.deliveredAt || r.order?.deliveryStatus === "delivered") return { label: "Delivered", tone: "teal" };
+    if (r.readyAt) return { label: "Ready for you to check", tone: "warn" };
+    if (r.correctionAt) return { label: "Ascend is fixing what you asked", tone: "info" };
     return { label: "Paid, Ascend is preparing it", tone: "teal" };
   }
   if (r.status === "declined") return { label: "Ascend could not take this on", tone: "mute" };

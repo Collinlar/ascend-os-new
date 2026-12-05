@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { currentAdmin } from "@/lib/auth/admin";
 import { supabaseServer } from "@/lib/supabase";
@@ -34,11 +35,16 @@ export default async function AdminOffers() {
     db.from("ascend_quote").select("offer_rule_id, status, amount, order:order_id(status)").not("offer_rule_id", "is", null).gte("created_at", since).limit(20000),
     db
       .from("ascend_order")
-      .select("id, reference, description, amount, recorded_at, delivery_status, business:business_id(name)")
+      .select("id, reference, description, amount, recorded_at, delivery_status, business:business_id(name), quote:quote_id(setup_request_id)")
       .eq("status", "paid")
       .in("delivery_status", ["awaiting_approval", "preparing"])
       .order("recorded_at")
-      .limit(200),
+      .limit(200)
+      .then((r) =>
+        r.error
+          ? db.from("ascend_order").select("id, reference, description, amount, recorded_at, delivery_status, business:business_id(name)").eq("status", "paid").in("delivery_status", ["awaiting_approval", "preparing"]).order("recorded_at").limit(200)
+          : r,
+      ),
     db.from("workflow").select("template_key, status").limit(20000),
     db.from("workflow_run").select("outcome, held").gte("ran_at", new Date(Date.now() - 7 * DAY).toISOString()).limit(20000),
     db.from("usage_entry").select("units, reason, pack:pack_id(capability)").gte("at", since).limit(50000),
@@ -110,7 +116,15 @@ export default async function AdminOffers() {
                       {o.delivery_status === "awaiting_approval" ? "waiting for the owner's approval" : "Ascend is preparing it"}
                     </span>
                   </span>
-                  {o.delivery_status === "preparing" && <MarkDelivered orderId={o.id as string} />}
+                  {/* A setup job is delivered when the owner accepts it (round 6, S3), on the setup desk. */}
+                  {o.delivery_status === "preparing" &&
+                    ((o.quote as { setup_request_id: string | null } | null)?.setup_request_id ? (
+                      <Link href="/admin/setup" className="tap inline-flex min-h-[44px] items-center text-[13px] font-bold text-teal-700">
+                        On the setup desk
+                      </Link>
+                    ) : (
+                      <MarkDelivered orderId={o.id as string} />
+                    ))}
                 </div>
               );
             })

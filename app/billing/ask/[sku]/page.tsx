@@ -7,6 +7,9 @@ import { BalanceCard, PurchaseStatus, type Step } from "@/components/commercial/
 import { QuoteSheet } from "@/components/commercial/QuoteSheet";
 import { SetupRequestForm, WithdrawRequest } from "@/components/billing/SetupRequest";
 import { OperatorAccess } from "@/components/billing/OperatorAccess";
+import { SetupChecklist } from "@/components/billing/SetupChecklist";
+import { CheckWork } from "@/components/billing/SetupRequest";
+import { setupChecklist } from "@/lib/billing/setup-check";
 import { currentPersonId } from "@/lib/auth/session";
 import { resolveAuthority } from "@/lib/authority/context";
 import { onlinePaymentsReady } from "@/lib/billing/pay-online";
@@ -56,7 +59,7 @@ function steps(r: SetupRequest | null): { steps: Step[]; current: number } {
   if (r.status === "quoted") return { steps: s, current: 2 };
   if (r.status === "accepted") {
     if (r.order?.status !== "paid") return { steps: s, current: 2 };
-    return { steps: s, current: r.order.deliveryStatus === "delivered" ? 5 : 3 };
+    return { steps: s, current: r.deliveredAt || r.order.deliveryStatus === "delivered" ? 5 : r.readyAt ? 4 : 3 };
   }
   return { steps: s, current: 0 };
 }
@@ -80,7 +83,11 @@ export default async function AskPage({ params, searchParams }: { params: { sku:
   // who may authorise outside access (the owner) decides.
   const assignments = r && r.status === "accepted" ? ((await loadAssignments(workspace.businessId)) ?? []).filter((a) => a.requestId === r.id) : [];
   const assignment = assignments.find((a) => a.state === "proposed" || a.state === "active") ?? assignments[0] ?? null;
-  const personId = assignment ? await currentPersonId() : null;
+  // Ready for the owner to check (S3): what they asked for, read from the
+  // business itself.
+  const checking = !!r && r.status === "accepted" && !!r.readyAt && !r.deliveredAt;
+  const checklist = checking && r ? await setupChecklist(workspace.businessId, r.wants, r.sku).catch(() => []) : [];
+  const personId = assignment || checking ? await currentPersonId() : null;
   const ctx = personId ? await resolveAuthority(personId, workspace.businessId).catch(() => null) : null;
   const canDecide = !!ctx?.active && ctx.permissions.has("external_access.authorize");
   const name = offer.name;
@@ -264,15 +271,40 @@ export default async function AskPage({ params, searchParams }: { params: { sku:
             </Card>
           ) : r.status === "accepted" ? (
             <>
-            {assignment && <OperatorAccess a={assignment} businessId={workspace.businessId} canDecide={canDecide} />}
+            {checking && (
+              <Card className="border-gold/50">
+                <h2 className="font-heading text-base font-bold text-ink-heading">Ready for you to check</h2>
+                {r.readyNote && <p className="mt-1 whitespace-pre-line rounded-[12px] bg-neutral-50 px-3 py-2 text-[13.5px] text-ink">{r.readyNote}</p>}
+                <p className="mb-3 mt-2 text-[13px] text-neutral-700">Read from your business just now:</p>
+                <SetupChecklist items={checklist} />
+                <div className="mt-4">
+                  {ctx?.active && ctx.permissions.has("business.settings") ? (
+                    <CheckWork businessId={workspace.businessId} requestId={r.id} operatorName={assignment?.state === "active" ? assignment.operatorName : null} />
+                  ) : (
+                    <p className="text-[13px] text-neutral-600">The owner checks and accepts the work.</p>
+                  )}
+                </div>
+              </Card>
+            )}
+            {r.correctionAt && !r.readyAt && !r.deliveredAt && (
+              <Card>
+                <h2 className="font-heading text-base font-bold text-ink-heading">Ascend is fixing what you asked</h2>
+                {r.correctionNote && <p className="mt-1 whitespace-pre-line rounded-[12px] bg-neutral-50 px-3 py-2 text-[13.5px] text-ink">{r.correctionNote}</p>}
+                <p className="mt-2 text-[13px] text-neutral-700">You check it again when Ascend says it is ready.</p>
+              </Card>
+            )}
+            {assignment && !r.deliveredAt && <OperatorAccess a={assignment} businessId={workspace.businessId} canDecide={canDecide} />}
+            {!checking && (
             <Card>
               <h2 className="font-heading text-base font-bold text-ink-heading">
-                {r.order?.status === "waiting" ? "Your order is waiting for payment" : r.order?.deliveryStatus === "delivered" ? "Delivered" : "Paid. Ascend is preparing it"}
+                {r.order?.status === "waiting" ? "Your order is waiting for payment" : r.deliveredAt || r.order?.deliveryStatus === "delivered" ? "Delivered" : "Paid. Ascend is preparing it"}
               </h2>
               <p className="mt-1 text-[13.5px] text-neutral-700">
                 {r.order?.status === "waiting"
                   ? `Order ${r.order.reference} is kept. Pay it by MoMo, card or transfer.`
-                  : r.order?.deliveryStatus === "delivered"
+                  : r.deliveredAt
+                    ? "You accepted the work. Any Ascend access to your business has ended."
+                    : r.order?.deliveryStatus === "delivered"
                     ? "Ascend marked this delivered. Tell us if anything is missing."
                     : assignment?.state === "active"
                       ? "Ascend is working on it with the access you approved."
@@ -282,6 +314,7 @@ export default async function AskPage({ params, searchParams }: { params: { sku:
                 {r.order?.status === "waiting" ? "Pay my order" : "See my order"}
               </Link>
             </Card>
+            )}
             </>
           ) : (
             <Card>

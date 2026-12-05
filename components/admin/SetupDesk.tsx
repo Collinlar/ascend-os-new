@@ -253,3 +253,49 @@ export function WithdrawOperator({ assignmentId }: { assignmentId: string }) {
     </span>
   );
 }
+
+// Saying the work is ready for the owner to check (round 6, S3). The owner
+// sees a checklist read from their business and accepts or asks for a fix.
+export function MarkReady({ requestId, again = false }: { requestId: string; again?: boolean }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (!open) {
+    return (
+      <button type="button" onClick={() => setOpen(true)} className={button}>
+        {again ? "Fixed, ready to check again" : "Ready for the owner to check"}
+      </button>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-2 rounded-[14px] bg-neutral-50 p-3">
+      <label className="flex flex-col gap-1">
+        <span className="text-[13px] font-bold text-ink">What was done, in words the owner reads</span>
+        <textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={600} rows={3} placeholder="120 products and your Shop are in. Check the prices on drinks." className={`${input} py-2`} />
+      </label>
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            setError(null);
+            const r = await post({ action: "mark_ready", requestId, note });
+            setBusy(false);
+            if (!r.ok) return setError((r.data.error as string) ?? "That did not go through.");
+            router.refresh();
+          }}
+          className="tap inline-flex min-h-[44px] items-center justify-center rounded-control bg-teal-700 px-4 text-[13.5px] font-bold text-white hover:bg-teal-800 disabled:opacity-60"
+        >
+          {busy ? "Telling the owner" : "Ask the owner to check it"}
+        </button>
+        <button type="button" onClick={() => setOpen(false)} className="tap min-h-[44px] px-2 text-[13px] font-semibold text-neutral-600">
+          Not yet
+        </button>
+      </div>
+      {error && <p role="alert" className="text-[12.5px] text-danger-ink">{error}</p>}
+    </div>
+  );
+}

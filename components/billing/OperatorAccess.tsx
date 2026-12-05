@@ -50,8 +50,8 @@ export function OperatorAccess({ a, businessId, canDecide }: { a: Assignment; bu
           <Pill tone="warn">Waiting for you</Pill>
         </div>
         <p className="mt-1 text-[13.5px] text-ink">
-          Ascend proposes {a.operatorName} to do your setup for {a.days} day{a.days === 1 ? "" : "s"}, until {until} if you agree now. Their access ends by itself then, and you can
-          remove it at any time.
+          Ascend proposes {a.operatorName} to do your setup for {a.days} day{a.days === 1 ? "" : "s"}, until {until} if you agree now. Their access ends by itself then, or the moment
+          you accept the work, and you can remove it at any time.
         </p>
         {a.note && <p className="mt-2 rounded-[12px] bg-neutral-50 px-3 py-2 text-[13px] text-ink">{a.note}</p>}
         <Lists />

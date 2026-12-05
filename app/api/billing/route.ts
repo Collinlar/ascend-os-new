@@ -15,7 +15,7 @@ import { startOnlinePayment } from "@/lib/billing/pay-online";
 export const dynamic = "force-dynamic";
 
 interface Body {
-  action?: "request" | "cancel" | "dismiss" | "pay_online" | "pay_quote" | "approve" | "report_checkout" | "ask_quote" | "withdraw_request" | "decide_operator" | "revoke_operator";
+  action?: "request" | "cancel" | "dismiss" | "pay_online" | "pay_quote" | "approve" | "report_checkout" | "ask_quote" | "withdraw_request" | "decide_operator" | "revoke_operator" | "accept_setup" | "request_correction";
   /** decide_operator and revoke_operator (round 6, S2): the assignment,
    *  and approve or decline. Only someone who may authorise outside access
    *  (the owner) can; the database checks it. */
@@ -186,6 +186,27 @@ async function handlePOST(request: NextRequest) {
         [/assignment_not_found/, "We could not find that.", 404],
         [/operator_not_ascend_staff/, "This person no longer works for Ascend, so they cannot be let in. Ascend will propose someone else.", 409],
         [/operator_already_in_this_business/, "This person is already in your team another way. Ascend will propose someone else.", 409],
+      ];
+      const hit = said.find(([re]) => re.test(error.message));
+      return NextResponse.json({ error: hit?.[1] ?? "That did not go through. Tap again." }, { status: hit?.[2] ?? 500 });
+    }
+    return NextResponse.json(data);
+  }
+
+  if (body.action === "accept_setup" || body.action === "request_correction") {
+    if (!body.requestId) return NextResponse.json({ error: "We could not tell which request." }, { status: 422 });
+    const accepting = body.action === "accept_setup";
+    const { data, error } = accepting
+      ? await db.rpc("accept_setup", { p: { business_id: business, actor_membership_id: membership.id, request_id: body.requestId } })
+      : await db.rpc("request_setup_correction", { p: { business_id: business, actor_membership_id: membership.id, request_id: body.requestId, note: (body.note ?? "").slice(0, 600) } });
+    if (error) {
+      const denied = deniedByDatabase(error);
+      if (denied) return denied;
+      const said: Array<[RegExp, string, number]> = [
+        [/say_what_to_fix/, "Say what needs fixing, in a few words.", 422],
+        [/not_ready_to_check/, "This is not waiting for you to check any more. Refresh the page.", 409],
+        [/request_not_found/, "We could not find that request.", 404],
+        [/function .* does not exist|Could not find the function/, "Checking the work switches on after this week's update.", 503],
       ];
       const hit = said.find(([re]) => re.test(error.message));
       return NextResponse.json({ error: hit?.[1] ?? "That did not go through. Tap again." }, { status: hit?.[2] ?? 500 });
