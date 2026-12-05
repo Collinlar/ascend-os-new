@@ -1,3 +1,5 @@
+import { supabaseServer } from "@/lib/supabase";
+import { redirect } from "next/navigation";
 import Link from "next/link";
 import { currentPersonId } from "@/lib/auth/session";
 import { loadDashboard } from "@/lib/reporting/dashboard";
@@ -19,6 +21,8 @@ import RiskBanner from "@/components/risk/RiskBanner";
 import { riskNotice } from "@/lib/risk/notice";
 import { expirySummary } from "@/lib/domains/inventory";
 import { checkPageAccess } from "@/lib/authority/page";
+import { HelpedBy } from "@/components/partners/HelpedBy";
+import { FieldLink } from "@/components/partners/FieldLink";
 
 export const dynamic = "force-dynamic";
 
@@ -46,6 +50,12 @@ export default async function Dashboard() {
   const workspace = data ? await currentWorkspace().catch(() => null) : null;
 
   if (!data || !workspace) {
+    // Round 7, F2: a field partner with no business of their own goes to
+    // their partner area instead of being asked to sign in again.
+    if (personId) {
+      const { data: partner } = await supabaseServer().from("field_partner").select("id").eq("person_id", personId).maybeSingle();
+      if (partner) redirect("/field");
+    }
     return (
       <main className="flex min-h-screen items-center justify-center bg-canvas px-5">
         <div className="max-w-sm text-center">
@@ -194,6 +204,10 @@ export default async function Dashboard() {
               </Link>
             )}
           </div>
+
+          {/* Round 7, F2: crediting the field partner who helped, in the first 14 days. */}
+          <HelpedBy businessId={workspace.businessId} />
+          {personId && <FieldLink personId={personId} />}
 
           {/* Today's figures. */}
           <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 lg:grid-cols-4">

@@ -102,6 +102,10 @@ export const ROUTE_POLICY: Record<string, Partial<Record<Method, Policy>>> = {
   "auth/signout": { POST: { kind: "public", why: "Signing out; harmless without a session" } },
   // Choosing which business to open: you must be a member of it.
   "auth/current-business": { POST: member("body") },
+  // Round 7, F2: a field partner's sign-up link, and the owner crediting
+  // the partner who brought them (the database checks business.settings).
+  start: { GET: { kind: "public", why: "A field partner's sign-up link: remembers the Agent ID, then opens sign-up" } },
+  "business/attribution": { POST: member("body", { permission: ["business.settings"] }) },
   // The top bar (Modules M1). Membership only: what is waiting, and which
   // of your own places you are looking at.
   attention: { GET: member("active") },

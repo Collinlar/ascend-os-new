@@ -14,6 +14,12 @@ const nextConfig = {
       },
     ];
   },
+  // A field partner's link (round 7, F2): /start?agent=AG-XXXXX remembers
+  // who brought the merchant, then opens sign-up. The work is a route
+  // handler under /api, so the authority check covers it.
+  async rewrites() {
+    return [{ source: "/start", destination: "/api/start" }];
+  },
 };
 
 export default nextConfig;

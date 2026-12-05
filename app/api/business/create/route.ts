@@ -1,3 +1,5 @@
+import { cookies } from "next/headers";
+import { AGENT_COOKIE, creditPartner } from "@/lib/partners/attribution";
 import { NextRequest, NextResponse } from "next/server";
 import { currentPersonId } from "@/lib/auth/session";
 import { supabaseServer } from "@/lib/supabase";
@@ -79,6 +81,14 @@ async function handlePOST(request: NextRequest) {
       { error: "We could not set up your business just now. Tap again in a moment." },
       { status: 500 }
     );
+  }
+
+  // Round 7, F2: a merchant who arrived through a partner's link credits
+  // that partner, once, if the partner is active. Never blocks creation.
+  const agent = cookies().get(AGENT_COOKIE)?.value;
+  if (agent) {
+    await creditPartner(data.business_id, data.membership_id, agent, "signup_link").catch(() => null);
+    cookies().delete(AGENT_COOKIE);
   }
 
   return NextResponse.json({

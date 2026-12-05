@@ -1,0 +1,126 @@
+import Link from "next/link";
+import { currentPersonId } from "@/lib/auth/session";
+import { loadFieldView } from "@/lib/partners/field";
+import { PartnerQr } from "@/components/partners/PartnerQr";
+import { originFromRequest } from "@/lib/origin";
+
+export const dynamic = "force-dynamic";
+
+// A field partner's own page (round 7, F2): their Agent ID and the QR a
+// merchant scans to check them, the sign-up link that credits them, and the
+// businesses credited to them with where each one is. No money or customer
+// details: commission arrives with the ledger (F4).
+
+const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { timeZone: "Africa/Accra", day: "numeric", month: "short" });
+
+function Step({ done, label }: { done: boolean; label: string }) {
+  return (
+    <span className={`inline-flex h-[24px] items-center gap-1 rounded-full px-2.5 text-[12px] font-bold ${done ? "bg-success-tint text-success-ink" : "bg-neutral-100 text-neutral-600"}`}>
+      {done ? "✓" : "·"} {label}
+    </span>
+  );
+}
+
+export default async function FieldPage() {
+  const personId = await currentPersonId();
+  if (!personId) {
+    return (
+      <section className="rounded-[20px] border border-line-brand bg-white px-[18px] py-5">
+        <h1 className="font-heading text-[20px] font-extrabold text-ink-heading">Sign in to your partner area</h1>
+        <p className="mt-2 text-[14px] text-ink">Use the WhatsApp number Ascend set you up with.</p>
+        <Link href="/signin" className="tap mt-3 inline-flex min-h-[48px] items-center justify-center rounded-[12px] bg-teal-700 px-5 text-[15px] font-bold text-white">
+          Send my WhatsApp code
+        </Link>
+      </section>
+    );
+  }
+  const v = await loadFieldView(personId);
+  if (!v) {
+    return (
+      <section className="rounded-[20px] border border-line-brand bg-white px-[18px] py-5">
+        <h1 className="font-heading text-[20px] font-extrabold text-ink-heading">This number is not an Ascend partner</h1>
+        <p className="mt-2 text-[14px] text-ink">Ascend sets up each partner after training. If you think this is wrong, talk to your Ascend contact.</p>
+        <Link href="/dashboard" className="tap mt-2 inline-flex min-h-[44px] items-center text-[14px] font-semibold text-teal-700">
+          Go to my business
+        </Link>
+      </section>
+    );
+  }
+  const origin = originFromRequest();
+  const signup = `${origin}/start?agent=${v.agentCode}`;
+  const share = `https://wa.me/?text=${encodeURIComponent(`Set up your business on AscendSME, free: ${signup}`)}`;
+  const active = v.status === "active";
+  const list = v.businesses ?? [];
+
+  return (
+    <div className="flex flex-col gap-4">
+      {!active && (
+        <section className="rounded-[20px] border border-gold/50 bg-gold-light px-[18px] py-4">
+          <h2 className="font-heading text-[16px] font-bold text-ink-heading">{v.status === "paused" ? "Your new work is paused" : "You are not active yet"}</h2>
+          <p className="mt-1 text-[14px] text-ink">
+            {v.status === "paused"
+              ? "Merchants who check you see that you are not working for Ascend right now, and no new business can credit you. Talk to your Ascend contact."
+              : "Ascend activates you once your ID check, training and photo are done. Until then merchants see you are not active."}
+          </p>
+        </section>
+      )}
+
+      <section className="rounded-[20px] border border-line-brand bg-white px-[18px] py-5">
+        <div className="flex items-start gap-4">
+          <PartnerQr url={`${origin}/verify/${v.agentCode}`} size={132} label={`QR code that lets a merchant check ${v.agentCode}`} />
+          <div className="flex min-w-0 flex-col gap-1">
+            <span className="text-[11px] font-bold uppercase tracking-eyebrow text-neutral-500">Your Agent ID</span>
+            <span className="num font-mono text-[24px] font-bold text-ink-heading">{v.agentCode}</span>
+            <span className="text-[14px] text-ink">{v.displayName}</span>
+            <span className="text-[13px] text-neutral-600">{v.territory}</span>
+          </div>
+        </div>
+        <p className="mt-3 text-[13.5px] text-neutral-700">Show this to a merchant before anything else. Scanning it shows them your photo and that you are active with Ascend.</p>
+      </section>
+
+      {active && (
+        <section className="rounded-[20px] border border-line-brand bg-white px-[18px] py-5">
+          <h2 className="font-heading text-base font-bold text-ink-heading">Bring a business in</h2>
+          <p className="mt-1 text-[13.5px] text-neutral-700">
+            Send this link, or ask the owner to type your Agent ID on their Home page in their first 14 days. A business is credited to one partner, once.
+          </p>
+          <p className="mt-2 break-all rounded-[12px] bg-neutral-50 px-3 py-2 font-mono text-[13px] text-ink">{signup}</p>
+          <a href={share} target="_blank" rel="noopener noreferrer" className="tap mt-3 inline-flex min-h-[48px] w-full items-center justify-center rounded-[12px] bg-teal-700 px-4 text-[14.5px] font-bold text-white hover:bg-teal-800">
+            Send my link on WhatsApp
+          </a>
+          <p className="mt-2 text-[12.5px] text-neutral-600">Never take a merchant&apos;s money. They pay Ascend in the app, by MoMo, card or transfer.</p>
+        </section>
+      )}
+
+      <section className="rounded-[20px] border border-line-brand bg-white px-[18px] py-5">
+        <h2 className="font-heading text-base font-bold text-ink-heading">
+          Businesses you brought {list.length > 0 && <span className="text-neutral-500">({list.length})</span>}
+        </h2>
+        {v.businesses === null ? (
+          <p className="mt-2 text-[13.5px] text-neutral-700">This switches on after this week&apos;s update.</p>
+        ) : list.length === 0 ? (
+          <p className="mt-2 text-[13.5px] text-neutral-700">None yet. When a business signs up through your link or types your Agent ID, it shows here.</p>
+        ) : (
+          <ul className="mt-2 flex flex-col">
+            {list.map((b) => (
+              <li key={b.businessId} className="flex flex-col gap-2 border-t border-neutral-100 py-3 first:border-t-0">
+                <span className="flex flex-wrap items-baseline justify-between gap-2">
+                  <span className="text-[14.5px] font-bold text-ink">{b.name}</span>
+                  <span className="text-[12.5px] text-neutral-600">
+                    {b.handedOff ? `With Ascend's team since ${day(b.windowEndsAt)}` : `Yours to help until ${day(b.windowEndsAt)}`}
+                  </span>
+                </span>
+                <span className="flex flex-wrap gap-1.5">
+                  <Step done label={`Joined ${day(b.recordedAt)}`} />
+                  <Step done={b.firstSale} label="First sale" />
+                  <Step done={b.setupPaid} label="Setup paid" />
+                  <Step done={b.setupAccepted} label="Setup accepted" />
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}
