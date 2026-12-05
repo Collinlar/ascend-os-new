@@ -163,6 +163,9 @@ export default async function Products() {
                   See my stock
                 </Link>
               )}
+              <Link href="/products/import" className={secondaryAction}>
+                Import a spreadsheet
+              </Link>
               <Link href="/products/add" className={primaryAction}>
                 <Icon name="plus" size={16} />
                 Add a product

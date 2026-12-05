@@ -328,6 +328,10 @@ export default function AddProducts({
           </p>
         )}
 
+        <a href="/products/import" className="tap mt-4 flex min-h-[44px] items-center text-sm font-semibold text-teal-700 underline-offset-2 hover:underline">
+          Have a list in Excel? Import it for free
+        </a>
+
         {canAsk && (
           <div className="mt-5 flex flex-col gap-1 border-t border-neutral-100 pt-4 text-sm">
             <a href="/billing/ask/setup_starter?from=T03" className="tap flex min-h-[44px] items-center font-semibold text-teal-700 underline-offset-2 hover:underline">

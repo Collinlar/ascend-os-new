@@ -296,12 +296,18 @@ export default function ProductManager({
         title="No products yet."
         detail="Add what you sell, then set your prices and counts here."
         action={
-          <Link
-            href="/products/add"
-            className="tap flex items-center rounded-[13px] bg-teal px-[22px] font-bold text-white shadow-action hover:bg-teal-hover"
-          >
-            Add my first products
-          </Link>
+          <span className="flex flex-wrap items-center gap-3">
+            <Link
+              href="/products/add"
+              className="tap flex items-center rounded-[13px] bg-teal px-[22px] font-bold text-white shadow-action hover:bg-teal-hover"
+            >
+              Add my first products
+            </Link>
+            {/* Round 6, S4: a list in Excel comes in free, checked first. */}
+            <Link href="/products/import" className="tap flex min-h-[44px] items-center px-2 font-semibold text-teal-700">
+              Import a spreadsheet
+            </Link>
+          </span>
         }
       />
     );

@@ -14,6 +14,7 @@ export const OPERATOR_ROLE = "setup_operator";
 export const OPERATOR_PAGES: ReadonlySet<string> = new Set([
   "/products",
   "/products/add",
+  "/products/import",
   "/inventory",
   "/inventory/count",
   "/inventory/arrivals",
@@ -32,6 +33,7 @@ export const OPERATOR_ROUTES: ReadonlySet<string> = new Set([
   "business/place",
   "catalogue/items",
   "catalogue/photo",
+  "catalogue/import",
   "catalogue/stock",
   "inventory/count",
   "inventory/count/decide",

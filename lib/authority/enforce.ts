@@ -33,6 +33,7 @@ const ROUTE_GROUP: Record<string, string> = {
   "documents/sample": "documents",
   "catalogue/items": "catalogue",
   "catalogue/photo": "catalogue",
+  "catalogue/import": "catalogue",
   "catalogue/stock": "catalogue",
   "inventory/receive": "catalogue",
   "inventory/count": "catalogue",
