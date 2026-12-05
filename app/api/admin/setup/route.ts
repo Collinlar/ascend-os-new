@@ -87,7 +87,8 @@ async function handlePOST(request: NextRequest) {
       const said: Array<[RegExp, string, number]> = [
         [/not_paid_yet|request_not_accepted/, "The owner has not paid for this yet.", 409],
         [/not_being_prepared/, "This order is not being prepared any more.", 409],
-        [/operator_not_ascend_staff/, "Only Ascend staff can be the operator this round.", 422],
+        [/operator_not_ascend_staff|operator_not_staff_or_partner/, "Only Ascend staff or an active field partner can do the work.", 422],
+        [/operator_partner_not_active/, "That partner is not active. Activate them first, or choose someone else.", 422],
         [/operator_already_in_this_business/, "That person is already in this business another way. Choose someone else.", 409],
         [/operator_already_working/, "Someone is already working in this business for this request.", 409],
         [/days_out_of_range/, "Between 1 and 14 days.", 422],

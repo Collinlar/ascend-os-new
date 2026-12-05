@@ -185,6 +185,7 @@ async function handlePOST(request: NextRequest) {
         [/assignment_not_active/, "Their access has already ended. Refresh the page.", 409],
         [/assignment_not_found/, "We could not find that.", 404],
         [/operator_not_ascend_staff/, "This person no longer works for Ascend, so they cannot be let in. Ascend will propose someone else.", 409],
+        [/operator_partner_not_active/, "This partner is not working for Ascend right now, so they cannot be let in. Ascend will be in touch.", 409],
         [/operator_already_in_this_business/, "This person is already in your team another way. Ascend will propose someone else.", 409],
       ];
       const hit = said.find(([re]) => re.test(error.message));

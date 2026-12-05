@@ -3,6 +3,8 @@ import { currentPersonId } from "@/lib/auth/session";
 import { loadFieldView } from "@/lib/partners/field";
 import { PartnerQr } from "@/components/partners/PartnerQr";
 import { originFromRequest } from "@/lib/origin";
+import { AskSetup, OpenBusiness, WithdrawAsk } from "@/components/partners/FieldSetup";
+import type { FieldBusiness } from "@/lib/partners/field";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +20,42 @@ function Step({ done, label }: { done: boolean; label: string }) {
     <span className={`inline-flex h-[24px] items-center gap-1 rounded-full px-2.5 text-[12px] font-bold ${done ? "bg-success-tint text-success-ink" : "bg-neutral-100 text-neutral-600"}`}>
       {done ? "✓" : "·"} {label}
     </span>
+  );
+}
+
+// The setup line under a business (round 7, F3): ask, waiting, working, or
+// someone else on it. Only while the business is still theirs.
+function SetupLine({ b, active }: { b: FieldBusiness; active: boolean }) {
+  const s = b.setup;
+  if (!s) return null;
+  const mine = s.mine;
+  if (mine?.state === "active" && mine.endsAt) {
+    return (
+      <div className="flex flex-col gap-2 rounded-[14px] bg-teal-50 p-3">
+        <p className="text-[13.5px] text-ink">
+          The owner let you in until {day(mine.endsAt)}. Add their products and count their stock. Every change is in their audit log under your name.
+        </p>
+        <OpenBusiness businessId={b.businessId} name={b.name} />
+      </div>
+    );
+  }
+  if (mine?.state === "proposed") {
+    return (
+      <div className="flex flex-col gap-2 rounded-[14px] bg-gold-light p-3">
+        <p className="text-[13.5px] text-ink">
+          {mine.askedBy === "partner" ? "You asked to do their setup." : "Ascend proposed you for their setup."} Waiting for the owner to agree in their app.
+        </p>
+        {mine.askedBy === "partner" && <WithdrawAsk assignmentId={mine.id} />}
+      </div>
+    );
+  }
+  if (s.someoneElse) return <p className="text-[13px] text-neutral-600">Ascend has someone on their setup.</p>;
+  if (!active || b.handedOff) return null;
+  return (
+    <div className="flex flex-col gap-1">
+      <p className="text-[13px] text-neutral-700">Their setup is paid and nobody is on it yet.</p>
+      <AskSetup requestId={s.requestId} business={b.name} />
+    </div>
   );
 }
 
@@ -59,7 +97,7 @@ export default async function FieldPage() {
           <h2 className="font-heading text-[16px] font-bold text-ink-heading">{v.status === "paused" ? "Your new work is paused" : "You are not active yet"}</h2>
           <p className="mt-1 text-[14px] text-ink">
             {v.status === "paused"
-              ? "Merchants who check you see that you are not working for Ascend right now, and no new business can credit you. Talk to your Ascend contact."
+              ? "Merchants who check you see that you are not working for Ascend right now, no new business can credit you, and any setup you were doing has stopped. Talk to your Ascend contact."
               : "Ascend activates you once your ID check, training and photo are done. Until then merchants see you are not active."}
           </p>
         </section>
@@ -116,6 +154,7 @@ export default async function FieldPage() {
                   <Step done={b.setupPaid} label="Setup paid" />
                   <Step done={b.setupAccepted} label="Setup accepted" />
                 </span>
+                <SetupLine b={b} active={active} />
               </li>
             ))}
           </ul>

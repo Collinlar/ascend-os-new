@@ -314,6 +314,10 @@ async function resolveWorkspace(): Promise<Workspace | null> {
   if (roleKey === OPERATOR_ROLE) {
     const keep = items.filter((i) => OPERATOR_PAGES.has(i.href));
     items.splice(0, items.length, ...keep);
+    // A field partner setting up a business (round 7, F3) keeps a way back
+    // to their own partner area.
+    const { data: partner } = await db.from("field_partner").select("id").eq("person_id", personId).maybeSingle();
+    if (partner) items.push({ href: "/field", label: "Your partner area", short: "Partner", icon: "target", group: "account" });
   }
 
   return {

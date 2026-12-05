@@ -8,14 +8,13 @@ import { SetupChecklist } from "@/components/billing/SetupChecklist";
 import { setupChecklist, type CheckItem } from "@/lib/billing/setup-check";
 import { ghs } from "@/lib/billing/load";
 import {
-  ASSIGNMENT_COLUMNS,
   DELIVERY_WAYS,
   PRODUCT_COUNTS,
   RECORDS_NOW,
   REQUEST_COLUMNS,
   WANTS,
   labelOf,
-  toAssignment,
+  queryAssignments,
   withQuotes,
   type Assignment,
   type SetupRequest,
@@ -60,7 +59,7 @@ export default async function AdminSetup() {
   if (!admin) notFound();
   const db = supabaseServer();
   const since = new Date(Date.now() - 30 * DAY).toISOString();
-  const [open, closed, accepted, staffRows] = await Promise.all([
+  const [open, closed, accepted, staffRows, partnerRows] = await Promise.all([
     db.from("setup_request").select(`${REQUEST_COLUMNS}, business:business_id(name), entry:price_book_entry_id(name, amount)`).in("status", ["new", "quoted"]).order("created_at").limit(200),
     db
       .from("setup_request")
@@ -72,6 +71,8 @@ export default async function AdminSetup() {
     // Paid requests that may need someone to do the work (S2).
     db.from("setup_request").select(`${REQUEST_COLUMNS}, business:business_id(name), entry:price_book_entry_id(name, amount)`).eq("status", "accepted").order("updated_at").limit(200),
     db.from("platform_admin").select("person_id, role, person:person_id(full_name)").is("revoked_at", null).limit(200),
+    // Active field partners can do the work too (round 7, F3).
+    db.from("field_partner").select("person_id, agent_code, display_name, territory").eq("status", "active").order("display_name").limit(300),
   ]);
   if (open.error) {
     return (
@@ -94,11 +95,10 @@ export default async function AdminSetup() {
   const openRows = await enrich((open.data ?? []) as Array<Record<string, unknown>>);
   const closedRows = await enrich((closed.data ?? []) as Array<Record<string, unknown>>);
   const paidRows = (await enrich((accepted.data ?? []) as Array<Record<string, unknown>>)).filter((r) => r.order?.status === "paid" && r.order.deliveryStatus === "preparing");
-  const { data: assignRows, error: assignError } = paidRows.length
-    ? await db.from("setup_assignment").select(ASSIGNMENT_COLUMNS).in("setup_request_id", paidRows.map((r) => r.id)).order("proposed_at", { ascending: false })
-    : { data: [], error: null };
+  const assignList = await queryAssignments({ requestIds: paidRows.map((r) => r.id) }, 500);
+  const assignError = assignList === null;
   const assignmentsByRequest = new Map<string, Assignment>();
-  for (const a of ((assignRows ?? []) as Array<Record<string, unknown>>).map(toAssignment)) {
+  for (const a of assignList ?? []) {
     const prev = assignmentsByRequest.get(a.requestId);
     // The open one if there is one, else the latest.
     if (!prev || (a.state === "proposed" || a.state === "active") && !(prev.state === "proposed" || prev.state === "active")) assignmentsByRequest.set(a.requestId, a);
@@ -106,10 +106,20 @@ export default async function AdminSetup() {
   // The owner's checklist for each paid job (S3), read from the business.
   const checks = new Map<string, CheckItem[]>();
   await Promise.all(paidRows.map(async (r) => checks.set(r.id, await setupChecklist(r.businessId, r.wants, r.sku).catch(() => []))));
-  const staff = ((staffRows.data ?? []) as Array<Record<string, unknown>>).map((x) => ({
-    id: x.person_id as string,
-    name: `${(x.person as { full_name: string | null } | null)?.full_name ?? "Ascend staff"}${x.role === "moderator" ? "" : " (admin)"}`,
-  }));
+  // A person with a partner record is always treated as a partner (0166).
+  const partnerPeople = new Set(((partnerRows.data ?? []) as Array<{ person_id: string }>).map((x) => x.person_id));
+  const staff = [
+    ...((staffRows.data ?? []) as Array<Record<string, unknown>>)
+      .filter((x) => !partnerPeople.has(x.person_id as string))
+      .map((x) => ({
+        id: x.person_id as string,
+        name: `${(x.person as { full_name: string | null } | null)?.full_name ?? "Ascend staff"}${x.role === "moderator" ? "" : " (admin)"}`,
+      })),
+    ...(partnerRows.error ? [] : ((partnerRows.data ?? []) as Array<{ person_id: string; agent_code: string; display_name: string; territory: string }>)).map((x) => ({
+      id: x.person_id,
+      name: `${x.display_name}, partner ${x.agent_code}, ${x.territory}`,
+    })),
+  ];
   const toQuote = openRows.filter((r) => r.status === "new");
   const quoted = openRows.filter((r) => r.status === "quoted");
   const canChange = admin.role === "admin";
@@ -208,14 +218,16 @@ export default async function AdminSetup() {
                     {r.quote ? `${ghs(r.quote.amount)} paid` : "Paid"} · {r.order?.reference}
                     {a
                       ? a.state === "proposed"
-                        ? ` · ${a.operatorName} proposed for ${a.days} days, waiting for the owner`
+                        ? ` · ${a.operatorName}${a.partner ? ` (partner ${a.partner.agentCode})` : ""} ${a.askedBy === "partner" ? "asked" : "proposed"} for ${a.days} days, waiting for the owner`
                         : a.state === "active"
                           ? ` · ${a.operatorName} working until ${day(a.endsAt as string)}`
                           : a.state === "declined"
                             ? ` · the owner said no to ${a.operatorName}`
                             : a.state === "revoked"
                               ? ` · the owner removed ${a.operatorName}`
-                              : a.state === "expired"
+                              : a.state === "stopped"
+                                ? ` · ${a.operatorName}'s access stopped: ${a.endReason ?? "the partner is not active"}`
+                                : a.state === "expired"
                                 ? ` · ${a.operatorName}'s access ended ${day(a.endsAt as string)}`
                                 : ""
                       : " · nobody proposed yet"}

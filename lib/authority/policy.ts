@@ -105,6 +105,8 @@ export const ROUTE_POLICY: Record<string, Partial<Record<Method, Policy>>> = {
   // Round 7, F2: a field partner's sign-up link, and the owner crediting
   // the partner who brought them (the database checks business.settings).
   start: { GET: { kind: "public", why: "A field partner's sign-up link: remembers the Agent ID, then opens sign-up" } },
+  // Round 7, F3: a partner asks to do the setup of a business they brought.
+  "field/setup": { POST: { kind: "session", why: "A field partner asking to do a setup, or taking the ask back; partner, business and window checked in the database" } },
   "business/attribution": { POST: member("body", { permission: ["business.settings"] }) },
   // The top bar (Modules M1). Membership only: what is waiting, and which
   // of your own places you are looking at.

@@ -188,11 +188,22 @@ export function requestState(r: SetupRequest): { label: string; tone: "teal" | "
 // shown as ended: the membership already stopped by itself.
 // ---------------------------------------------------------------------------
 
-export type AssignmentState = "proposed" | "active" | "expired" | "declined" | "revoked" | "withdrawn" | "ended";
+export type AssignmentState = "proposed" | "active" | "expired" | "declined" | "revoked" | "withdrawn" | "ended" | "stopped";
+
+/** A field partner doing the setup (round 7, F3): what the owner sees to
+ *  check them, the same as the public verify page. */
+export interface AssignmentPartner {
+  agentCode: string;
+  displayName: string;
+  territory: string;
+  photoUrl: string | null;
+}
 
 export interface Assignment {
   id: string;
   requestId: string;
+  businessId: string;
+  operatorPersonId: string;
   operatorName: string;
   days: number;
   note: string | null;
@@ -201,17 +212,28 @@ export interface Assignment {
   endsAt: string | null;
   endedAt: string | null;
   endReason: string | null;
+  /** Who asked: Ascend, or the partner who brought the business (0166). */
+  askedBy: "ascend" | "partner";
+  partner: AssignmentPartner | null;
 }
 
-export const ASSIGNMENT_COLUMNS = "id, business_id, setup_request_id, days, note, status, proposed_at, ends_at, ended_at, end_reason, operator:operator_person_id(full_name)";
+const BASE_COLUMNS = "id, business_id, setup_request_id, operator_person_id, days, note, status, proposed_at, ends_at, ended_at, end_reason, operator:operator_person_id(full_name)";
+/** With the partner (0166); readers fall back to the base columns before it. */
+export const ASSIGNMENT_COLUMNS = `${BASE_COLUMNS}, asked_by, partner:partner_id(agent_code, display_name, territory, photo_path)`;
 
-export function toAssignment(r: Record<string, unknown>): Assignment {
+export function toAssignment(r: Record<string, unknown>, photos: Map<string, string> = new Map()): Assignment {
   const status = r.status as AssignmentState;
   const endsAt = (r.ends_at as string) ?? null;
+  const p = r.partner as { agent_code: string; display_name: string; territory: string; photo_path: string | null } | null | undefined;
+  const partner = p
+    ? { agentCode: p.agent_code, displayName: p.display_name, territory: p.territory, photoUrl: p.photo_path ? photos.get(p.photo_path) ?? null : null }
+    : null;
   return {
     id: r.id as string,
     requestId: r.setup_request_id as string,
-    operatorName: (r.operator as { full_name: string | null } | null)?.full_name ?? "An Ascend operator",
+    businessId: r.business_id as string,
+    operatorPersonId: r.operator_person_id as string,
+    operatorName: partner?.displayName ?? (r.operator as { full_name: string | null } | null)?.full_name ?? "An Ascend operator",
     days: Number(r.days),
     note: (r.note as string) ?? null,
     state: status === "active" && endsAt && new Date(endsAt).getTime() <= Date.now() ? "expired" : status,
@@ -219,19 +241,43 @@ export function toAssignment(r: Record<string, unknown>): Assignment {
     endsAt,
     endedAt: (r.ended_at as string) ?? null,
     endReason: (r.end_reason as string) ?? null,
+    askedBy: r.asked_by === "partner" ? "partner" : "ascend",
+    partner,
   };
+}
+
+/**
+ * Assignments matching a filter, newest first, with partners' photos signed.
+ * Null before 0160; without partners before 0166.
+ */
+export async function queryAssignments(
+  filter: { businessId?: string; requestIds?: string[]; operatorPersonId?: string },
+  limit = 30,
+): Promise<Assignment[] | null> {
+  const run = (cols: string) => {
+    let q = supabaseServer().from("setup_assignment").select(cols);
+    if (filter.businessId) q = q.eq("business_id", filter.businessId);
+    if (filter.requestIds) q = q.in("setup_request_id", filter.requestIds);
+    if (filter.operatorPersonId) q = q.eq("operator_person_id", filter.operatorPersonId);
+    return q.order("proposed_at", { ascending: false }).limit(limit);
+  };
+  if (filter.requestIds && filter.requestIds.length === 0) return [];
+  let res = await run(ASSIGNMENT_COLUMNS);
+  if (res.error) res = await run(BASE_COLUMNS);
+  if (res.error) return null;
+  const rows = (res.data ?? []) as unknown as Array<Record<string, unknown>>;
+  const paths = rows.map((r) => (r.partner as { photo_path: string | null } | null)?.photo_path).filter((x): x is string => !!x);
+  let photos = new Map<string, string>();
+  if (paths.length) {
+    const { data } = await supabaseServer().storage.from("reports").createSignedUrls(paths, 600);
+    photos = new Map((data ?? []).filter((x) => x.signedUrl && x.path).map((x) => [x.path as string, x.signedUrl as string]));
+  }
+  return rows.map((r) => toAssignment(r, photos));
 }
 
 /** A business's operator assignments, newest first. Null before 0160. */
 export async function loadAssignments(businessId: string): Promise<Assignment[] | null> {
-  const { data, error } = await supabaseServer()
-    .from("setup_assignment")
-    .select(ASSIGNMENT_COLUMNS)
-    .eq("business_id", businessId)
-    .order("proposed_at", { ascending: false })
-    .limit(30);
-  if (error) return null;
-  return ((data ?? []) as Array<Record<string, unknown>>).map(toAssignment);
+  return queryAssignments({ businessId });
 }
 
 /** What an operator may and may not do, said the same everywhere. */
