@@ -12,7 +12,8 @@ import { currentPersonId } from "@/lib/auth/session";
 import { activeMembership } from "@/lib/auth/active-business";
 import { supabaseServer } from "@/lib/supabase";
 import { withAuthority } from "@/lib/authority/with-authority";
-import { MAX_ROWS, checkRows, type Existing, type ImportRow } from "@/lib/catalogue/import";
+import { MAX_ROWS, checkRows, type Existing, type ExistingItem, type ImportRow } from "@/lib/catalogue/import";
+import { resolveAuthority } from "@/lib/authority/context";
 
 export const dynamic = "force-dynamic";
 
@@ -24,6 +25,8 @@ interface Body {
   hash?: string;
   locationId?: string;
   importId?: string;
+  /** save (S5): also apply the changes to products already here. */
+  applyUpdates?: boolean;
 }
 
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
@@ -49,9 +52,13 @@ function cleanRows(raw: unknown): ImportRow[] | null {
 const hashOf = (rows: ImportRow[]) => createHash("sha256").update(JSON.stringify(rows)).digest("hex");
 
 async function existingFor(businessId: string): Promise<Existing> {
-  const { data } = await supabaseServer().from("catalogue_item").select("name, sku, barcode, active").eq("business_id", businessId).limit(20000);
-  const rows = (data ?? []) as Array<{ name: string; sku: string | null; barcode: string | null; active: boolean }>;
+  const { data } = await supabaseServer().from("catalogue_item").select("id, name, sku, barcode, active, category, base_price, description").eq("business_id", businessId).limit(20000);
+  const rows = (data ?? []) as Array<{ id: string; name: string; sku: string | null; barcode: string | null; active: boolean; category: string | null; base_price: number | null; description: string | null }>;
+  const item = (r: (typeof rows)[number]): ExistingItem => ({ id: r.id, name: r.name, category: r.category, price: r.base_price === null ? null : Number(r.base_price), description: r.description });
   return {
+    // A refresh (S5) updates active products matched by SKU or barcode.
+    bySku: new Map(rows.filter((r) => r.active && r.sku).map((r) => [r.sku as string, item(r)])),
+    byBarcode: new Map(rows.filter((r) => r.active && r.barcode).map((r) => [r.barcode as string, item(r)])),
     skus: new Set(rows.filter((r) => r.active && r.sku).map((r) => r.sku as string)),
     // A barcode is unique even on a switched-off product (0035).
     barcodes: new Set(rows.filter((r) => r.barcode).map((r) => r.barcode as string)),
@@ -101,14 +108,17 @@ async function handlePOST(request: NextRequest) {
 
   if (body.action === "check") {
     const count = (v: string) => checked.filter((r) => r.verdict === v).length;
-    return NextResponse.json({ hash, counts: { new: count("new"), skip: count("skip"), problem: count("problem") }, rows: checked });
+    return NextResponse.json({ hash, counts: { new: count("new"), update: count("update"), skip: count("skip"), problem: count("problem") }, rows: checked });
   }
 
   if (body.action === "save") {
     if (body.hash !== hash) return NextResponse.json({ error: "The file changed since it was checked. Check it again before saving." }, { status: 409 });
     const fresh = checked.filter((r) => r.verdict === "new");
-    if (fresh.length === 0) return NextResponse.json({ error: "Nothing new to bring in. Every row is already here or has a problem." }, { status: 422 });
-    const { data, error } = await db.rpc("import_catalogue", {
+    const updates = body.applyUpdates ? checked.filter((r) => r.verdict === "update" && r.itemId && r.changes?.length) : [];
+    if (fresh.length === 0 && updates.length === 0) return NextResponse.json({ error: "Nothing new to bring in. Every row is already here or has a problem." }, { status: 422 });
+    let data: Record<string, unknown> = { created_count: 0, skipped_count: 0, existing: false, reference: null };
+    if (fresh.length > 0) {
+    const { data: saved, error } = await db.rpc("import_catalogue", {
       p: {
         business_id: business,
         actor_membership_id: membership.id,
@@ -140,7 +150,44 @@ async function handlePOST(request: NextRequest) {
       const hit = said.find(([re]) => re.test(error.message));
       return NextResponse.json({ error: hit?.[1] ?? "We could not save your products just now. Tap again in a moment." }, { status: hit?.[2] ?? 500 });
     }
-    return NextResponse.json(data);
+    data = saved as Record<string, unknown>;
+    }
+
+    // The changes to products already here (S5), each through the same
+    // update the product page uses: price history kept, and a price change
+    // needs prices.change. Someone without it (an Ascend operator, say)
+    // leaves price changes for the owner.
+    let updated = 0;
+    let priceLeft = 0;
+    const failed: number[] = [];
+    if (updates.length > 0) {
+      const ctx = await resolveAuthority(personId, business).catch(() => null);
+      const canPrice = !!ctx?.permissions.has("prices.change");
+      for (const u of updates) {
+        const p: Record<string, unknown> = { business_id: business, item_id: u.itemId, actor_membership_id: membership.id };
+        for (const c of u.changes ?? []) {
+          if (c.field === "name") p.name = u.name;
+          if (c.field === "category") p.category = u.category;
+          if (c.field === "description") p.description = u.description;
+          if (c.field === "price") {
+            if (canPrice && u.price !== null) p.base_price = String(u.price);
+            else priceLeft += 1;
+          }
+        }
+        if (Object.keys(p).length <= 3) continue;
+        const { error } = await db.rpc("update_catalogue_item", { p });
+        if (error) failed.push(u.line);
+        else updated += 1;
+      }
+      await db.from("audit_log").insert({
+        business_id: business,
+        actor_membership_id: membership.id,
+        action: "catalogue.refreshed",
+        entity_type: "catalogue_item",
+        detail: { file: str(body.fileName, 120), hash, updated, price_changes_left: priceLeft, failed_rows: failed },
+      });
+    }
+    return NextResponse.json({ ...data, updated_count: updated, price_left: priceLeft, failed_rows: failed });
   }
 
   return NextResponse.json({ error: "We could not tell what to do." }, { status: 422 });

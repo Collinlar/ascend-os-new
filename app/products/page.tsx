@@ -163,7 +163,9 @@ export default async function Products() {
                   See my stock
                 </Link>
               )}
-              <Link href="/products/import" className={secondaryAction}>
+              {/* Round 6, S5: with products already here, the import is also a
+                  catalogue refresh (T24). */}
+              <Link href="/products/import?from=T24" className={secondaryAction}>
                 Import a spreadsheet
               </Link>
               <Link href="/products/add" className={primaryAction}>

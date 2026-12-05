@@ -128,7 +128,14 @@ export function readNumber(v: string): number | null {
 
 const FORMULA = /^[=+\-@]/;
 
-export type RowVerdict = "new" | "skip" | "problem";
+export type RowVerdict = "new" | "update" | "skip" | "problem";
+
+/** One field of a product the file would change (round 6, S5). */
+export interface FieldChange {
+  field: "name" | "category" | "price" | "description";
+  from: string;
+  to: string;
+}
 
 export interface CheckedRow {
   line: number;
@@ -143,12 +150,39 @@ export interface CheckedRow {
   barcode: string;
   category: string;
   description: string;
+  /** An update (S5): the product it changes, and what changes. */
+  itemId?: string;
+  changes?: FieldChange[];
+}
+
+export interface ExistingItem {
+  id: string;
+  name: string;
+  category: string | null;
+  price: number | null;
+  description: string | null;
 }
 
 export interface Existing {
   skus: Set<string>;
   barcodes: Set<string>;
   names: Set<string>;
+  /** Active products by SKU and by barcode, to update in a refresh (S5). */
+  bySku?: Map<string, ExistingItem>;
+  byBarcode?: Map<string, ExistingItem>;
+}
+
+const money = (n: number | null) => (n === null ? "no price" : `GHS ${n.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
+
+/** What the row would change on a product it matches. Empty cells never
+ *  clear anything: missing is not "remove". */
+function changesFor(item: ExistingItem, r: ImportRow, price: number | null): FieldChange[] {
+  const out: FieldChange[] = [];
+  if (r.name.length >= 2 && r.name !== item.name) out.push({ field: "name", from: item.name, to: r.name });
+  if (r.category && r.category !== (item.category ?? "")) out.push({ field: "category", from: item.category ?? "none", to: r.category });
+  if (price !== null && price !== item.price) out.push({ field: "price", from: money(item.price), to: money(price) });
+  if (r.description && r.description !== (item.description ?? "")) out.push({ field: "description", from: item.description ?? "none", to: r.description });
+  return out;
 }
 
 /** Every row checked against itself, the rest of the file, and what the
@@ -179,6 +213,33 @@ export function checkRows(rows: ImportRow[], existing: Existing): CheckedRow[] {
 
     const lower = r.name.toLowerCase();
     let skip: string | null = null;
+    // A refresh (S5): a row matching a product you have by SKU or barcode
+    // updates it, never by name. Stock and cost are never changed this way.
+    const match = !problems.length ? ((r.sku && existing.bySku?.get(r.sku)) || (r.barcode && existing.byBarcode?.get(r.barcode)) || null) : null;
+    if (match) {
+      const changes = changesFor(match, r, Number.isNaN(price) ? null : price);
+      const asides: string[] = [];
+      if (stock !== null) asides.push("Stock is not changed by an update. Count or receive it in Inventory");
+      if (cost !== null) asides.push("Cost is not changed by an update. It comes from what you receive");
+      if (r.sku) seenSku.add(r.sku);
+      if (r.barcode) seenBarcode.add(r.barcode);
+      if (r.name) seenName.add(lower);
+      return {
+        line: r.line,
+        name: r.name || match.name,
+        verdict: changes.length ? ("update" as const) : ("skip" as const),
+        notes: changes.length ? asides : [`Already in your catalogue as ${match.name}, nothing to change`, ...asides],
+        price: Number.isNaN(price) ? null : price,
+        cost: Number.isNaN(cost) ? null : cost,
+        stock: Number.isNaN(stock) ? null : stock,
+        sku: r.sku,
+        barcode: r.barcode,
+        category: r.category.slice(0, 60),
+        description: r.description.slice(0, 500),
+        itemId: match.id,
+        changes,
+      };
+    }
     if (!problems.length) {
       if (r.sku && existing.skus.has(r.sku)) skip = `SKU ${r.sku} is already in your catalogue`;
       else if (r.barcode && existing.barcodes.has(r.barcode)) skip = `Barcode ${r.barcode} is already in your catalogue`;

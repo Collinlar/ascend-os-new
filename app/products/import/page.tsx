@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 // anything is saved, and undone until anything from it sells. Paid help
 // (Ascend moving your records in) is a quote on its own page.
 
-export default async function ImportPage() {
+export default async function ImportPage({ searchParams }: { searchParams: { from?: string } }) {
   await checkPageAccess("/products/import");
   const workspace = await currentWorkspace().catch(() => null);
   if (!workspace) {
@@ -47,6 +47,8 @@ export default async function ImportPage() {
         status: r.status as string,
       }));
   const inInventory = earns(workspace.capabilities, "/inventory");
+  // From Products with a catalogue already here: a refresh (T24, S5).
+  const refresh = searchParams.from === "T24";
 
   return (
     <ModulePage
@@ -68,10 +70,14 @@ export default async function ImportPage() {
         <aside className="flex flex-col gap-3 rounded-[20px] border border-line-brand bg-white px-[18px] py-4 text-[13.5px] text-ink">
           <h2 className="font-heading text-base font-bold text-ink-heading">Free, and checked first</h2>
           <p>Bring in names, prices, costs, codes, barcodes and the stock you have now. Ascend shows you every row before anything is saved.</p>
+          <p>
+            A new list from a supplier? Rows with a SKU or barcode you already have update those products, shown side by side first. Empty cells never clear anything, and stock is
+            only changed in Inventory.
+          </p>
           <p className="text-neutral-700">Customers, invoices and past sales are not imported here.</p>
           {canAsk && (
-            <Link href="/billing/ask/setup_migration?from=T02" className="tap inline-flex min-h-[44px] items-center font-semibold text-teal-700">
-              Records in another system? Ascend can move them for you
+            <Link href={`/billing/ask/setup_migration?from=${refresh ? "T24" : "T02"}`} className="tap inline-flex min-h-[44px] items-center font-semibold text-teal-700">
+              {refresh ? "A big supplier list? Ascend can prepare it for you" : "Records in another system? Ascend can move them for you"}
             </Link>
           )}
         </aside>

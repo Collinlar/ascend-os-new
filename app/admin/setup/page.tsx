@@ -231,6 +231,9 @@ export default async function AdminSetup() {
                   {r.correctionAt && !r.readyAt && r.correctionNote && (
                     <span className="whitespace-pre-line rounded-[10px] bg-danger-tint px-3 py-2 text-[13px] text-danger-ink">{r.correctionNote}</span>
                   )}
+                  {r.sku === "setup_migration" && (
+                    <span className="text-[12.5px] text-neutral-600">The operator brings the records in with Products, Import a spreadsheet: checked first, never merged by name, undone until anything sells.</span>
+                  )}
                   <SetupChecklist items={checks.get(r.id) ?? []} />
                   {canChange && !r.readyAt && <MarkReady requestId={r.id} again={!!r.correctionAt} />}
                   {canChange && !assignError && a?.state === "proposed" && <WithdrawOperator assignmentId={a.id} />}
