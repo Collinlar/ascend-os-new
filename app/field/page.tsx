@@ -7,6 +7,8 @@ import { AskSetup, OpenBusiness, WithdrawAsk } from "@/components/partners/Field
 import type { FieldBusiness } from "@/lib/partners/field";
 import { cedis, loadCommission, totalsOf } from "@/lib/partners/commission";
 import type { CommissionRow } from "@/lib/partners/commission";
+import { loadPayouts } from "@/lib/partners/payouts";
+import type { Payout } from "@/lib/partners/payouts";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +26,31 @@ function earnedLine(e: CommissionRow): string {
   return e.component === "acquisition" ? `${e.businessName} paid for ${e.offer || "an Ascend offer"}` : `${e.businessName} received ${e.offer || "it"}`;
 }
 
-function Earned({ rows }: { rows: CommissionRow[] | null }) {
+function Payments({ payouts }: { payouts: Payout[] }) {
+  const shown = payouts.filter((p) => p.status !== "cancelled").slice(0, 12);
+  if (shown.length === 0) return null;
+  return (
+    <>
+      <h3 className="mt-4 text-[14px] font-bold text-ink">Payments to you</h3>
+      <ul className="mt-1 flex flex-col">
+        {shown.map((p) => (
+          <li key={p.id} className="flex items-baseline justify-between gap-3 border-t border-neutral-100 py-2 text-[13.5px]">
+            <span className="min-w-0 text-ink">
+              {p.status === "paid" ? `Sent by MoMo on ${day(p.paidAt as string)}` : p.status === "approved" ? "Approved. Ascend sends it by MoMo soon" : "Being checked by Ascend"}
+              <span className="block text-[12px] text-neutral-600">
+                <span className="font-mono">{p.reference}</span>
+                {p.momoReference ? ` · MoMo reference ${p.momoReference}` : ""}
+              </span>
+            </span>
+            <span className="num flex-none font-bold text-ink">{cedis(p.amount)}</span>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+function Earned({ rows, payouts }: { rows: CommissionRow[] | null; payouts: Payout[] }) {
   if (rows === null) return null;
   const t = totalsOf(rows);
   const now = Date.now();
@@ -72,6 +98,7 @@ function Earned({ rows }: { rows: CommissionRow[] | null }) {
               </li>
             ))}
           </ul>
+          <Payments payouts={payouts} />
         </>
       )}
     </section>
@@ -137,6 +164,7 @@ export default async function FieldPage() {
   }
   const v = await loadFieldView(personId);
   const earned = v ? await loadCommission({ partnerIds: [v.partnerId] }, 200) : null;
+  const payouts = v ? ((await loadPayouts([v.partnerId], 24)) ?? []) : [];
   if (!v) {
     return (
       <section className="rounded-[20px] border border-line-brand bg-white px-[18px] py-5">
@@ -225,7 +253,7 @@ export default async function FieldPage() {
         )}
       </section>
 
-      <Earned rows={earned} />
+      <Earned rows={earned} payouts={payouts} />
     </div>
   );
 }

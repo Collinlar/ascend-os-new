@@ -1,13 +1,16 @@
 import Link from "next/link";
 import { publicPartner } from "@/lib/partners/load";
 import { ascendWhatsApp } from "@/lib/billing/load";
+import { currentPersonId } from "@/lib/auth/session";
+import { ReportPartner } from "@/components/partners/ReportPartner";
 
 export const dynamic = "force-dynamic";
 
 // What a merchant sees when they scan a partner's code (round 7, F1): the
 // partner's photo, the name they go by, where they work, and whether
 // Ascend has them active right now. Always the payment rule: never pay a
-// partner personally.
+// partner personally. A report form (F5) goes to Ascend; a serious report
+// from a signed-in owner pauses the partner at once.
 
 function PayRule() {
   return (
@@ -90,7 +93,7 @@ export default async function VerifyPartner({ params }: { params: { code: string
               : "Do not pay them or let them into your business. Tell Ascend if they are asking to."}
           </p>
         </div>
-        {reportLink}
+        <ReportPartner agentCode={p.agentCode} name={p.displayName} signedIn={!!(await currentPersonId())} whatsapp={report} />
       </section>
       <PayRule />
     </>

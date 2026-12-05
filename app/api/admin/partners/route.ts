@@ -2,7 +2,8 @@
 // number, record the identity check (the document type, never the number),
 // training and a photo, and activate, pause or switch them off. Platform
 // admins only; the database checks it again (0164). Commission rates (F4,
-// 0167) are set here too, a new version from now on.
+// 0167) are set here too, a new version from now on, and payouts and
+// complaints (F5, 0168).
 
 import { NextRequest, NextResponse } from "next/server";
 import { currentAdmin } from "@/lib/auth/admin";
@@ -12,7 +13,13 @@ import { withAuthority } from "@/lib/authority/with-authority";
 export const dynamic = "force-dynamic";
 
 interface Body {
-  action?: "create" | "update" | "photo" | "status" | "set_rule";
+  action?: "create" | "update" | "photo" | "status" | "set_rule" | "prepare_payout" | "approve_payout" | "record_paid" | "cancel_payout" | "decide_complaint";
+  /** Payouts and complaints (F5). */
+  payoutId?: string;
+  payTo?: string;
+  momoReference?: string;
+  complaintId?: string;
+  outcome?: "upheld" | "not_upheld";
   /** set_rule (F4): a new version of an offer's commission rate. */
   sku?: string;
   acquisitionKind?: "percent" | "fixed" | "";
@@ -100,6 +107,58 @@ async function handlePOST(request: NextRequest) {
       ]);
     }
     return NextResponse.json({ version: (data as { version: number }).version });
+  }
+
+  // Round 7, F5: payouts with two people (0168). One admin prepares, a
+  // different admin approves, then whoever paid by MoMo records it.
+  const PAYOUT_ERRORS: Array<[RegExp, string, number]> = [
+    [/admin_only/, "Only a platform admin can handle payouts.", 403],
+    [/partner_not_found/, "We could not find that partner.", 404],
+    [/payout_not_found/, "We could not find that payout.", 404],
+    [/partner_paused/, "This partner is paused. Nothing is paid until Ascend reactivates them.", 409],
+    [/payout_already_open/, "This partner already has a payout being prepared or approved. Finish or cancel it first.", 409],
+    [/pay_to_invalid|pay_to_check/, "The MoMo number needs its country code, like +233 24 123 4567.", 422],
+    [/nothing_payable/, "Nothing is ready to pay yet. Amounts are held 14 days, and refunds come off first.", 409],
+    [/same_person/, "Someone else must approve a payout you prepared.", 403],
+    [/payout_not_prepared/, "This payout is not waiting for approval.", 409],
+    [/payout_not_approved/, "Record the payment only after a second admin approves it.", 409],
+    [/payout_not_open/, "This payout is already paid or cancelled.", 409],
+    [/reference_needed/, "Type the MoMo reference, at least 4 characters.", 422],
+    [/reference_already_used/, "That MoMo reference is already on another payout. Check it against the statement.", 409],
+    [/say_why/, "Say why, at least 8 characters. It is kept on the record.", 422],
+    [/function .* does not exist|Could not find the function/i, "Payouts switch on after this week's update (0168).", 503],
+  ];
+  if (body.action === "prepare_payout" || body.action === "approve_payout" || body.action === "record_paid" || body.action === "cancel_payout") {
+    const fnName = {
+      prepare_payout: "prepare_commission_payout",
+      approve_payout: "approve_commission_payout",
+      record_paid: "record_commission_paid",
+      cancel_payout: "cancel_commission_payout",
+    }[body.action];
+    const p =
+      body.action === "prepare_payout"
+        ? { admin_person_id: admin.personId, partner_id: body.partnerId ?? "", pay_to: (body.payTo ?? "").replace(/[\s-]/g, "").replace(/^0/, "+233") }
+        : { admin_person_id: admin.personId, payout_id: body.payoutId ?? "", momo_reference: (body.momoReference ?? "").trim().slice(0, 60), reason: (body.reason ?? "").trim().slice(0, 300) };
+    const { data, error } = await db.rpc(fnName, { p });
+    if (error) return said(error.message, PAYOUT_ERRORS);
+    return NextResponse.json({ status: (data as { status: string }).status, reference: (data as { reference: string }).reference });
+  }
+
+  if (body.action === "decide_complaint") {
+    const { data, error } = await db.rpc("decide_partner_complaint", {
+      p: { admin_person_id: admin.personId, complaint_id: body.complaintId ?? "", outcome: body.outcome ?? "", note: (body.note ?? "").trim().slice(0, 600) },
+    });
+    if (error) {
+      return said(error.message, [
+        [/admin_only/, "Only a platform admin can decide a complaint.", 403],
+        [/complaint_not_found/, "We could not find that complaint.", 404],
+        [/already_decided/, "This complaint is already decided.", 409],
+        [/outcome_unknown/, "Pick upheld or not upheld.", 422],
+        [/say_why/, "Say what you found, at least 8 characters. It is kept on the partner's record.", 422],
+        [/function .* does not exist|Could not find the function/i, "Complaints switch on after this week's update (0168).", 503],
+      ]);
+    }
+    return NextResponse.json({ status: (data as { status: string }).status });
   }
 
   if (!body.partnerId) return NextResponse.json({ error: "We could not tell which partner." }, { status: 422 });

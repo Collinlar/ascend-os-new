@@ -6,6 +6,7 @@ import { NewPartner, PartnerControls } from "@/components/admin/PartnerDesk";
 import { DOCUMENTS, loadPartners } from "@/lib/partners/load";
 import { PartnerQr } from "@/components/partners/PartnerQr";
 import { originFromRequest } from "@/lib/origin";
+import { loadComplaints } from "@/lib/partners/payouts";
 
 export const dynamic = "force-dynamic";
 
@@ -36,6 +37,9 @@ export default async function AdminPartners() {
     );
   }
   const origin = originFromRequest();
+  const complaints = (await loadComplaints()) ?? [];
+  const openComplaints = complaints.filter((c) => c.status === "open").length;
+  const complaintsFor = (id: string) => complaints.filter((c) => c.partnerId === id);
   const docLabel = (k: string | null) => DOCUMENTS.find((d) => d.key === k)?.label ?? k;
   return (
     <PageShell>
@@ -44,9 +48,17 @@ export default async function AdminPartners() {
         intro="Create a partner after their training. Check their ID in person, add a clear photo of their face, then activate them. Merchants check them by scanning their code or opening ascendsme.africa/verify with their Agent ID. A partner never collects a merchant's money."
       />
       <div className="flex flex-col gap-4">
-        <Link href="/admin/partners/commission" className="tap inline-flex min-h-[44px] items-center self-start text-[13.5px] font-semibold text-teal-700">
-          Commission: the rates, and what each partner has earned
-        </Link>
+        <nav className="flex flex-wrap gap-x-5" aria-label="Partner money and complaints">
+          <Link href="/admin/partners/commission" className="tap inline-flex min-h-[44px] items-center text-[13.5px] font-semibold text-teal-700">
+            Commission: the rates, and what each partner has earned
+          </Link>
+          <Link href="/admin/partners/payouts" className="tap inline-flex min-h-[44px] items-center text-[13.5px] font-semibold text-teal-700">
+            Payouts
+          </Link>
+          <Link href="/admin/partners/complaints" className="tap inline-flex min-h-[44px] items-center text-[13.5px] font-semibold text-teal-700">
+            Complaints{openComplaints > 0 ? ` (${openComplaints} to review)` : ""}
+          </Link>
+        </nav>
         {canChange && (
           <Panel>
             <div className="px-5 py-4">
@@ -86,6 +98,12 @@ export default async function AdminPartners() {
                     {p.trainedAt ? `trained ${day(p.trainedAt)}` : "not trained yet"}
                   </span>
                   {p.statusReason && <span className="text-[12.5px] text-gold-ink">{p.statusReason}</span>}
+                  {complaintsFor(p.id).length > 0 && (
+                    <span className="text-[12.5px] text-neutral-600">
+                      Complaints: {complaintsFor(p.id).length}, {complaintsFor(p.id).filter((c) => c.status === "open").length} open,{" "}
+                      {complaintsFor(p.id).filter((c) => c.status === "upheld").length} upheld
+                    </span>
+                  )}
                   <span className="flex flex-wrap items-center gap-3">
                     <PartnerQr url={`${origin}/verify/${p.agentCode}`} size={96} label={`QR code that opens the verify page for ${p.agentCode}`} />
                     <span className="flex flex-col">

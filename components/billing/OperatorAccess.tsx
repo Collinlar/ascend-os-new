@@ -63,6 +63,9 @@ function PartnerCard({ p }: { p: NonNullable<Assignment["partner"]> }) {
         <Link href={`/verify/${p.agentCode}`} className="tap inline-flex min-h-[44px] items-center text-[13px] font-semibold text-teal-700">
           Check {p.displayName} is active
         </Link>
+        <Link href={`/verify/${p.agentCode}#report`} className="tap inline-flex min-h-[44px] items-center text-[13px] font-semibold text-neutral-600">
+          Report {p.displayName} to Ascend
+        </Link>
       </div>
     </div>
   );
