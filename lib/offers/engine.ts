@@ -16,6 +16,7 @@ import { resolveAuthority } from "@/lib/authority/context";
 import { ascendWhatsApp, ghs, loadBilling, type BillingData } from "@/lib/billing/load";
 import { smartSetupLeft } from "@/lib/billing/packs";
 import { expiryRows, expirySummary } from "@/lib/domains/inventory";
+import { bestSeller, repeatedLows, slowStock } from "@/lib/offers/signals";
 
 export type Surface = "billing" | "shop" | "documents" | "inventory" | "team" | "products" | "customers";
 
@@ -189,6 +190,70 @@ const EVALUATORS: Record<string, Evaluator> = {
     };
   },
 
+  // Round 6, S6. T09: a best seller with enough recorded sales, stock to
+  // sell and a Discover listing nothing is promoting. Never a promise of
+  // more sales.
+  T09: async ({ businessId }) => {
+    const b = await bestSeller(businessId);
+    if (!b) return null;
+    return {
+      rule: "T09",
+      dismissKey: "t09",
+      kicker: "Promote a best seller",
+      title: `${b.name} has been selling well`,
+      evidence: `${b.units.toLocaleString("en-GB")} sold on ${b.days} different days in the last 30 days, in your recorded sales${b.available !== null ? `, with ${b.available.toLocaleString("en-GB")} in stock` : ""}.`,
+      what: "A Discover campaign shows it to people near the places you choose, labelled Sponsored. You set the daily budget and review it before it runs. More sales are not guaranteed.",
+      priceNote: "Your daily budget, from your Balance",
+      action: { label: "Review a campaign for it", href: `/promote/new?listing=${b.listingId}&from=T09` },
+      free: { label: "View product performance for free", href: "/sales" },
+      why: `your recorded sales from the last 30 days. ${HIDE}`,
+    };
+  },
+
+  // T10: stock on hand that has not sold in 60 days, in a business with
+  // enough sales history to say so. Never expired or expiring stock, and no
+  // custody or commission: an ordinary campaign, or just the stock page.
+  T10: async ({ businessId }) => {
+    const slow = await slowStock(businessId);
+    const first = slow.find((x) => x.listingId) ?? null;
+    if (!first) return null;
+    return {
+      rule: "T10",
+      dismissKey: "t10",
+      kicker: "Slow stock",
+      title: slow.length === 1 ? `${first.name} has not sold in 60 days` : `${slow.length} products have not sold in 60 days`,
+      evidence: `${first.name}: ${first.available.toLocaleString("en-GB")} in stock, no sale recorded in 60 days. Products near their expiry date are left out.`,
+      what: "A Discover campaign for it, labelled Sponsored, with a budget you set. Your stock stays with you, and Ascend takes no share of sales.",
+      priceNote: "Your daily budget, from your Balance",
+      action: { label: "Review a campaign for it", href: `/promote/new?listing=${first.listingId}&from=T10` },
+      free: { label: "View my stock for free", href: "/inventory" },
+      why: `your stock and your recorded sales from the last 60 days. ${HIDE}`,
+    };
+  },
+
+  // T12: products that ran low at least twice in 30 days, and no Stock
+  // Watch (which now lists them each week). No forecast, no auto order.
+  T12: async ({ businessId, d }) => {
+    const sw = d.offers.find((o) => o.sku === "stock_watch_30d");
+    if (!sw || sw.active || sw.mode !== "buy") return null;
+    const lows = await repeatedLows(businessId, 30);
+    if (lows.length === 0) return null;
+    const top = lows[0];
+    return {
+      rule: "T12",
+      dismissKey: "t12",
+      kicker: "Stock Watch",
+      title: lows.length === 1 ? `${top.name} keeps running low` : `${lows.length} products keep running low`,
+      evidence: `${top.name} dropped to its low mark of ${top.lowAt.toLocaleString("en-GB")} ${top.times} times in the last 30 days, in your stock history.`,
+      what: "A weekly summary of what keeps running low, what is close to its date and what is not moving, so you reorder in time. You still place every order yourself.",
+      price: ghs(sw.amount),
+      priceNote: "30 days, does not renew",
+      action: { label: "See the Stock Watch quote", href: `/billing/get/${sw.sku}?from=T12` },
+      free: { label: "Check my stock for free", href: "/inventory" },
+      why: `your stock history from the last 30 days. ${HIDE}`,
+    };
+  },
+
   A01: async ({ businessId, d }) => {
     const plus = d.offers.find((o) => o.sku === "documents_plus_12m");
     if (!plus || plus.active || plus.mode !== "buy") return null;
@@ -255,7 +320,7 @@ const EVALUATORS: Record<string, Evaluator> = {
 };
 
 /** Most specific first: what the business told us, then the rest. */
-const ORDER = ["T07", "T11", "T01", "T04", "T16", "A01", "A02", "A03"];
+const ORDER = ["T07", "T11", "T12", "T01", "T04", "T09", "T10", "T16", "A01", "A02", "A03"];
 
 /** Before 0155 there is no registry: the three round 3 offers, on the billing page only. */
 const BEFORE_0155: Array<{ id: string; surfaces: string[]; dismiss_key: string; cooldown_days?: number }> = [

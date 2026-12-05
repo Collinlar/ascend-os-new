@@ -10,6 +10,7 @@ import "server-only";
 import { supabaseServer } from "@/lib/supabase";
 import { expiryRows, expirySummary, isLow, isOut, stockLevels } from "@/lib/domains/inventory";
 import { coreDashboardFigures, coreSettlementFigures } from "@/lib/reporting/core-readers";
+import { repeatedLows } from "@/lib/offers/signals";
 
 export type ReportKind = "stock_watch" | "business_pulse";
 
@@ -30,6 +31,10 @@ export interface StockWatchFigures {
   outCount: number;
   slow: Array<{ item: string; available: number; lastMovedAt: string | null }>;
   slowCount: number;
+  /** Round 6, S6 (T12): ran low at least twice in 30 days. Missing from
+   *  summaries built before it. */
+  repeated?: Array<{ item: string; times: number; lowAt: number }>;
+  repeatedCount?: number;
 }
 
 export interface PulseFigures {
@@ -52,7 +57,7 @@ export interface Coverage {
 }
 
 async function buildStockWatch(businessId: string): Promise<{ figures: StockWatchFigures; coverage: Coverage }> {
-  const [levels, rows, summary] = await Promise.all([stockLevels(businessId), expiryRows(businessId, 30), expirySummary(businessId)]);
+  const [levels, rows, summary, repeated] = await Promise.all([stockLevels(businessId), expiryRows(businessId, 30), expirySummary(businessId), repeatedLows(businessId, 30).catch(() => null)]);
   const lines = levels.lines;
   const expired = rows.filter((r) => r.daysLeft < 0);
   const soon = rows.filter((r) => r.daysLeft >= 0 && r.daysLeft <= 14);
@@ -66,6 +71,8 @@ async function buildStockWatch(businessId: string): Promise<{ figures: StockWatc
   else if (summary.unknownQuantity > 0) notes.push(`${summary.unknownQuantity} units of products that track expiry have no expiry date recorded. They are not counted as safe.`);
   if (untracked > 0) notes.push(`${untracked} product${untracked === 1 ? " is" : "s are"} not stock-counted, so low and slow stock leave ${untracked === 1 ? "it" : "them"} out.`);
   notes.push("Slow stock means no stock movement recorded in the last 30 days.");
+  if (repeated === null) notes.push("What keeps running low could not be read this time.");
+  else notes.push("Running low again and again counts products with a low mark set, from your stock history. Products without a low mark are left out.");
   return {
     figures: {
       expired: expired.slice(0, 10).map((r) => ({ item: r.item, place: r.place, expiresOn: r.expiresOn, quantity: r.quantity, value: r.value })),
@@ -79,6 +86,8 @@ async function buildStockWatch(businessId: string): Promise<{ figures: StockWatc
       outCount: out.length,
       slow: slow.slice(0, 10).map((l) => ({ item: l.name, available: l.available, lastMovedAt: l.lastMovedAt })),
       slowCount: slow.length,
+      repeated: (repeated ?? []).slice(0, 10).map((r) => ({ item: r.name, times: r.times, lowAt: r.lowAt })),
+      repeatedCount: repeated?.length ?? 0,
     },
     coverage: { notes },
   };
@@ -156,7 +165,9 @@ export async function buildDueReports(limit = 5, onlyBusiness?: string): Promise
     .select("business_id, product_set_key, expires_at, status")
     .in("product_set_key", Object.values(SET))
     .in("status", ["active", "grace"])
-    .lte("starts_at", nowIso);
+    // A minute of slack: a pass bought a moment ago is not "in the future"
+    // because the app's clock and the database's differ by a second.
+    .lte("starts_at", new Date(Date.now() + 60e3).toISOString());
   // The owner opening their reports builds their own due summary at once.
   if (onlyBusiness) query = query.eq("business_id", onlyBusiness);
   const { data: ents, error } = await query;

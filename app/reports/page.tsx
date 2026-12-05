@@ -55,6 +55,15 @@ function StockWatch({ f }: { f: StockWatchFigures }) {
         <h4 className="text-[13.5px] font-bold text-ink">{f.slowCount === 0 ? "No slow stock" : `${f.slowCount} product${f.slowCount === 1 ? "" : "s"} not moving`}</h4>
         <List rows={f.slow.map((r) => `${r.item}: ${r.available} on hand${r.lastMovedAt ? `, last moved ${day(r.lastMovedAt)}` : ", never moved"}`)} />
       </div>
+      {f.repeated !== undefined && (
+        <div>
+          <h4 className="text-[13.5px] font-bold text-ink">
+            {f.repeatedCount === 0 ? "Nothing ran low more than once" : `${f.repeatedCount} product${f.repeatedCount === 1 ? "" : "s"} kept running low`}
+          </h4>
+          {(f.repeatedCount ?? 0) > 0 && <p className="text-[12.5px] text-neutral-600">Worth reordering sooner, or more at a time. You place every order yourself.</p>}
+          <List rows={f.repeated.map((r) => `${r.item}: down to its low mark of ${r.lowAt} ${r.times} times in 30 days`)} />
+        </div>
+      )}
     </div>
   );
 }
