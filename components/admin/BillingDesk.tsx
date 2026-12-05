@@ -161,3 +161,67 @@ export function ManagerForm({ businessId, current }: { businessId: string; curre
     </div>
   );
 }
+
+// Money going back on a paid order (round 7, F4): to the business's Balance,
+// or sent back by Finance with a reference. Once per order. Any partner
+// commission on it is taken back in proportion. It does not switch off what
+// was bought.
+export function RecordRefund({ orderId, amount, reference }: { orderId: string; amount: number; reference: string }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [value, setValue] = useState(String(amount));
+  const [way, setWay] = useState("balance");
+  const [ref, setRef] = useState("");
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (!open) {
+    return (
+      <button type="button" className="tap min-h-[44px] px-1 text-[13px] font-semibold text-teal-700" onClick={() => setOpen(true)}>
+        Record a refund
+      </button>
+    );
+  }
+  const n = Number(value);
+  return (
+    <div className="flex w-full flex-col gap-2 rounded-control bg-neutral-50 p-3">
+      <p className="text-[13px] text-ink">
+        Money going back on {reference}. Recording it does not switch off what they bought. Any partner commission on this order is taken back in proportion.
+      </p>
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+        <input className={input} inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value.replace(/[^\d.]/g, ""))} aria-label="Amount going back, in GHS" placeholder="Amount in GHS" />
+        <select value={way} onChange={(e) => setWay(e.target.value)} className={input} aria-label="How the money goes back">
+          <option value="balance">To their Ascend Balance</option>
+          <option value="momo">Sent back by MoMo</option>
+          <option value="bank_transfer">Sent back by bank transfer</option>
+          <option value="card">Back to their card</option>
+        </select>
+        {way !== "balance" && <input className={input} value={ref} onChange={(e) => setRef(e.target.value)} placeholder="MoMo or bank reference" aria-label="MoMo or bank reference" />}
+      </div>
+      <input className={input} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Why is it going back?" aria-label="Why the money is going back" maxLength={300} />
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          className={button}
+          disabled={busy || !(n > 0) || n > amount || reason.trim().length < 8}
+          onClick={async () => {
+            setBusy(true);
+            setError(null);
+            const r = await post({ action: "record_refund", orderId, amount: n, way, reference: ref, reason });
+            setBusy(false);
+            if (!r.ok) return setError(r.data.error ?? "That did not go through.");
+            setOpen(false);
+            router.refresh();
+          }}
+        >
+          {busy ? "Recording" : way === "balance" ? `Put GHS ${value || 0} back on their Balance` : `Record GHS ${value || 0} sent back`}
+        </button>
+        <button type="button" className="tap min-h-[44px] px-2 text-[13px] font-semibold text-ink-muted" onClick={() => setOpen(false)}>
+          Keep it as it is
+        </button>
+      </div>
+      {n > amount && <p className="text-[13px] text-danger-ink">No more than the GHS {amount.toLocaleString("en-GB")} they paid.</p>}
+      {error && <p role="alert" className="text-[13px] text-danger-ink">{error}</p>}
+    </div>
+  );
+}

@@ -1,6 +1,7 @@
 // Payments to Ascend (round 3, P4): an admin records money that arrived
 // for an order or as a plain top-up, and sets a business's Account
-// Manager (decision 8). Each is checked again in the database.
+// Manager (decision 8), and records refunds (round 7, F4). Each is checked
+// again in the database.
 
 import { NextRequest, NextResponse } from "next/server";
 import { currentAdmin } from "@/lib/auth/admin";
@@ -10,7 +11,9 @@ import { withAuthority } from "@/lib/authority/with-authority";
 export const dynamic = "force-dynamic";
 
 interface Body {
-  action?: "record_payment" | "set_manager" | "remove_manager";
+  action?: "record_payment" | "record_refund" | "set_manager" | "remove_manager";
+  way?: string;
+  reason?: string;
   orderId?: string;
   businessId?: string;
   amount?: number;
@@ -51,6 +54,37 @@ async function handlePOST(request: NextRequest) {
         [/order_not_found/, "We could not find that order.", 404],
         [/top_up_out_of_range/, "Pick a business and an amount up to GHS 50,000.", 422],
         [/paid_with_unknown/, "Pick how they paid.", 422],
+      ];
+      const hit = said.find(([re]) => re.test(error.message));
+      return NextResponse.json({ error: hit?.[1] ?? "That did not go through." }, { status: hit?.[2] ?? 500 });
+    }
+    return NextResponse.json(data);
+  }
+
+  // Round 7, F4: money going back on a paid order, with any partner
+  // commission on it taken back in proportion (0167).
+  if (body.action === "record_refund") {
+    const { data, error } = await db.rpc("record_ascend_refund", {
+      p: {
+        admin_person_id: admin.personId,
+        order_id: body.orderId ?? "",
+        amount: String(Number(body.amount) || ""),
+        way: body.way ?? "",
+        reference: (body.reference ?? "").trim().slice(0, 80),
+        reason: (body.reason ?? "").trim().slice(0, 300),
+      },
+    });
+    if (error) {
+      const said: Array<[RegExp, string, number]> = [
+        [/admin_only/, "Only a platform admin can record a refund.", 403],
+        [/order_not_found/, "We could not find that order.", 404],
+        [/order_not_paid/, "Only a paid order can be refunded. A top-up goes back as its own transfer.", 409],
+        [/already_refunded/, "This order already has a refund recorded.", 409],
+        [/refund_out_of_range/, "The amount must be more than nothing and no more than they paid.", 422],
+        [/refund_way_unknown/, "Pick how the money goes back.", 422],
+        [/reference_needed/, "Type the MoMo or bank reference, at least 4 characters.", 422],
+        [/say_why/, "Say why it is going back, at least 8 characters.", 422],
+        [/function .* does not exist|Could not find the function/, "Refunds switch on after this week's update.", 503],
       ];
       const hit = said.find(([re]) => re.test(error.message));
       return NextResponse.json({ error: hit?.[1] ?? "That did not go through." }, { status: hit?.[2] ?? 500 });

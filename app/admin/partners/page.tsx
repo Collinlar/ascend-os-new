@@ -44,6 +44,9 @@ export default async function AdminPartners() {
         intro="Create a partner after their training. Check their ID in person, add a clear photo of their face, then activate them. Merchants check them by scanning their code or opening ascendsme.africa/verify with their Agent ID. A partner never collects a merchant's money."
       />
       <div className="flex flex-col gap-4">
+        <Link href="/admin/partners/commission" className="tap inline-flex min-h-[44px] items-center self-start text-[13.5px] font-semibold text-teal-700">
+          Commission: the rates, and what each partner has earned
+        </Link>
         {canChange && (
           <Panel>
             <div className="px-5 py-4">

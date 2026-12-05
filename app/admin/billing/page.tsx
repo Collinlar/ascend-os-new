@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { currentAdmin } from "@/lib/auth/admin";
 import { supabaseServer } from "@/lib/supabase";
 import { EmptyState, PageHeader, PageShell, Panel } from "@/components/shell/Page";
-import { RecordPayment, RecordTopUp } from "@/components/admin/BillingDesk";
+import { RecordPayment, RecordRefund, RecordTopUp } from "@/components/admin/BillingDesk";
 import { ghs } from "@/lib/billing/load";
 
 export const dynamic = "force-dynamic";
@@ -14,6 +14,8 @@ export const dynamic = "force-dynamic";
 // an order is recorded as a top-up.
 
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { timeZone: "Africa/Accra", day: "numeric", month: "short", year: "numeric" });
+const RECENT = "id, reference, kind, description, amount, recorded_at, paid_with, payment_reference, business:business_id(id, name)";
+const REFUND_WAY: Record<string, string> = { balance: "to their Balance", momo: "by MoMo", bank_transfer: "by bank transfer", card: "to their card" };
 const PAID_WITH: Record<string, string> = { bank_transfer: "Bank transfer", momo: "MoMo", cash: "Cash", card: "Card", momo_online: "MoMo online", card_online: "Card online", balance: "Balance" };
 
 export default async function AdminBilling() {
@@ -28,10 +30,17 @@ export default async function AdminBilling() {
       .order("requested_at")
       .limit(200)
       .then((r) => (r.error ? db.from("ascend_order").select("id, reference, kind, description, amount, requested_at, business:business_id(id, name)").eq("status", "waiting").order("requested_at").limit(200) : r)),
-    db.from("ascend_order").select("id, reference, kind, description, amount, recorded_at, paid_with, payment_reference, business:business_id(id, name)").eq("status", "paid").order("recorded_at", { ascending: false }).limit(30),
+    db
+      .from("ascend_order")
+      .select(`${RECENT}, refunded_amount, refunded_at, refund_way, refund_reference, refund_reason`)
+      .eq("status", "paid")
+      .order("recorded_at", { ascending: false })
+      .limit(30)
+      .then((x) => (x.error ? db.from("ascend_order").select(RECENT).eq("status", "paid").order("recorded_at", { ascending: false }).limit(30) : x)),
     db.from("business").select("id, name").order("name").limit(1000),
   ]);
   const ready = !waiting.error;
+  const canRefund = admin.role === "admin";
   const w = (waiting.data ?? []) as Array<Record<string, unknown>>;
   const r = (recent.data ?? []) as Array<Record<string, unknown>>;
   const name = (x: Record<string, unknown>) => (x.business as { name: string } | null)?.name ?? "A business";
@@ -92,17 +101,27 @@ export default async function AdminBilling() {
               <p className="border-t border-neutral-100 px-5 py-4 text-sm text-neutral-600">Nothing recorded yet.</p>
             ) : (
               r.map((o) => (
-                <div key={o.id as string} className="flex flex-wrap items-baseline justify-between gap-2 border-t border-neutral-100 px-5 py-2.5 text-[13px]">
-                  <span className="flex min-w-0 flex-col">
-                    <span className="font-semibold text-ink">{name(o)}</span>
-                    <span className="text-neutral-600">
-                      {o.kind === "top_up" ? "Balance top-up" : (o.description as string)} · {day(o.recorded_at as string)} · {PAID_WITH[o.paid_with as string] ?? ""} {o.payment_reference as string}
+                <div key={o.id as string} className="flex flex-col gap-1 border-t border-neutral-100 px-5 py-2.5 text-[13px]">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <span className="flex min-w-0 flex-col">
+                      <span className="font-semibold text-ink">{name(o)}</span>
+                      <span className="text-neutral-600">
+                        {o.kind === "top_up" ? "Balance top-up" : (o.description as string)} · {day(o.recorded_at as string)} · {PAID_WITH[o.paid_with as string] ?? ""} {o.payment_reference as string}
+                      </span>
                     </span>
-                  </span>
-                  <span className="flex flex-col items-end">
-                    <span className="num font-bold text-ink">{ghs(Number(o.amount))}</span>
-                    <span className="font-mono text-[12px] text-neutral-500">{o.reference as string}</span>
-                  </span>
+                    <span className="flex flex-col items-end">
+                      <span className="num font-bold text-ink">{ghs(Number(o.amount))}</span>
+                      <span className="font-mono text-[12px] text-neutral-500">{o.reference as string}</span>
+                    </span>
+                  </div>
+                  {o.refunded_at ? (
+                    <p className="text-[12.5px] text-gold-ink">
+                      {ghs(Number(o.refunded_amount))} went back {REFUND_WAY[o.refund_way as string] ?? ""}
+                      {o.refund_reference ? ` (${o.refund_reference as string})` : ""} on {day(o.refunded_at as string)}: {o.refund_reason as string}
+                    </p>
+                  ) : (
+                    canRefund && o.kind === "purchase" && "refunded_at" in o && <RecordRefund orderId={o.id as string} amount={Number(o.amount)} reference={o.reference as string} />
+                  )}
                 </div>
               ))
             )}

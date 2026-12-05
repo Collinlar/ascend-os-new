@@ -1,7 +1,8 @@
 // Field partners, for Ascend (round 7, F1): create a partner from a WhatsApp
 // number, record the identity check (the document type, never the number),
 // training and a photo, and activate, pause or switch them off. Platform
-// admins only; the database checks it again (0164).
+// admins only; the database checks it again (0164). Commission rates (F4,
+// 0167) are set here too, a new version from now on.
 
 import { NextRequest, NextResponse } from "next/server";
 import { currentAdmin } from "@/lib/auth/admin";
@@ -11,7 +12,15 @@ import { withAuthority } from "@/lib/authority/with-authority";
 export const dynamic = "force-dynamic";
 
 interface Body {
-  action?: "create" | "update" | "photo" | "status";
+  action?: "create" | "update" | "photo" | "status" | "set_rule";
+  /** set_rule (F4): a new version of an offer's commission rate. */
+  sku?: string;
+  acquisitionKind?: "percent" | "fixed" | "";
+  acquisitionValue?: number | string;
+  activationKind?: "percent" | "fixed" | "";
+  activationValue?: number | string;
+  cap?: number | string;
+  note?: string;
   partnerId?: string;
   phone?: string;
   fullName?: string;
@@ -64,6 +73,33 @@ async function handlePOST(request: NextRequest) {
       ]);
     }
     return NextResponse.json({ agentCode: (data as { agent_code: string }).agent_code });
+  }
+
+  // Round 7, F4: a new commission rate for an offer, from now on (0167).
+  if (body.action === "set_rule") {
+    const v = (x: unknown) => (x === undefined || x === null || x === "" ? "" : String(Number(x)));
+    const { data, error } = await db.rpc("set_commission_rule", {
+      p: {
+        admin_person_id: admin.personId,
+        sku: (body.sku ?? "").trim(),
+        acquisition_kind: body.acquisitionKind ?? "",
+        acquisition_value: body.acquisitionKind ? v(body.acquisitionValue) : "",
+        activation_kind: body.activationKind ?? "",
+        activation_value: body.activationKind ? v(body.activationValue) : "",
+        cap: v(body.cap),
+        note: (body.note ?? "").trim().slice(0, 300),
+      },
+    });
+    if (error) {
+      return said(error.message, [
+        [/admin_only/, "Only a platform admin can change a rate.", 403],
+        [/offer_not_found/, "Pick an offer from the price book.", 422],
+        [/say_why/, "Say why the rate changes, at least 8 characters. It is kept with the rate.", 422],
+        [/rate_out_of_range|invalid input syntax/, "A percent from 0.01 to 50, or an amount up to GHS 5,000. A cap above nothing.", 422],
+        [/function .* does not exist|Could not find the function/, "Rates switch on after this week's update (0167).", 503],
+      ]);
+    }
+    return NextResponse.json({ version: (data as { version: number }).version });
   }
 
   if (!body.partnerId) return NextResponse.json({ error: "We could not tell which partner." }, { status: 422 });

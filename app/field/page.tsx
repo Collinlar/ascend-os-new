@@ -5,15 +5,78 @@ import { PartnerQr } from "@/components/partners/PartnerQr";
 import { originFromRequest } from "@/lib/origin";
 import { AskSetup, OpenBusiness, WithdrawAsk } from "@/components/partners/FieldSetup";
 import type { FieldBusiness } from "@/lib/partners/field";
+import { cedis, loadCommission, totalsOf } from "@/lib/partners/commission";
+import type { CommissionRow } from "@/lib/partners/commission";
 
 export const dynamic = "force-dynamic";
 
 // A field partner's own page (round 7, F2): their Agent ID and the QR a
 // merchant scans to check them, the sign-up link that credits them, and the
-// businesses credited to them with where each one is. No money or customer
-// details: commission arrives with the ledger (F4).
+// businesses credited to them with where each one is, and what they have
+// earned (F4). Never what a merchant paid, and no customer details.
 
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { timeZone: "Africa/Accra", day: "numeric", month: "short" });
+
+// One line of the partner's ledger, in words: what happened, never what the
+// merchant paid.
+function earnedLine(e: CommissionRow): string {
+  if (e.reversal) return `Taken back: ${e.businessName} was refunded`;
+  return e.component === "acquisition" ? `${e.businessName} paid for ${e.offer || "an Ascend offer"}` : `${e.businessName} received ${e.offer || "it"}`;
+}
+
+function Earned({ rows }: { rows: CommissionRow[] | null }) {
+  if (rows === null) return null;
+  const t = totalsOf(rows);
+  const now = Date.now();
+  const nextRelease = rows
+    .filter((e) => e.status === "qualified" && !e.reversal && new Date(e.holdUntil).getTime() > now)
+    .map((e) => e.holdUntil)
+    .sort()[0];
+  return (
+    <section className="rounded-[20px] border border-line-brand bg-white px-[18px] py-5">
+      <h2 className="font-heading text-base font-bold text-ink-heading">What you have earned</h2>
+      {rows.length === 0 ? (
+        <p className="mt-2 text-[13.5px] text-neutral-700">
+          Nothing yet. You earn when a business you brought pays Ascend for setup, a device or a Smart Setup pack in its first 30 days, and again when the work is delivered. Signing up alone earns nothing.
+        </p>
+      ) : (
+        <>
+          <dl className="mt-3 grid grid-cols-3 gap-2">
+            <div className="rounded-[14px] bg-neutral-50 px-3 py-2.5">
+              <dt className="text-[12px] text-neutral-600">On hold</dt>
+              <dd className="num font-heading text-[18px] font-bold text-ink-heading">{cedis(t.held)}</dd>
+            </div>
+            <div className="rounded-[14px] bg-teal-50 px-3 py-2.5">
+              <dt className="text-[12px] text-teal-800">Ready to pay</dt>
+              <dd className="num font-heading text-[18px] font-bold text-ink-heading">{cedis(t.payable + t.approved)}</dd>
+            </div>
+            <div className="rounded-[14px] bg-neutral-50 px-3 py-2.5">
+              <dt className="text-[12px] text-neutral-600">Paid to you</dt>
+              <dd className="num font-heading text-[18px] font-bold text-ink-heading">{cedis(t.paid)}</dd>
+            </div>
+          </dl>
+          <p className="mt-2 text-[12.5px] text-neutral-600">
+            Each amount is held 14 days{nextRelease ? `; the next is ready on ${day(nextRelease)}` : ""}. Ascend pays you by MoMo. If a business is refunded, what you earned on it comes off your next payment.
+          </p>
+          <ul className="mt-2 flex flex-col">
+            {rows.slice(0, 20).map((e) => (
+              <li key={e.id} className="flex items-baseline justify-between gap-3 border-t border-neutral-100 py-2 text-[13.5px]">
+                <span className="min-w-0 text-ink">
+                  {earnedLine(e)}
+                  <span className="block text-[12px] text-neutral-600">
+                    {day(e.qualifiedAt)}
+                    {e.status === "paid" ? " · paid" : e.reversal ? "" : new Date(e.holdUntil).getTime() > now ? ` · on hold until ${day(e.holdUntil)}` : " · ready to pay"}
+                  </span>
+                </span>
+                <span className={`num flex-none font-bold ${e.amount < 0 ? "text-danger-ink" : "text-ink"}`}>{cedis(e.amount)}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
+  );
+}
 
 function Step({ done, label }: { done: boolean; label: string }) {
   return (
@@ -73,6 +136,7 @@ export default async function FieldPage() {
     );
   }
   const v = await loadFieldView(personId);
+  const earned = v ? await loadCommission({ partnerIds: [v.partnerId] }, 200) : null;
   if (!v) {
     return (
       <section className="rounded-[20px] border border-line-brand bg-white px-[18px] py-5">
@@ -160,6 +224,8 @@ export default async function FieldPage() {
           </ul>
         )}
       </section>
+
+      <Earned rows={earned} />
     </div>
   );
 }
