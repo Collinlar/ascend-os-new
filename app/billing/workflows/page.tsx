@@ -8,6 +8,7 @@ import { MODULES, billingTabs } from "@/lib/nav/modules";
 import { currentWorkspace } from "@/lib/nav/workspace";
 import { checkPageAccess } from "@/lib/authority/page";
 import { loadWorkflows, type WorkflowView } from "@/lib/workflows/load";
+import { supabaseServer } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
 
@@ -72,6 +73,10 @@ export default async function WorkflowsPage() {
     );
   }
   const d = await loadWorkflows(workspace.businessId);
+  // Customer Return's win-back (R7b, 0176): run from its own page.
+  const wb = ((await supabaseServer().from("workflow").select("id, status, ends_at").eq("business_id", workspace.businessId).eq("template_key", "customer.win_back").order("created_at", { ascending: false }).limit(1)).data ?? [])[0] as
+    | { id: string; status: string; ends_at: string | null }
+    | undefined;
   const inv = d.invoiceReminders;
   const ic = (inv.approvedConfig ?? inv.config) as { every_days: number; max_reminders: number; before_due_days: number; quiet_after_hour: number | null };
   const icRun = d.plus ? ic : { every_days: 7, max_reminders: 6, before_due_days: 0, quiet_after_hour: null };
@@ -138,6 +143,27 @@ export default async function WorkflowsPage() {
           <WorkflowControls businessId={workspace.businessId} templateKey="booking.reminders" workflowId={bk.id} status={bk.status} config={bk.config} awaitingApproval={bk.awaitingApproval && Boolean(bk.id)} plus={d.plus} />
           {bk.id && <details className="text-[13px]"><summary className="tap min-h-[44px] cursor-pointer py-2 font-semibold text-teal-700">Recent runs</summary><Runs v={bk} /></details>}
         </Card>
+
+        {wb && (
+          <Card className="flex flex-col gap-3">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="font-heading text-[17px] font-bold text-ink-heading">Customer Return</h3>
+                <p className="text-[13px] text-neutral-600">Messages regulars who have not bought for a while and agreed to hear from you, then follows up once. Stops for anyone who comes back.</p>
+              </div>
+              {wb.status === "active" ? (
+                <EntitlementChip state="active" label={wb.ends_at ? `Running until ${day(wb.ends_at)}` : "Running"} />
+              ) : wb.status === "draft" ? (
+                <EntitlementChip state="awaiting_approval" />
+              ) : (
+                <EntitlementChip state="ended" label={wb.status === "paused" ? "Paused" : "Ended"} />
+              )}
+            </div>
+            <Link href="/billing/customer-return" className="tap inline-flex min-h-[44px] items-center self-start text-[13.5px] font-bold text-teal-700 hover:text-teal-800">
+              {wb.status === "draft" ? "Review the draft and approve" : "Open Customer Return"}
+            </Link>
+          </Card>
+        )}
 
         <Card className="flex flex-col gap-3">
           <div className="flex items-start justify-between gap-3">

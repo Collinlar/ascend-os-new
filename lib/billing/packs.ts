@@ -6,7 +6,7 @@ import "server-only";
 
 import { supabaseServer } from "@/lib/supabase";
 
-export type PackCapability = "smart_setup" | "whatsapp_sends" | "sms_sends";
+export type PackCapability = "smart_setup" | "whatsapp_sends" | "sms_sends" | "report_run" | "review_run" | "bulk_setup" | "win_back_sends";
 
 export interface PackSummary {
   capability: PackCapability;
@@ -21,7 +21,16 @@ export const PACK_UNIT: Record<PackCapability, [string, string]> = {
   smart_setup: ["product from photos", "products from photos"],
   whatsapp_sends: ["WhatsApp message", "WhatsApp messages"],
   sms_sends: ["SMS message", "SMS messages"],
+  report_run: ["advanced report", "advanced reports"],
+  review_run: ["Business Decision Review", "Business Decision Reviews"],
+  bulk_setup: ["product to set up", "products to set up"],
+  win_back_sends: ["Customer Return message", "Customer Return messages"],
 };
+
+/** The words for a pack's units; a capability added later reads as units, never breaks the page. */
+export function packUnit(capability: string): [string, string] {
+  return PACK_UNIT[capability as PackCapability] ?? ["unit", "units"];
+}
 
 export function packState(p: { units: number; left: number; expiresAt: string | null }): "active" | "running_low" | "ended" {
   if (p.left <= 0 || (p.expiresAt && new Date(p.expiresAt).getTime() <= Date.now())) return "ended";

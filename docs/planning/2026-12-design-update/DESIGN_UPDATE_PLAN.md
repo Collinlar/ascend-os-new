@@ -1,6 +1,6 @@
 # Round 8: the December design update
 
-Status: approved 5 December 2026 (Reports first; prices loaded as drawn). R1 and R2 done; R3 done; R4 done; R5 done; R6 done; R7 split in two: R7a done; R7b next.
+Status: approved 5 December 2026 (Reports first; prices loaded as drawn). R1 and R2 done; R3 done; R4 done; R5 done; R6 done; R7 split in two: R7a done; R7b done. Round 8 steps R1 to R7 complete; the AI parts wait for the AI decision.
 The Advanced Reporting addendum Collins attached is kept beside this plan:
 [Ascend_Advanced_Reporting_and_Decision_Intelligence_Addendum_v1.0.md](Ascend_Advanced_Reporting_and_Decision_Intelligence_Addendum_v1.0.md).
 
@@ -454,4 +454,53 @@ The Protect summary and panel were checked at 1440px and 375px: nothing scrolls 
 3. **Customer messages** shows in Sell more and offers Tell me when until Customer Return arrives in R7b.
 4. **One business question a day** is left out until the AI decision.
 5. **Prices are the approved price list's,** not the design's planning numbers (for example Done-for-you setup is around GHS 500, not 250).
+
+## R7b results
+
+Built:
+- `0176_customer_return.sql`:
+  - Customer Return, GHS 265 for 90 days: campaign preparation GHS 25, a 90-day follow-up workflow GHS 90, and 300 WhatsApp messages GHS 150. The quote shows those three lines (`price_book_entry.quote_lines`).
+  - Paying makes a draft win-back workflow that sends nothing, and a pack of 300 messages only this workflow uses (`win_back_sends`).
+  - `save_win_back`, `approve_win_back`: the owner's choices, approved as seen. Approving also approves the order and starts the 90 days.
+  - The generic approve paths refuse it.
+  - `win_back_customers`: regulars (two purchases or more) quiet for 30, 60 or 90 days, and which of them can be messaged.
+  - `run_win_back`, each relay tick, between 9am and 7pm only:
+    - one message, then one follow-up 14 days later if chosen;
+    - none to anyone who came back, replied STOP or withdrew consent;
+    - nothing at all until WhatsApp approves the message;
+    - stops at 90 days or when the messages are used, never charging the Balance;
+    - a message WhatsApp fails gives its unit back.
+- `/billing/customer-return`:
+  - quote, paid, your approval, running;
+  - who it could reach and what is in it;
+  - the draft with 30, 60 or 90 days (with counts), the offer line, the follow-up choice, the message as it will read, and what happens when you approve;
+  - running: what went out, who came back, messages left, recent runs and Stop workflow, which asks once.
+- Customer Return appears first on Outcome packages ("Fits you" with the counts), under Sell more in Add, and on Workflows.
+- The quote page and What you have send the owner to the draft instead of a one-tap approve.
+
+Local test on PGlite: 28/28. Live test before 0176: 5/5, and the R7a live test still 33/33.
+
+Live test after 0176 (Collins ran it on 6 December): 22/22. It covered:
+- the package first and fitting, with 4 regulars inactive and 2 reachable;
+- the quote's three lines; paying from the Balance into a draft and a 300-message pack;
+- the quote page and What you have sending the owner to the draft, and the generic approve refused;
+- the draft with counts, message and facts; a cashier refused; an offer with a link refused;
+- approval: the order running and the 90 days from approval; approving twice refused;
+- one relay tick sending nothing while WhatsApp has not approved the message;
+- the running page, Workflows, Stop, the ended page offering it again, and the audit rows.
+
+**A bug found by this test and fixed:** What you have crashed for any business holding a pack it had no words for. That covered report, review, Bulk Setup and Customer Return packs, a gap since R2. Every pack now has its words, and an unknown one reads as units. No real business held such a pack, so nobody was affected.
+
+The draft and running screens and the packages page were checked at 1440px and 375px: nothing scrolls sideways, every control 44px or more.
+
+### Choices made while building
+
+1. **The 90 days start at approval, not payment,** as the design says. The entitlement moves with it.
+2. **The 300 messages are only for Customer Return.** Invoice and booking reminders never use them, and the workflow never uses the Balance. When they run out it stops. Unused messages stay yours after it ends.
+3. **Regulars are customers with two purchases or more.** Inactive means no purchase for 30, 60 or 90 days, chosen by the owner. Customers who pass the mark while it runs are added.
+4. **At most two messages per customer:** the first, and one follow-up after 14 days to anyone who has not come back. A purchase after the first message counts as coming back.
+5. **Sending hours are 9am to 7pm.** The daily marketing limit and any restriction still apply through queue_message.
+6. **The offer line is the owner's own words,** up to 120 characters, with no links. The rest of the message is fixed, because WhatsApp approves the wording.
+7. **Nothing is sent until WhatsApp approves the two message templates.** The page says so, and no messages are used meanwhile. Submitting them to WhatsApp is a step outside the app.
+8. **Approving with nobody reachable is allowed.** The page says so, and customers who qualify later are added.
 

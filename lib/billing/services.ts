@@ -41,6 +41,8 @@ export interface Service {
   ctaLabel: string;
   /** The product set that means the business has it already. */
   productSet?: string;
+  /** Shown before its price book entry exists, with this button instead. */
+  ifMissing?: { cta: Cta; label: string; priceText: string };
 }
 
 export const SERVICES: Service[] = [
@@ -80,12 +82,13 @@ export const SERVICES: Service[] = [
     free: "Your Shop link and Discover listing stay free.", cta: { kind: "page", href: "/promote/new" }, ctaLabel: "Plan a campaign",
   },
   {
-    key: "customer_messages", job: "sell", icon: "send", name: "Customer messages",
-    detail: "WhatsApp messages to customers who agreed to hear from you.",
-    skus: [], priceText: "Arrives with Customer Return", how: "Pay once",
-    includes: ["WhatsApp messages you approve before they go", "Only to customers who agreed to hear from you", "Booking reminders stay free"],
+    key: "customer_messages", job: "sell", icon: "send", name: "Customer Return",
+    detail: "Win back regulars with WhatsApp messages you approve, only to customers who agreed to hear from you.",
+    skus: ["customer_return_90d"], how: "Pay once, 90 days from your approval", productSet: "customer_return",
+    includes: ["One win-back campaign, prepared for your approval", "A follow-up 14 days later to anyone not back", "300 WhatsApp messages, never more than you paid"],
     free: "Message customers one by one from your phone.",
-    cta: { kind: "notify", key: "customer_messages", note: "Arrives with the Customer Return package in the next update." }, ctaLabel: "Tell me when",
+    cta: { kind: "page", href: "/billing/customer-return" }, ctaLabel: "See Customer Return",
+    ifMissing: { cta: { kind: "notify", key: "customer_messages", note: "Arrives with the Customer Return package in the next update." }, label: "Tell me when", priceText: "Arrives with Customer Return" },
   },
   {
     key: "get_paid_faster", job: "team", icon: "file", name: "Get Paid Faster",

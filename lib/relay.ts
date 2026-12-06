@@ -116,6 +116,14 @@ export async function processOutboxBatch(limit = 50): Promise<RelayResult> {
     // Transport failure only; the next tick retries.
   }
 
+  // Customer Return (round 8, R7b): approved win-backs, 9am to 7pm only.
+  // Before 0176 the function is not there; that comes back as an error.
+  try {
+    await db.rpc("run_win_back", { p_limit: 50 });
+  } catch {
+    // Transport failure only; the next tick retries.
+  }
+
   // Stock Watch and Business Pulse summaries (round 5, K6): a few a tick,
   // one a week per business. Before 0158 there is nothing to build.
   await buildDueReports(5).catch(() => 0);

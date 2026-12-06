@@ -7,6 +7,7 @@ import { MODULES, billingTabs } from "@/lib/nav/modules";
 import { currentWorkspace } from "@/lib/nav/workspace";
 import { checkPageAccess } from "@/lib/authority/page";
 import { ascendWhatsApp, ghs, loadBilling, type Offer } from "@/lib/billing/load";
+import { supabaseServer } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
 
@@ -36,6 +37,9 @@ interface Pkg {
   per: string;
   status: "active" | "available" | "coming";
   action: { label: string; href: string; external?: boolean } | null;
+  /** R7b: the package drawn first, and why it fits this business. */
+  featured?: boolean;
+  why?: string;
 }
 
 export default async function PackagesPage() {
@@ -59,6 +63,31 @@ export default async function PackagesPage() {
   const setup = offer("setup_starter");
 
   const packages: Pkg[] = [];
+  // Customer Return (R7b, 0176): first, as drawn, with who it would reach.
+  const cr = offer("customer_return_90d");
+  if (cr) {
+    const own = has("customer_return");
+    const aud = await supabaseServer().rpc("win_back_customers", { p_business: workspace.businessId, p_days: 60 });
+    const rows = (aud.data ?? []) as Array<{ reachable: boolean }>;
+    const reach = rows.filter((r) => r.reachable).length;
+    packages.push({
+      key: "return",
+      name: "Customer Return",
+      line: "Bring regulars back with follow-ups you approve.",
+      parts: [
+        { label: "Campaign preparation", state: own ? "owned" : "sold" },
+        { label: "90-day follow-up workflow", state: own ? "owned" : "sold" },
+        { label: "300 WhatsApp messages", state: own ? "owned" : "sold" },
+      ],
+      free: "Your customer list and WhatsApp links stay free in Customers.",
+      price: ghs(cr.amount),
+      per: "90 days from your approval",
+      status: own ? "active" : "available",
+      action: { label: own ? "Open Customer Return" : "Get it", href: "/billing/customer-return" },
+      featured: true,
+      why: rows.length > 0 ? `${rows.length} regular${rows.length === 1 ? "" : "s"} inactive for 60 days, ${reach} reachable.` : undefined,
+    });
+  }
   if (plus) {
     const own = has("documents_plus");
     packages.push({
@@ -200,12 +229,13 @@ export default async function PackagesPage() {
         ) : (
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
             {packages.map((p) => (
-              <Card key={p.key} className={`flex flex-col gap-2 ${p.status === "active" ? "border-teal-700" : ""}`}>
+              <Card key={p.key} className={`flex flex-col gap-2 ${p.status === "active" || p.featured ? "border-teal-700" : ""} ${p.featured && p.status !== "active" ? "bg-teal-50/40" : ""}`}>
                 <div className="flex items-start justify-between gap-2">
                   <h3 className="font-heading text-[17px] font-bold text-ink-heading">{p.name}</h3>
-                  {p.status === "active" ? <EntitlementChip state="active" /> : p.status === "coming" ? <Pill tone="mute">Coming</Pill> : <Pill tone="teal">Available</Pill>}
+                  {p.status === "active" ? <EntitlementChip state="active" /> : p.status === "coming" ? <Pill tone="mute">Coming</Pill> : p.featured && p.why ? <Pill tone="teal">Fits you</Pill> : <Pill tone="teal">Available</Pill>}
                 </div>
                 <p className="text-[13px] text-neutral-600">{p.line}</p>
+                {p.why && p.status !== "active" && <p className="text-[12.5px] font-semibold text-teal-800">{p.why}</p>}
                 <ul className="mt-1 flex flex-col gap-1.5">
                   {p.parts.map((part) => (
                     <li key={part.label} className="flex items-start gap-2 text-[13px] text-ink">

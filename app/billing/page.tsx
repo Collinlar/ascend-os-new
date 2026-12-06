@@ -9,7 +9,7 @@ import { currentWorkspace } from "@/lib/nav/workspace";
 import { checkPageAccess } from "@/lib/authority/page";
 import { ascendWhatsApp, ghs, loadBilling } from "@/lib/billing/load";
 import { loadSetupRequests, requestState } from "@/lib/billing/setup";
-import { PACK_UNIT, loadPacks, packState } from "@/lib/billing/packs";
+import { loadPacks, packState, packUnit } from "@/lib/billing/packs";
 
 export const dynamic = "force-dynamic";
 
@@ -119,7 +119,13 @@ export default async function BillingPage() {
                     <span className="text-[13px] text-neutral-700">Your package is active. Nothing runs until you approve it.</span>
                   </span>
                   <div className="sm:w-[240px]">
-                    <ApproveOrder businessId={workspace.businessId} orderId={o.id} />
+                    {o.sku === "customer_return_90d" ? (
+                      <Link href="/billing/customer-return" className="tap inline-flex min-h-[44px] w-full items-center justify-center rounded-[11px] bg-teal-700 px-4 text-[13.5px] font-bold text-white hover:bg-teal-800">
+                        Review the draft and approve
+                      </Link>
+                    ) : (
+                      <ApproveOrder businessId={workspace.businessId} orderId={o.id} />
+                    )}
                   </div>
                 </div>
               ))}
@@ -184,7 +190,7 @@ export default async function BillingPage() {
                 })}
                 {packs.map((p, i) => {
                   const st = packState(p);
-                  const [one, many] = PACK_UNIT[p.capability];
+                  const [one, many] = packUnit(p.capability);
                   return (
                     <div key={`${p.name}-${i}`} className="flex items-start gap-3 border-t border-neutral-100 px-[18px] py-3 sm:px-5">
                       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -193,7 +199,15 @@ export default async function BillingPage() {
                           {p.left} of {p.units} {p.units === 1 ? one : many} left
                         </span>
                         <span className="text-[13px] leading-snug text-neutral-600">
-                          {p.capability === "smart_setup" ? "Only products you save use one. " : "Only messages that are sent use one. "}
+                          {p.capability === "smart_setup"
+                            ? "Only products you save use one. "
+                            : p.capability === "bulk_setup"
+                              ? "Only products brought in or changed use one. "
+                              : p.capability === "report_run" || p.capability === "review_run"
+                                ? "One is used each time you open a new one. "
+                                : p.capability === "win_back_sends"
+                                  ? "Only for Customer Return. Only messages that are sent use one. "
+                                  : "Only messages that are sent use one. "}
                           At zero it pauses and never charges.{p.expiresAt ? ` Ends ${day(p.expiresAt)}.` : " Does not expire."}
                         </span>
                       </span>

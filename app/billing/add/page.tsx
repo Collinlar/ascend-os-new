@@ -95,9 +95,14 @@ export default async function AddPage({ searchParams }: { searchParams: { job?: 
   const until = new Map(d.paid.map((p) => [p.key, p.until]));
 
   // A service shows when its price book entries are there (or it is priced elsewhere).
-  const services = SERVICES.map((s) => ({ s, opts: s.skus.map((k) => entries.get(k)).filter((e): e is Entry => Boolean(e)) })).filter(
-    ({ s, opts }) => s.skus.length === 0 || opts.length > 0
-  );
+  const services = SERVICES.map((s) => {
+    const opts = s.skus.map((k) => entries.get(k)).filter((e): e is Entry => Boolean(e));
+    // Not on sale yet but announced: shown with its own button (Tell me when).
+    if (opts.length === 0 && s.skus.length > 0 && s.ifMissing) {
+      return { s: { ...s, skus: [], cta: s.ifMissing.cta, ctaLabel: s.ifMissing.label, priceText: s.ifMissing.priceText, productSet: undefined }, opts };
+    }
+    return { s, opts };
+  }).filter(({ s, opts }) => s.skus.length === 0 || opts.length > 0);
 
   const q = (searchParams.q ?? "").trim().slice(0, 60);
   const job = JOBS.some((j) => j.key === searchParams.job) ? (searchParams.job as Job) : null;

@@ -164,7 +164,13 @@ export default async function GetPage({ params, searchParams }: { params: { sku:
               {!topUp && justPaid.deliveryStatus === "awaiting_approval" && (
                 <div className="mt-3 max-w-[320px]">
                   <p className="mb-2 text-[13px] text-ink">Nothing runs until you approve it.</p>
-                  <ApproveOrder businessId={workspace.businessId} orderId={justPaid.id} />
+                  {params.sku === "customer_return_90d" ? (
+                    <Link href="/billing/customer-return" className="tap inline-flex min-h-[48px] w-full items-center justify-center rounded-control bg-teal-700 px-5 text-[14.5px] font-bold text-white hover:bg-teal-800">
+                      Review the draft and approve
+                    </Link>
+                  ) : (
+                    <ApproveOrder businessId={workspace.businessId} orderId={justPaid.id} />
+                  )}
                 </div>
               )}
             </Card>

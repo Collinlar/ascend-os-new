@@ -266,6 +266,7 @@ async function handlePOST(request: NextRequest) {
       if (denied) return denied;
       if (/order_not_awaiting_approval/.test(error.message)) return NextResponse.json({ error: "This is not waiting for your approval any more. Refresh the page." }, { status: 409 });
       if (/order_not_found/.test(error.message)) return NextResponse.json({ error: "We could not find that purchase." }, { status: 404 });
+      if (/approve_the_workflow/.test(error.message)) return NextResponse.json({ error: "Approve this on its own page, after you look at the draft.", href: "/billing/customer-return" }, { status: 409 });
       return NextResponse.json({ error: "That did not go through. Tap again." }, { status: 500 });
     }
     return NextResponse.json({ approved: true });

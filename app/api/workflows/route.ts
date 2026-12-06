@@ -1,6 +1,7 @@
 // Workflows (round 5, K5): save settings, approve them, pause, resume or
 // stop. A workflow runs only what was approved; new settings wait for a new
-// approval while the approved ones keep running.
+// approval while the approved ones keep running. R7b: Customer Return's
+// win-back is saved and approved with its own actions (0176).
 
 import { NextRequest, NextResponse } from "next/server";
 import { deniedByDatabase } from "@/lib/authority/denied";
@@ -14,7 +15,7 @@ export const dynamic = "force-dynamic";
 const TEMPLATES = ["invoice.reminders", "booking.reminders", "invoice.recurring_draft"] as const;
 
 interface Body {
-  action?: "save" | "approve" | "pause" | "resume" | "stop";
+  action?: "save" | "approve" | "pause" | "resume" | "stop" | "approve_win_back";
   businessId?: string;
   workflowId?: string;
   templateKey?: (typeof TEMPLATES)[number];
@@ -24,6 +25,13 @@ interface Body {
 }
 
 const SAID: Array<[RegExp, string, number]> = [
+  [/inactive_days_invalid/, "Choose 30, 60 or 90 days since their last purchase.", 422],
+  [/follow_up_invalid/, "Choose whether to send one follow-up.", 422],
+  [/offer_too_long/, "Keep your offer to 120 characters.", 422],
+  [/offer_invalid/, "Your offer can be words only: no links, line breaks or curly brackets.", 422],
+  [/not_a_draft/, "This workflow is already approved. Refresh the page.", 409],
+  [/order_not_awaiting_approval/, "This Customer Return is not waiting for approval. Refresh the page.", 409],
+  [/use_customer_return_page/, "Customer Return is approved on its own page.", 409],
   [/timing_needs_documents_plus/, "Choosing the timing comes with Documents Plus. The free weekly timing stays on without it.", 402],
   [/needs_documents_plus/, "Recurring invoice drafts come with Documents Plus.", 402],
   [/every_days_out_of_range/, "Remind every 3 to 30 days.", 422],
@@ -77,6 +85,17 @@ async function handlePOST(request: NextRequest) {
   }
   if (!workflowId) return NextResponse.json({ error: "We could not tell which workflow." }, { status: 422 });
 
+  if (body.action === "approve_win_back") {
+    // What the owner sees on the page is saved, then approved as seen.
+    const saved = await db.rpc("save_win_back", { p: { ...base, workflow_id: workflowId, config: body.config ?? {} } });
+    if (saved.error && /function .* does not exist|Could not find the function/.test(saved.error.message)) {
+      return NextResponse.json({ error: "Customer Return switches on after this week's update." }, { status: 503 });
+    }
+    if (saved.error) return fail(saved.error);
+    const { data, error } = await db.rpc("approve_win_back", { p: { ...base, workflow_id: workflowId, expected_config: body.config ?? {} } });
+    if (error) return fail(error);
+    return NextResponse.json(data);
+  }
   if (body.action === "approve") {
     const { data, error } = await db.rpc("approve_workflow", {
       p: { ...base, workflow_id: workflowId, ...(body.expectedConfig ? { expected_config: body.expectedConfig } : {}) },
