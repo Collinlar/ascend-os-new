@@ -208,12 +208,12 @@ export function ReportsInvite({ href, detail }: { href: string; detail: string }
   return (
     <section aria-label="Advanced reports" className="flex flex-col gap-3 rounded-[16px] border border-line-brand bg-white px-5 py-[18px] sm:flex-row sm:items-center sm:justify-between">
       <p className="text-[14px] leading-relaxed text-ink">
-        <strong className="font-heading text-[15px] font-bold text-ink-heading">Know what to stop buying. </strong>
+        <strong className="font-heading text-[15px] font-bold text-ink-heading">Know what to restock, what to stop buying and where your money is tied up. </strong>
         {detail}
       </p>
       <div className="flex flex-none flex-col gap-2 sm:flex-row">
         <a href={href} className="tap inline-flex min-h-[44px] items-center justify-center rounded-control bg-teal-700 px-4 text-[13.5px] font-bold text-white hover:bg-teal-800">
-          See what it would show
+          Explore Sales &amp; Stock Intelligence
         </a>
         <button
           type="button"

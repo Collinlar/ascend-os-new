@@ -166,8 +166,8 @@ export default async function ReportsPage({ searchParams }: { searchParams: Sear
 
         {invite && (
           <ReportsInvite
-            href={`/reports/advanced/slow_stock${invitePlace ? `?place=${invitePlace}` : ""}`}
-            detail={`Your last 90 days at ${inviteName} have ${invite.lines.toLocaleString("en-GB")} sales lines and ${invite.movements.toLocaleString("en-GB")} stock movements, enough to show which products have not sold in 60 days and the money tied up in them.`}
+            href={`/reports/advanced${invitePlace ? `?place=${invitePlace}` : ""}`}
+            detail={`Your last 90 days at ${inviteName} have ${invite.lines.toLocaleString("en-GB")} sales lines and ${invite.movements.toLocaleString("en-GB")} stock movements, enough for Sales & Stock Intelligence.`}
           />
         )}
       </div>

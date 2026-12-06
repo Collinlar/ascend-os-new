@@ -1,6 +1,6 @@
 # Round 8: the December design update
 
-Status: approved 5 December 2026 (Reports first; prices loaded as drawn). R1 and R2 done; R3 next.
+Status: approved 5 December 2026 (Reports first; prices loaded as drawn). R1 and R2 done; R3 done; R4 next.
 The Advanced Reporting addendum Collins attached is kept beside this plan:
 [Ascend_Advanced_Reporting_and_Decision_Intelligence_Addendum_v1.0.md](Ascend_Advanced_Reporting_and_Decision_Intelligence_Addendum_v1.0.md).
 
@@ -137,11 +137,11 @@ Each step follows the usual loop:
 |------|------|-----------|
 | R1 | Reports in the menu. Reports becomes a module with Basic reports and Your summaries (today's page); Advanced joins in R2. Basic reports from live records, with period and place filters and the free CSV export. | 0169 (one read-only function) |
 | R2 | The advanced report catalogue, grouped by question. Each report gets its ready, needs-data or thin status from real coverage. The three ways to buy go into the price book and are paid through the existing quote and Balance. The first report is Slow and non-moving stock, with "Mark as do not reorder". | 0170 (report SKUs, report runs, a do-not-reorder flag) |
-| R3 | The remaining Sales & Stock reports (restock, stock efficiency, sales performance, product performance), plus receivables. Business Decision Review, worked out by rules from the same records, with no AI. | maybe |
-| R4 | Products and setup, Bulk Setup part one: the five routes, upload with a free analysis (columns, duplicates, missing prices, pack sizes), saved mapping, capacity packs and quote, and recent setup jobs. | 0171 (setup jobs, mapping profiles, capacity) |
+| R3 | The remaining Sales & Stock reports (restock, stock efficiency, sales performance, product performance), plus receivables. Business Decision Review, worked out by rules from the same records, with no AI. | 0171 (five report functions, the review, passes on sale) |
+| R4 | Products and setup, Bulk Setup part one: the five routes, upload with a free analysis (columns, duplicates, missing prices, pack sizes), saved mapping, capacity packs and quote, and recent setup jobs. | 0172 (setup jobs, mapping profiles, capacity) |
 | R5 | Bulk Setup part two: review and manifest, import in resumable batches, the import report with stock reconciliation, and the link to the Counter setup. | maybe |
 | R6 | Supplier update: matching, cost changes with price rules, and conflicts. | maybe |
-| R7 | Services and billing: the Add tab rebuilt, the new package line-up, Customer Return from quote to draft to approved to running, Coming soon with "Tell me when", and the free basics' live use. | 0172 (packages, Tell me when) |
+| R7 | Services and billing: the Add tab rebuilt, the new package line-up, Customer Return from quote to draft to approved to running, Coming soon with "Tell me when", and the free basics' live use. | 0173 (packages, Tell me when) |
 | Later | The AI parts: AI Bulk Setup from photos and PDFs, Get ready to sell online, "Ask about this report", and One business question a day. Also the phone versions of Products and setup. | |
 
 ## Decisions for Collins
@@ -246,3 +246,45 @@ Screens checked at 1440px and 375px: nothing scrolls sideways, every control is 
 7. **"Ask about this report"** waits for the AI decision.
 8. **Slow stock needs about 60 days of sales**, otherwise the report says "Not enough history yet" and is not sold.
 9. **"Keep using basic reports"** puts the invitation away for 30 days on that device.
+
+## R3 results
+
+Built:
+- `0171_more_advanced_reports.sql`:
+  - both passes on sale (GHS 35 and GHS 80), and the review on its own at GHS 30 as drawn, with a review unit as a fifth pack capability (`settle_ascend_order` copied whole from 0170);
+  - `restock_figures(p)`, `stock_efficiency_figures(p)`, `sales_performance_figures(p)`, `product_performance_figures(p)`, `receivables_figures(p)` and `decision_review_figures(p)`;
+  - `make_report_run(p)` redefined for all seven reports and who covers what.
+- `components/reports/ReportViews.tsx`: the six report bodies, tables that stack into cards on the phone.
+- `lib/reports/views.ts`: labels, and the raw CSV for every report from the same kept figures.
+- The buy page lists its ways (one report, Sales & Stock, Complete) with prices; the catalogue's pass cards sell the passes.
+- The Basic tab's invitation now reads "Know what to restock, what to stop buying and where your money is tied up." and leads to Advanced reports.
+- Until 0171 is in, the six new reports read as coming and nothing about them sells, so nobody pays for a report that cannot be made.
+
+Local test on PGlite: 41/41.
+
+Live test before 0171: 15/15.
+
+Live test after 0171 (Collins ran it on 6 December): 33/33. It covered:
+- the catalogue with the passes on sale;
+- the Sales & Stock quote at GHS 35, paid from the Balance;
+- four reports made in the pass, while receivables and the review were refused under it;
+- each report's view and raw CSV;
+- the review at GHS 30 paid and made with its unit, and a review unit refused for receivables;
+- the place-limited accountant kept out.
+
+Receivables was then checked by buying Complete on the same test business.
+
+Screens checked at 1440px and 375px for all six reports and the catalogue: nothing scrolls sideways. The only control under 44px is the place switcher in the app's top bar, which is not part of R3.
+
+To carry into 0172: two wording slips in the review's stored text when a count is one ("ZZ Water are out", "1 expire within 30 days"). `decision_review_figures` will be redefined there with the singular forms.
+
+### Choices made while building
+
+1. **Both passes go on sale.** All five Sales & Stock reports now exist.
+2. **The review is GHS 30 on its own**, as drawn, or in Complete Business Intelligence. A one-report unit does not make a review, and a review unit makes nothing else.
+3. **Sales & Stock does not cover receivables or the review.** Those are in Complete only, as the design groups them.
+4. **The review picks its three priorities by rules**, from restock, overdue money, expiring stock, slow stock and a sales drop of 10% or more. Expired stock always comes first; the rest are ordered by the money each involves. Each says its evidence and what it is based on.
+5. **Money reads "partly included" and customers "left out"** in the review until Gross margin and Customer repeat analysis exist; the review says so.
+6. **Products added in the last 60 days are "too new to judge"** in Stock efficiency and are not counted as slow.
+7. **Restock pace is the last 30 days of sales**, with no forecasting; the suggestion fills 30 days after stock on order, or uses the product's own reorder quantity.
+

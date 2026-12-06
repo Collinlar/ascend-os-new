@@ -16,7 +16,7 @@ import { bankDetails, ghs, loadBilling } from "@/lib/billing/load";
 import { openQuote, type QuoteResult } from "@/lib/billing/quote";
 import { confirmOnlinePayment, onlinePaymentsReady } from "@/lib/billing/pay-online";
 import { dayLabel, todayInAccra } from "@/lib/reports/basic";
-import { covered, loadAccess, loadCoverage, loadRuns, percent, reportDef, statusOf } from "@/lib/reports/advanced";
+import { WAY_SKU, covered, liveDef, loadAccess, loadCoverage, loadRuns, percent, reportDef, singleOf, statusOf, waysFor, type Way } from "@/lib/reports/advanced";
 
 export const dynamic = "force-dynamic";
 
@@ -45,10 +45,10 @@ function Bar({ label, value, note }: { label: string; value: number; note?: stri
   );
 }
 
-export default async function AdvancedReportPage({ params, searchParams }: { params: { report: string }; searchParams: { place?: string; paid?: string } }) {
+export default async function AdvancedReportPage({ params, searchParams }: { params: { report: string }; searchParams: { place?: string; paid?: string; way?: string } }) {
   await checkPageAccess("/reports/advanced");
-  const def = reportDef(params.report);
-  if (!def) notFound();
+  const found = reportDef(params.report);
+  if (!found) notFound();
   const workspace = await currentWorkspace().catch(() => null);
   if (!workspace) redirect("/signin");
   const ctx = await resolveAuthority(workspace.personId, workspace.businessId).catch(() => null);
@@ -74,18 +74,24 @@ export default async function AdvancedReportPage({ params, searchParams }: { par
     loadRuns(workspace.businessId, scope, 50),
     loadBilling(workspace.businessId),
   ]);
+  const def = liveDef(found, access);
   const status = statusOf(def, coverage);
   const has = covered(def, access);
   const today = todayInAccra();
   const todays = runs.find((r) => r.reportKey === def.key && r.placeId === placeId && r.to === today);
-  const waiting = billing.orders.find((o) => o.status === "waiting" && o.sku === "report_single");
+  const one = singleOf(def, access);
+  const ways = waysFor(def).filter((w) => w === "one" || (w === "ss" ? access.prices.salesStockOnSale : access.prices.allOnSale));
+  const way: Way = ways.includes(searchParams.way as Way) ? (searchParams.way as Way) : "one";
+  const sku = way === "one" ? one.sku : WAY_SKU[way];
+  const REPORT_SKUS = ["report_single", "review_single", "reports_sales_stock_30d", "reports_all_30d"];
+  const waiting = billing.orders.find((o) => o.status === "waiting" && o.sku !== null && REPORT_SKUS.includes(o.sku));
   const canBuy = ctx.permissions.has("business.settings");
   const returnPath = `/reports/advanced/${def.key}`;
 
   let quoted: QuoteResult | null = null;
   if (def.released && status.kind === "ready" && !has && !todays && !waiting && access.ready && canBuy) {
     const m = await activeMembership<{ id: string; business_id: string }>(workspace.personId, "id, business_id");
-    quoted = m && m.business_id === workspace.businessId ? await openQuote(workspace.businessId, m.id, "report_single") : null;
+    quoted = m && m.business_id === workspace.businessId ? await openQuote(workspace.businessId, m.id, sku) : null;
   }
   const quote = quoted && quoted.ok ? quoted.quote : null;
   const bank = bankDetails();
@@ -230,7 +236,9 @@ export default async function AdvancedReportPage({ params, searchParams }: { par
               <p className="text-[13.5px] text-neutral-700">
                 {has === "pass"
                   ? "Make it as often as you need while the pass runs. Nothing more is charged."
-                  : `You have ${access.units} report${access.units === 1 ? "" : "s"} ready to make. Making this one uses one.`}
+                  : def.key === "review"
+                    ? `You have ${access.reviewUnits} review${access.reviewUnits === 1 ? "" : "s"} ready to make. Making this one uses one.`
+                    : `You have ${access.units} report${access.units === 1 ? "" : "s"} ready to make. Making this one uses one.`}
               </p>
               <MakeReport businessId={workspace.businessId} report={def.key} placeId={placeId} label="Make my report" />
             </section>
@@ -259,21 +267,30 @@ export default async function AdvancedReportPage({ params, searchParams }: { par
             <>
               <section className={card} aria-labelledby="choose">
                 <h3 id="choose" className="font-heading text-[16px] font-bold text-ink-heading">Choose</h3>
-                <div className="flex flex-col gap-2">
-                  <div className="flex items-center justify-between gap-3 rounded-[14px] border-[1.5px] border-teal-700 bg-teal-50 px-4 py-3">
-                    <span className="flex flex-col">
-                      <span className="text-[14px] font-bold text-ink">One report</span>
-                      <span className="text-[12.5px] text-neutral-600">{def.name}, this period</span>
-                    </span>
-                    <span className="num text-[14px] font-bold text-ink">{ghs(quote.amount)}</span>
-                  </div>
-                  <div className="flex items-center justify-between gap-3 rounded-[14px] border border-neutral-200 px-4 py-3">
-                    <span className="flex flex-col">
-                      <span className="text-[14px] font-semibold text-neutral-700">Sales &amp; Stock Intelligence</span>
-                      <span className="text-[12.5px] text-neutral-600">Opens when all 5 reports are ready</span>
-                    </span>
-                    <span className="num text-[14px] font-semibold text-neutral-600">{access.prices.salesStock !== null ? ghs(access.prices.salesStock) : ""}</span>
-                  </div>
+                <div className="flex flex-col gap-2" role="group" aria-label="Ways to get this report">
+                  {ways.map((w) => {
+                    const on = w === way;
+                    const [label, sub, price] =
+                      w === "one"
+                        ? [one.label, `${def.name}, this period`, one.price]
+                        : w === "ss"
+                          ? ["Sales & Stock Intelligence", "All 5 reports, refresh any time for 30 days", access.prices.salesStock]
+                          : ["Complete Business Intelligence", "Every released report for 30 days", access.prices.all];
+                    return (
+                      <Link
+                        key={w}
+                        href={`/reports/advanced/${def.key}?way=${w}${placeId ? `&place=${placeId}` : ""}`}
+                        aria-current={on ? "true" : undefined}
+                        className={`tap flex min-h-[56px] items-center justify-between gap-3 rounded-[14px] px-4 py-3 ${on ? "border-[1.5px] border-teal-700 bg-teal-50" : "border border-neutral-200 hover:border-teal-brand"}`}
+                      >
+                        <span className="flex flex-col">
+                          <span className="text-[14px] font-bold text-ink">{label}</span>
+                          <span className="text-[12.5px] text-neutral-600">{sub}</span>
+                        </span>
+                        <span className="num flex-none text-[14px] font-bold text-ink">{price !== null ? ghs(price) : ""}</span>
+                      </Link>
+                    );
+                  })}
                 </div>
               </section>
               <QuoteSheet
@@ -281,8 +298,11 @@ export default async function AdvancedReportPage({ params, searchParams }: { par
                 quote={{
                   id: quote.id,
                   reference: quote.reference,
-                  title: `${def.name} quote`,
-                  lines: [{ label: `One report: ${def.name}`, amount: quote.amount, detail: `${placeName}, ${coverage ? `${dayLabel(coverage.from)} to ${dayLabel(coverage.to)}` : "last 90 days"}` }],
+                  title: way === "one" ? `${def.name} quote` : `${quote.description.replace(/, 30 days$/, "")} quote`,
+                  lines:
+                    way === "one"
+                      ? [{ label: `${one.label}: ${def.name}`, amount: quote.amount, detail: `${placeName}, ${coverage ? `${dayLabel(coverage.from)} to ${dayLabel(coverage.to)}` : "last 90 days"}` }]
+                      : quote.lines,
                   amount: quote.amount,
                   heldUntil: quote.heldUntil,
                   terms: quote.terms,

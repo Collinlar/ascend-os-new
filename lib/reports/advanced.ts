@@ -33,15 +33,15 @@ export const GROUPS: Array<{ key: GroupKey; name: string }> = [
 ];
 
 export const REPORTS: ReportDef[] = [
-  { key: "restock", group: "stock", name: "Replenishment priorities", question: "What should I restock?", detail: "Fast sellers that will run out soon at your current pace.", released: false, salesStock: true },
+  { key: "restock", group: "stock", name: "Replenishment priorities", question: "What should I restock?", detail: "Fast sellers that will run out soon at your current pace.", released: true, salesStock: true },
   { key: "slow_stock", group: "stock", name: "Slow and non-moving stock", question: "What should I stop buying?", detail: "Products that have not sold in 60 days or more while in stock, sorted by money tied up.", released: true, salesStock: true },
-  { key: "tied_up", group: "stock", name: "Stock efficiency", question: "Where is my money tied up?", detail: "Stock value against what each product earns you.", released: false, salesStock: true },
-  { key: "sales", group: "sales", name: "Sales performance", question: "How are my sales really moving?", detail: "Sales against the period before, by day, hour and channel.", released: false, salesStock: true },
-  { key: "products", group: "sales", name: "Product performance", question: "Which products carry my business?", detail: "Your best and weakest products by money and by units.", released: false, salesStock: true },
+  { key: "tied_up", group: "stock", name: "Stock efficiency", question: "Where is my money tied up?", detail: "Stock value against what each product earns you.", released: true, salesStock: true },
+  { key: "sales", group: "sales", name: "Sales performance", question: "How are my sales really moving?", detail: "Sales against the period before, by day, hour and channel.", released: true, salesStock: true },
+  { key: "products", group: "sales", name: "Product performance", question: "Which products carry my business?", detail: "Your best and weakest products by money and by units.", released: true, salesStock: true },
   { key: "margin", group: "money", name: "Gross margin by item", question: "What do I really make on each product?", detail: "Selling price against cost, product by product.", released: false, salesStock: false },
-  { key: "owed", group: "money", name: "Receivables analysis", question: "Who owes me, and for how long?", detail: "Unpaid invoices by age and by customer.", released: false, salesStock: false },
+  { key: "owed", group: "money", name: "Receivables analysis", question: "Who owes me, and for how long?", detail: "Unpaid invoices by age and by customer.", released: true, salesStock: false },
   { key: "repeat", group: "customers", name: "Customer repeat analysis", question: "Are my customers coming back?", detail: "How many buy again, and how soon.", released: false, salesStock: false },
-  { key: "review", group: "together", name: "Business Decision Review", question: "What should I do first this week?", detail: "Three priorities, each with its evidence and one action.", released: false, salesStock: false },
+  { key: "review", group: "together", name: "Business Decision Review", question: "What should I do first this week?", detail: "Three priorities, each with its evidence and one action.", released: true, salesStock: false },
 ];
 
 export const reportDef = (key: string) => REPORTS.find((r) => r.key === key) ?? null;
@@ -141,8 +141,10 @@ export interface Access {
   pass: { key: "reports_sales_stock" | "reports_all"; name: string; until: string | null } | null;
   /** Single report units bought and not used. */
   units: number;
-  /** One report bought for this price, and the passes when they are sold. */
-  prices: { single: number | null; salesStock: number | null; all: number | null; salesStockOnSale: boolean; allOnSale: boolean };
+  /** Business Decision Review units bought and not used. */
+  reviewUnits: number;
+  /** One report, one review, and the passes when they are sold. */
+  prices: { single: number | null; review: number | null; salesStock: number | null; all: number | null; salesStockOnSale: boolean; allOnSale: boolean };
   ready: boolean;
 }
 
@@ -151,7 +153,7 @@ const PASS_NAME = { reports_all: "Complete Business Intelligence", reports_sales
 export async function loadAccess(businessId: string): Promise<Access> {
   const db = supabaseServer();
   const nowIso = new Date().toISOString();
-  const [ents, units, book] = await Promise.all([
+  const [ents, units, reviewUnits, book] = await Promise.all([
     db
       .from("entitlement")
       .select("product_set_key, expires_at, grace_until")
@@ -160,7 +162,8 @@ export async function loadAccess(businessId: string): Promise<Access> {
       .in("status", ["active", "grace"])
       .lte("starts_at", nowIso),
     db.rpc("units_left", { p_business: businessId, p_capability: "report_run" }),
-    db.from("price_book_entry").select("sku, amount, offer_mode").in("sku", ["report_single", "reports_sales_stock_30d", "reports_all_30d"]).eq("active", true).eq("country_code", "GH"),
+    db.rpc("units_left", { p_business: businessId, p_capability: "review_run" }),
+    db.from("price_book_entry").select("sku, amount, offer_mode").in("sku", ["report_single", "review_single", "reports_sales_stock_30d", "reports_all_30d"]).eq("active", true).eq("country_code", "GH"),
   ]);
   const live = ((ents.data ?? []) as Array<{ product_set_key: "reports_sales_stock" | "reports_all"; expires_at: string | null; grace_until: string | null }>).filter(
     (e) => !e.expires_at || e.expires_at > nowIso || (e.grace_until !== null && e.grace_until > nowIso)
@@ -170,8 +173,10 @@ export async function loadAccess(businessId: string): Promise<Access> {
   return {
     pass: best ? { key: best.product_set_key, name: PASS_NAME[best.product_set_key], until: live.filter((e) => e.product_set_key === best.product_set_key).map((e) => e.expires_at).sort().pop() ?? null } : null,
     units: units.error ? 0 : num(units.data),
+    reviewUnits: reviewUnits.error ? 0 : num(reviewUnits.data),
     prices: {
       single: entry("report_single") ? num(entry("report_single")!.amount) : null,
+      review: entry("review_single") ? num(entry("review_single")!.amount) : null,
       salesStock: entry("reports_sales_stock_30d") ? num(entry("reports_sales_stock_30d")!.amount) : null,
       all: entry("reports_all_30d") ? num(entry("reports_all_30d")!.amount) : null,
       salesStockOnSale: entry("reports_sales_stock_30d")?.offer_mode === "buy",
@@ -184,9 +189,32 @@ export async function loadAccess(businessId: string): Promise<Access> {
 /** Whether a report is covered right now without paying again. */
 export function covered(def: ReportDef, a: Access): "pass" | "unit" | null {
   if (a.pass && (a.pass.key === "reports_all" || def.salesStock)) return "pass";
-  if (a.units > 0) return "unit";
+  if (def.key === "review" ? a.reviewUnits > 0 : a.units > 0) return "unit";
   return null;
 }
+
+/** What buying one of this report costs, and its price book entry. */
+export function singleOf(def: ReportDef, a: Access): { sku: string; price: number | null; label: string } {
+  return def.key === "review"
+    ? { sku: "review_single", price: a.prices.review, label: "One review" }
+    : { sku: "report_single", price: a.prices.single, label: "One report" };
+}
+
+/** The reports added in R3 open once their database update (0171) is in;
+ *  its review price is the sign. Before that they read as coming, so
+ *  nobody pays for a report that cannot be made yet. */
+export function liveDef(def: ReportDef, a: Access): ReportDef {
+  return def.released && def.key !== "slow_stock" && a.prices.review === null ? { ...def, released: false } : def;
+}
+
+export type Way = "one" | "ss" | "all";
+
+/** The ways this report can be bought: Sales & Stock covers only its five. */
+export function waysFor(def: ReportDef): Way[] {
+  return def.salesStock ? ["one", "ss", "all"] : ["one", "all"];
+}
+
+export const WAY_SKU: Record<Exclude<Way, "one">, string> = { ss: "reports_sales_stock_30d", all: "reports_all_30d" };
 
 export interface SlowRow {
   itemId: string;

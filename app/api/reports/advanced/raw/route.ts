@@ -8,7 +8,8 @@ import { currentPersonId } from "@/lib/auth/session";
 import { activeMembership } from "@/lib/auth/active-business";
 import { resolveAuthority } from "@/lib/authority/context";
 import { withAuthority } from "@/lib/authority/with-authority";
-import { ACTION_LABEL, loadRun, toSlow } from "@/lib/reports/advanced";
+import { loadRun } from "@/lib/reports/advanced";
+import { rawTable } from "@/lib/reports/views";
 
 export const dynamic = "force-dynamic";
 
@@ -32,16 +33,9 @@ async function handleGET(request: NextRequest) {
   if (!run || (scope && (!run.placeId || !scope.includes(run.placeId)))) {
     return NextResponse.json({ error: "We could not find that report." }, { status: 404 });
   }
-  const f = toSlow(run.figures);
-  const rows = [["Product", "In stock", "Last sold", "Sold, 90 days", "Cost each (GHS)", "At cost (GHS)", "What to check", "Do not reorder"].join(",")];
-  for (const r of f.rows) {
-    rows.push(
-      [r.name, r.onHand, r.lastSold ? r.lastSold.slice(0, 10) : "No sale in the last year", r.sold90, r.cost ?? "No cost", r.value ?? "", ACTION_LABEL[r.action], r.doNotReorder ? "Yes" : ""]
-        .map(cell)
-        .join(",")
-    );
-  }
-  const name = `ascend-slow-stock-${run.from}-to-${run.to}.csv`;
+  const t = rawTable(run);
+  const rows = t.rows.map((r) => r.map(cell).join(","));
+  const name = `ascend-${t.name}-${run.from}-to-${run.to}.csv`;
   return new NextResponse("﻿" + rows.join("\r\n") + "\r\n", {
     headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="${name}"`, "cache-control": "no-store" },
   });

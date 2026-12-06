@@ -5,6 +5,7 @@ import { EmptyState } from "@/components/shell/Page";
 import { Icon } from "@/components/shell/icons";
 import { ghsExact } from "@/components/commercial/Kit";
 import { PrintReport, SlowStockList, type ReviewRow } from "@/components/reports/AdvancedActions";
+import { ReportBody } from "@/components/reports/ReportViews";
 import { MODULES, reportsTabs } from "@/lib/nav/modules";
 import { currentWorkspace } from "@/lib/nav/workspace";
 import { checkPageAccess } from "@/lib/authority/page";
@@ -15,8 +16,9 @@ import { ACTION_LABEL, PASS_LABEL, loadRun, reportDef, toSlow } from "@/lib/repo
 
 export const dynamic = "force-dynamic";
 
-// A report: Slow and non-moving stock (round 8, R2), from the December design
-// (Ascend Reports, screen 74). Its sources, coverage and any sales not yet
+// A kept advanced report (round 8, R2 and R3), from the December design
+// (Ascend Reports, screen 74 and after). Slow and non-moving stock is drawn
+// here; the others come from components/reports/ReportViews. Its sources, coverage and any sales not yet
 // sent are stated first; then the findings and the products to review,
 // sorted by money tied up; free actions before optional ones; and what the
 // report cannot tell you. The figures are the ones kept when it was made, so
@@ -49,20 +51,22 @@ export default async function ReportViewPage({ params }: { params: { id: string 
   const scope = ctx.locationScope && ctx.locationScope.length > 0 ? ctx.locationScope : null;
   if (!run || (scope && (!run.placeId || !scope.includes(run.placeId)))) notFound();
   const def = reportDef(run.reportKey);
-  if (!def || run.reportKey !== "slow_stock") notFound();
+  if (!def || !def.released) notFound();
+  const slow = run.reportKey === "slow_stock";
+  const stockReport = slow || run.reportKey === "restock" || run.reportKey === "tied_up";
 
-  const f = toSlow(run.figures);
+  const f = toSlow(slow ? run.figures : {});
   const c = run.coverage;
   const places = workspace.places;
   const placeName = run.placeId ? places.find((p) => p.id === run.placeId)?.name ?? "A place" : places.length > 1 ? "All places" : places[0]?.name ?? "Your business";
   const made = new Date(run.createdAt);
   const madeLabel = `${made.toLocaleDateString("en-GB", { timeZone: "Africa/Accra", day: "numeric", month: "short" })}, ${made.toLocaleTimeString("en-GB", { timeZone: "Africa/Accra", hour: "2-digit", minute: "2-digit" })}`;
-  const from = run.paidBy === "pass" && run.passKey ? `In your ${PASS_LABEL[run.passKey] ?? "pass"}` : "Bought as one report";
+  const from = run.paidBy === "pass" && run.passKey ? `In your ${PASS_LABEL[run.passKey] ?? "pass"}` : run.reportKey === "review" ? "Bought as one review" : "Bought as one report";
   const canMark = ctx.permissions.has("inventory.manage");
 
   // Whether each product is marked now, not when the report was made.
   const ids = f.rows.map((r) => r.itemId);
-  const { data: flags } = ids.length
+  const { data: flags } = slow && ids.length
     ? await supabaseServer().from("catalogue_item").select("id, do_not_reorder").eq("business_id", workspace.businessId).in("id", ids)
     : { data: [] as Array<{ id: string; do_not_reorder: boolean }> };
   const marked = new Set(((flags ?? []) as Array<{ id: string; do_not_reorder: boolean }>).filter((x) => x.do_not_reorder).map((x) => x.id));
@@ -106,8 +110,11 @@ export default async function ReportViewPage({ params }: { params: { id: string 
             </div>
           </div>
           <p className="flex flex-wrap gap-x-2 gap-y-1 text-[13px] text-neutral-700">
-            <span>Based on {c.lines.toLocaleString("en-GB")} sales line{c.lines === 1 ? "" : "s"} and {c.movements.toLocaleString("en-GB")} stock movement{c.movements === 1 ? "" : "s"}.</span>
-            <span>Value figures cover {c.productsWithCost.toLocaleString("en-GB")} of {products.toLocaleString("en-GB")} products (those with a cost).</span>
+            {run.reportKey !== "owed" && <span>Based on {c.lines.toLocaleString("en-GB")} sales line{c.lines === 1 ? "" : "s"} and {c.movements.toLocaleString("en-GB")} stock movement{c.movements === 1 ? "" : "s"}.</span>}
+            {run.reportKey === "owed" ? (
+              <span>Based on your open invoices and sales on credit, after payments and credit notes.</span>
+            ) : null}
+            {stockReport && <span>Value figures cover {c.productsWithCost.toLocaleString("en-GB")} of {products.toLocaleString("en-GB")} products (those with a cost).</span>}
           </p>
           {c.unsent.length > 0 && (
             <p role="status" className="flex items-start gap-2 rounded-[12px] bg-gold-100 px-3.5 py-2.5 text-[13px] text-gold-700">
@@ -119,6 +126,10 @@ export default async function ReportViewPage({ params }: { params: { id: string 
           )}
         </section>
 
+        {!slow && <ReportBody run={run} multiPlace={places.length > 1} missingCosts={Math.max(0, products - c.productsWithCost)} />}
+
+        {slow && (
+        <>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {(
             [
@@ -187,6 +198,8 @@ export default async function ReportViewPage({ params }: { params: { id: string 
             This shows what sold, not why. A product with no sales may have been out of stock, hidden or new; those are marked or left out. Money tied up is at cost, not what you would get if you sold it. Products with no cost are listed but not valued.
           </p>
         </section>
+        </>
+        )}
       </div>
     </ModulePage>
   );

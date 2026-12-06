@@ -9,7 +9,7 @@ import { checkPageAccess } from "@/lib/authority/page";
 import { resolveAuthority } from "@/lib/authority/context";
 import { ghs } from "@/lib/billing/load";
 import { dayLabel } from "@/lib/reports/basic";
-import { GROUPS, REPORTS, covered, loadAccess, loadCoverage, loadRuns, reportDef, statusOf, type Status } from "@/lib/reports/advanced";
+import { GROUPS, REPORTS, covered, liveDef, loadAccess, loadCoverage, loadRuns, reportDef, singleOf, statusOf, type Status } from "@/lib/reports/advanced";
 
 export const dynamic = "force-dynamic";
 
@@ -55,16 +55,18 @@ export default async function AdvancedReportsPage({ searchParams }: { searchPara
     );
   }
 
-  const withStatus = REPORTS.map((r) => ({ def: r, status: statusOf(r, coverage) }));
+  const withStatus = REPORTS.map((r) => liveDef(r, access)).map((r) => ({ def: r, status: statusOf(r, coverage) }));
   // The less ready reports are folded away (design: "More reports when your
   // data is ready").
   const later = withStatus.filter((r) => r.status.kind === "thin");
   const shown = withStatus.filter((r) => r.status.kind !== "thin");
   const accessLine = access.pass
     ? `${access.pass.name}${access.pass.until ? ` until ${dayLabel(access.pass.until.slice(0, 10), true)}` : ""}`
-    : access.units > 0
-      ? `${access.units} report${access.units === 1 ? "" : "s"} paid, ready to make`
+    : access.units + access.reviewUnits > 0
+      ? [access.units > 0 ? `${access.units} report${access.units === 1 ? "" : "s"}` : "", access.reviewUnits > 0 ? `${access.reviewUnits} review${access.reviewUnits === 1 ? "" : "s"}` : ""].filter(Boolean).join(" and ") + " paid, ready to make"
       : "Nothing bought. Basic reports stay free.";
+  // A pass is bought from a report the records can support now.
+  const readyFor = (pass: "ss" | "all") => withStatus.find((r) => r.def.released && r.status.kind === "ready" && (pass === "all" || r.def.salesStock))?.def.key ?? null;
 
   return (
     <ModulePage identity={MODULES.reports} tabs={reportsTabs("/reports/advanced")}>
@@ -133,7 +135,7 @@ export default async function AdvancedReportsPage({ searchParams }: { searchPara
                         ) : (
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <span className="text-[12.5px] text-neutral-600">
-                              {has === "pass" ? `In your ${access.pass?.name}` : has === "unit" ? "Paid, ready to make" : access.prices.single !== null ? `${ghs(access.prices.single)} for one report` : ""}
+                              {has === "pass" ? `In your ${access.pass?.name}` : has === "unit" ? "Paid, ready to make" : singleOf(def, access).price !== null ? `${ghs(singleOf(def, access).price as number)} on its own, or in a pass` : ""}
                             </span>
                             <Link
                               href={`/reports/advanced/${def.key}${placeId ? `?place=${placeId}` : ""}`}
@@ -201,11 +203,9 @@ export default async function AdvancedReportsPage({ searchParams }: { searchPara
           <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
             <div className="flex flex-col gap-1 rounded-[14px] border-[1.5px] border-teal-700 px-4 py-3">
               <span className="text-[14px] font-bold text-ink">One report</span>
-              <span className="text-[12.5px] text-neutral-600">Slow and non-moving stock, one place, the last 90 days</span>
+              <span className="text-[12.5px] text-neutral-600">Any one report, one place, the last 90 days. Business Decision Review is {access.prices.review !== null ? ghs(access.prices.review) : "priced"} on its own.</span>
               <span className="num mt-1 font-heading text-[20px] font-bold text-ink-heading">{access.prices.single !== null ? ghs(access.prices.single) : ""}</span>
-              <Link href={`/reports/advanced/slow_stock${placeId ? `?place=${placeId}` : ""}`} className="tap mt-1 inline-flex min-h-[44px] items-center text-[13.5px] font-bold text-teal-700 hover:text-teal-800">
-                See what it would show
-              </Link>
+              <span className="mt-1 text-[12.5px] text-neutral-600">Choose a report above.</span>
             </div>
             {(
               [
@@ -219,7 +219,20 @@ export default async function AdvancedReportsPage({ searchParams }: { searchPara
                 <span className="num mt-1 font-heading text-[20px] font-bold text-ink-heading">
                   {price !== null ? ghs(price) : ""} <span className="text-[12.5px] font-semibold text-neutral-600">for 30 days</span>
                 </span>
-                <span className="mt-1 text-[12.5px] font-semibold text-neutral-500">{onSale ? "On sale" : "Opens when its reports are ready. Nothing to buy yet."}</span>
+                {!onSale ? (
+                  <span className="mt-1 text-[12.5px] font-semibold text-neutral-500">Opens when its reports are ready. Nothing to buy yet.</span>
+                ) : access.pass && (access.pass.key === "reports_all" || n.startsWith("Sales")) ? (
+                  <span className="mt-1 text-[12.5px] font-semibold text-success-ink">You have it</span>
+                ) : readyFor(n.startsWith("Sales") ? "ss" : "all") ? (
+                  <Link
+                    href={`/reports/advanced/${readyFor(n.startsWith("Sales") ? "ss" : "all")}?way=${n.startsWith("Sales") ? "ss" : "all"}${placeId ? `&place=${placeId}` : ""}`}
+                    className="tap mt-1 inline-flex min-h-[44px] items-center text-[13.5px] font-bold text-teal-700 hover:text-teal-800"
+                  >
+                    Get {n.startsWith("Sales") ? "Sales & Stock" : "Complete"} for 30 days
+                  </Link>
+                ) : (
+                  <span className="mt-1 text-[12.5px] text-neutral-600">Your records are not ready for these reports yet.</span>
+                )}
               </div>
             ))}
           </div>

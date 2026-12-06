@@ -65,7 +65,7 @@ async function handlePOST(request: NextRequest) {
       const denied = deniedByDatabase(error);
       if (denied) return denied;
       if (/not_covered/.test(error.message)) return NextResponse.json({ error: "This report is not paid for yet. Nothing was charged." }, { status: 402 });
-      if (/function .* does not exist|Could not find the function/.test(error.message)) return NextResponse.json({ error: "Advanced reports switch on after this week's update." }, { status: 503 });
+      if (/function .* does not exist|Could not find the function|report_not_available/.test(error.message)) return NextResponse.json({ error: "Advanced reports switch on after this week's update." }, { status: 503 });
       return NextResponse.json({ error: "We could not make your report just now. Nothing was used. Try again in a moment." }, { status: 503 });
     }
     const r = data as { id: string; existing: boolean; paid_by: string };
