@@ -64,7 +64,7 @@ export interface Left {
 export interface Review {
   rows: ManifestRow[];
   /** No price yet; stock is in pieces where the file gives a pack size, carton when the owner must give one. */
-  missing: Array<{ line: number; name: string; sku: string; cost: number | null; stock: number | null; carton: boolean }>;
+  missing: Array<{ line: number; name: string; sku: string; barcode?: string; category?: string; cost: number | null; stock: number | null; carton: boolean }>;
   held: Left[];
   groups: DupGroup[];
   skipped: Left[];
@@ -200,7 +200,7 @@ export function buildReview(headers: string[], cells: string[][], mapping: Mappi
     }
     if (price === null) {
       if (d.skipMissing) out.held.push({ line, name, why: "Waiting for a price, add it by hand" });
-      else out.missing.push({ line, name, sku, cost: cost as number | null, stock: qty === null ? null : (qty as number) * (fileSize ?? 1), carton: carton && fileSize === null });
+      else out.missing.push({ line, name, sku, barcode, category: cat, cost: cost as number | null, stock: qty === null ? null : (qty as number) * (fileSize ?? 1), carton: carton && fileSize === null });
       continue;
     }
 

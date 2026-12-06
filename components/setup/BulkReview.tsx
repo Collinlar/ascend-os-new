@@ -21,7 +21,7 @@ export interface ReviewProps {
   businessId: string;
   jobId: string;
   base: number;
-  missing: Array<{ line: number; name: string; sku: string; cost: number | null; stock: number | null; carton: boolean }>;
+  missing: Array<{ line: number; name: string; sku: string; barcode?: string; category?: string; cost: number | null; stock: number | null; carton: boolean }>;
   missingTotal: number;
   groups: Array<{ key: string; label: string; rows: Array<{ line: number; name: string; price: number | null; stock: number | null; carton: boolean }>; keep: number }>;
   sameGroups: number;
@@ -38,6 +38,23 @@ export interface ReviewProps {
   placeId: string;
   hasStock: boolean;
   canStock: boolean;
+  /** Choices saved part-way, on this device or another. */
+  initial?: Decisions;
+}
+
+/** Saves the review part-way, so the phone and the computer carry on from the same place. */
+export async function saveDraft(businessId: string, jobId: string, decisions: Decisions): Promise<boolean> {
+  try {
+    const res = await fetch("/api/setup", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ action: "save_draft", businessId, jobId, decisions }),
+      signal: AbortSignal.timeout(20000),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
 }
 
 // The phone's own clock, as a datetime-local value (Accra is UTC+0).
@@ -48,11 +65,11 @@ function localNow(): string {
 
 export function ReviewForm(p: ReviewProps) {
   const router = useRouter();
-  const [prices, setPrices] = useState<Record<string, string>>({});
-  const [keep, setKeep] = useState<Record<string, number>>({});
-  const [packMode, setPackMode] = useState<"size" | "as_is" | null>(null);
-  const [packSize, setPackSize] = useState("");
-  const [skipMissing, setSkipMissing] = useState(false);
+  const [prices, setPrices] = useState<Record<string, string>>(p.initial?.prices ?? {});
+  const [keep, setKeep] = useState<Record<string, number>>(p.initial?.keep ?? {});
+  const [packMode, setPackMode] = useState<"size" | "as_is" | null>(p.initial?.pack.mode ?? null);
+  const [packSize, setPackSize] = useState(p.initial?.pack.size ? String(p.initial.pack.size) : "");
+  const [skipMissing, setSkipMissing] = useState(p.initial?.skipMissing ?? false);
   // Set after the page loads, so the server and the phone agree on the first render.
   const [cutoff, setCutoff] = useState("");
   const [nowMax, setNowMax] = useState<string | undefined>(undefined);
@@ -65,6 +82,26 @@ export function ReviewForm(p: ReviewProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [capacityShort, setCapacityShort] = useState(false);
+
+  // Keep the choices so far, a moment after the last change.
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    const t = setTimeout(() => {
+      const sz = Number(packSize);
+      void saveDraft(p.businessId, p.jobId, {
+        prices,
+        keep,
+        pack: packMode === "size" && Number.isInteger(sz) && sz >= 2 ? { mode: "size", size: sz } : packMode === "as_is" ? { mode: "as_is", size: null } : { mode: null, size: null },
+        skipMissing,
+        cutoff: null,
+      });
+    }, 1200);
+    return () => clearTimeout(t);
+  }, [prices, keep, packMode, packSize, skipMissing, p.businessId, p.jobId]);
 
   const pricedRows = useMemo(() => p.missing.filter((m) => {
     const v = prices[String(m.line)];

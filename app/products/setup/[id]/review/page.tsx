@@ -3,13 +3,13 @@ import { notFound, redirect } from "next/navigation";
 import { ModulePage } from "@/components/shell/Module";
 import { EmptyState } from "@/components/shell/Page";
 import { Icon } from "@/components/shell/icons";
-import { ReviewForm } from "@/components/setup/BulkReview";
+import { ReviewScreen } from "@/components/setup/PhoneReview";
 import { MODULES, setupTabs } from "@/lib/nav/modules";
 import { currentWorkspace } from "@/lib/nav/workspace";
 import { checkPageAccess } from "@/lib/authority/page";
 import { resolveAuthority } from "@/lib/authority/context";
 import { catalogueOf, loadJob, loadJobCells, loadSetupAccess } from "@/lib/setup/load";
-import { NO_DECISIONS, buildReview } from "@/lib/setup/review";
+import { NO_DECISIONS, buildReview, cleanDecisions } from "@/lib/setup/review";
 
 export const dynamic = "force-dynamic";
 
@@ -67,7 +67,11 @@ export default async function SetupReviewPage({ params }: { params: { id: string
           <h2 className="font-heading text-[22px] font-bold leading-tight text-ink-heading">Nothing is live yet. Check what needs you, then approve.</h2>
           <p className="text-[13.5px] text-neutral-700">Your products go to the Counter and Mobile POS the moment the import finishes. Capacity is only used for products that come in.</p>
         </section>
-        <ReviewForm
+        <ReviewScreen
+          reference={job.reference}
+          fileName={job.fileName ?? "Your file"}
+          placesWithStock={job.locationId ? 1 : places.length}
+          initial={job.draft ? cleanDecisions(job.draft) : undefined}
           businessId={workspace.businessId}
           jobId={job.id}
           base={rv.rows.length}

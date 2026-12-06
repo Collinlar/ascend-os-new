@@ -93,13 +93,15 @@ export interface SetupJob {
   analysis: Analysis | null;
   capacityNeeded: number;
   createdAt: string;
+  /** The review choices saved before approval (phone or computer), raw. */
+  draft: unknown;
 }
 
 export async function loadJob(businessId: string, id: string): Promise<SetupJob | null> {
   if (!/^[0-9a-f-]{36}$/.test(id)) return null;
   const { data, error } = await supabaseServer()
     .from("setup_job")
-    .select("id, reference, status, file_name, file_bytes, location_id, headers, mapping, analysis, capacity_needed, created_at")
+    .select("id, reference, status, file_name, file_bytes, location_id, headers, mapping, analysis, capacity_needed, created_at, decisions")
     .eq("business_id", businessId)
     .eq("id", id)
     .maybeSingle();
@@ -117,6 +119,7 @@ export async function loadJob(businessId: string, id: string): Promise<SetupJob 
     analysis: a && typeof a === "object" && "products" in a ? a : null,
     capacityNeeded: num(data.capacity_needed),
     createdAt: data.created_at,
+    draft: data.decisions ?? null,
   };
 }
 

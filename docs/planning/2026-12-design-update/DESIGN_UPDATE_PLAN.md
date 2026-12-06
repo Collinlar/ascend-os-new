@@ -526,3 +526,14 @@ Collins saw the old photo page when adding products: the new Products and setup 
 - **A bug fixed on the way:** saving a product and asking for photo suggestions required the Shop (`shop.storefront`), so a POS-only business could not add a product from the photo page either. Both now need `catalogue.core`, which every selling business holds.
 - Tested on live with a POS-only ZZ business: the menu, Home's buttons, the form refusing "abc" as a price, two products saved (GHS 45.50 and no price), both in Products, both hidden from the Shop; 375px and 1440px clean. Cleaned up.
 - Still not built, as planned: the phone versions of Products and setup (screens 28 to 32) and the AI parts (AI Bulk Setup from photos and PDFs, Get ready to sell online).
+
+## Products and setup on the phone (screens 28 to 32)
+
+Built into the web app below tablet width, where merchants use Ascend on a phone today (the Expo app in `mobile/` is still at Phase 0). No migration.
+
+- **Add products (28):** the five routes as rows you tap, free first (Add one at a time, Standard template, Bulk Setup, From product photos, Let Ascend do it), a short headline, and "Big file with duplicates or stock for several places? Start here and finish on a computer. It is the same job."
+- **Review products (31):** products without a price one at a time: row and SKU, name, category, barcode, cost, opening stock, the price box, Skip or Save price, next, and how many are left. Then Ready to approve (with "Approve without the N and price them later" and "Price the N I skipped"), approved from the phone with the stock counted as of now.
+- **Finish on a computer (32):** when duplicates with different prices, cartons without a pack size or more prices than the phone shows are left: the job reference, prices set on the phone, what is left for the computer, the capacity, "Send me the link" (the phone's share sheet, or the link copied) and "Keep going on this phone" (the full review).
+- **Saved part-way:** a new `save_draft` action keeps the review's choices in `setup_job.decisions` before approval (the column from 0173, read by nothing before approval). The phone saves each price as it is set; the computer review saves a moment after each change. Either opens where the other stopped.
+- From product photos (29) is the Smart Setup page that works today; the Bulk Setup job page (30) already reads well at 375px.
+- Tested on live with a ZZ business: two prices set and skipped on the phone, the page reloaded and carried on, the computer review showed the phone's price, the rest priced and approved from the phone (3 in, 66 units reconciled, capacity 250 to 247); a file with a duplicate at two prices handed over to the computer, and Keep going on this phone kept the price and offered the duplicate choice; 375px clean. Cleaned up.

@@ -21,7 +21,7 @@ import { buildReview, cleanDecisions, summaryOf } from "@/lib/setup/review";
 export const dynamic = "force-dynamic";
 
 interface Body {
-  action?: "analyse" | "remap" | "cancel" | "approve" | "import_batch" | "supplier_update";
+  action?: "analyse" | "remap" | "cancel" | "approve" | "import_batch" | "supplier_update" | "save_draft";
   decisions?: unknown;
   rule?: string;
   partial?: boolean;
@@ -157,6 +157,24 @@ async function handlePOST(request: NextRequest) {
       return NextResponse.json({ error: msg === "Bulk Setup switches on after this week's update." ? "Supplier updates switch on after this week's update." : msg }, { status });
     }
     return NextResponse.json(data);
+  }
+
+  // Saving the review part-way (round 8, phone): the prices and choices so
+  // far, so the phone and the computer carry on from the same place. Only
+  // before approval; approving writes its own decisions.
+  if (body.action === "save_draft") {
+    if (!body.jobId) return NextResponse.json({ error: "We could not tell which setup job." }, { status: 422 });
+    const decisions = cleanDecisions(body.decisions);
+    const { data: saved, error: serr } = await db
+      .from("setup_job")
+      .update({ decisions })
+      .eq("business_id", business)
+      .eq("id", body.jobId)
+      .eq("status", "analysed")
+      .select("id");
+    if (serr) return NextResponse.json({ error: "We could not save that just now. Your prices are still on this screen. Tap again." }, { status: 500 });
+    if (!saved || saved.length === 0) return NextResponse.json({ error: "That setup job was already approved." }, { status: 409 });
+    return NextResponse.json({ saved: Object.keys(decisions.prices).length });
   }
 
   if (body.action === "approve") {

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ModulePage } from "@/components/shell/Module";
 import { EmptyState } from "@/components/shell/Page";
+import { Icon, type IconName } from "@/components/shell/icons";
 import { SetupDrop } from "@/components/setup/BulkSetup";
 import { MODULES, setupTabs } from "@/lib/nav/modules";
 import { currentWorkspace } from "@/lib/nav/workspace";
@@ -79,6 +80,14 @@ export default async function SetupPage() {
     },
   ];
 
+  const phoneRoutes: Array<{ title: string; detail: string; price: string; href: string; icon: IconName; best?: boolean }> = [
+    { title: "Add one at a time", detail: "On this phone, any time", price: "Free", href: "/products/add?way=hand", icon: "plus" },
+    { title: "Standard template", detail: "Fill it in, upload it, match the columns yourself", price: "Free", href: "/products/import", icon: "download" },
+    { title: "Bulk Setup", detail: "Any POS export or spreadsheet, checked for you", price: from !== null ? `From ${ghs(from)}` : "Soon", href: "#drop", icon: "file", best: true },
+    { title: "From product photos", detail: "You review every product before it is saved", price: access.smartLeft > 0 ? `${access.smartLeft} left` : "Per product", href: "/products/add", icon: "camera" },
+    ...(canAsk ? [{ title: "Let Ascend do it", detail: "A specialist moves your records", price: "Quote", href: "/billing/ask/setup_migration?from=T02", icon: "users" as IconName }] : []),
+  ];
+
   return (
     <ModulePage identity={MODULES.setup} tabs={setupTabs(workspace.capabilities, "add")}>
       <Link href="/products" className="tap mb-3 inline-flex min-h-[44px] items-center text-[13.5px] font-semibold text-teal-700 hover:text-teal-800">
@@ -86,11 +95,40 @@ export default async function SetupPage() {
       </Link>
       <div className="flex flex-col gap-5">
         <section className="flex flex-col gap-2">
-          <h2 className="font-heading text-[22px] font-bold leading-tight text-ink-heading">Already have your products? Bring your spreadsheet. We count everything for free before any price.</h2>
-          <p className="max-w-[720px] text-[14px] text-neutral-700">You never need our hardware or a visit to use Ascend. Adding products by hand and the standard template stay free, always.</p>
+          <span className="text-[11px] font-bold uppercase tracking-eyebrow text-neutral-500 md:hidden">Already have your products?</span>
+          <h2 className="font-heading text-[18px] font-bold leading-snug text-ink-heading md:text-[22px] md:leading-tight">
+            <span className="md:hidden">Bring a spreadsheet or photos. We count them free before any price.</span>
+            <span className="hidden md:inline">Already have your products? Bring your spreadsheet. We count everything for free before any price.</span>
+          </h2>
+          <p className="hidden max-w-[720px] text-[14px] text-neutral-700 md:block">You never need our hardware or a visit to use Ascend. Adding products by hand and the standard template stay free, always.</p>
         </section>
 
-        <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-5">
+        {/* The phone (Products and Setup phone, screen 28): the same five
+            routes as rows you tap, free first. */}
+        <div className="flex flex-col gap-2 md:hidden">
+          <ul className="flex flex-col gap-2">
+            {phoneRoutes.map((r) => (
+              <li key={r.title}>
+                <Link href={r.href} className={`tap flex min-h-[64px] items-center gap-3 rounded-[14px] border-[1.5px] px-3.5 py-3 ${r.best ? "border-teal-700 bg-teal-50" : "border-neutral-200 bg-white"}`}>
+                  <span className="flex h-9 w-9 flex-none items-center justify-center rounded-[10px] bg-teal-50 text-teal-700">
+                    <Icon name={r.icon} size={18} />
+                  </span>
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <strong className="text-[14.5px] text-ink">{r.title}</strong>
+                    <span className="text-[12.5px] leading-snug text-neutral-600">{r.detail}</span>
+                  </span>
+                  <span className="flex-none text-right text-[12.5px] font-bold text-ink">{r.price}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <p className="flex items-start gap-2 rounded-[12px] bg-neutral-50 px-3 py-2.5 text-[12.5px] text-neutral-700">
+            <span className="mt-0.5 flex-none text-teal-700"><Icon name="monitor" size={16} /></span>
+            Big file with duplicates or stock for several places? Start here and finish on a computer. It is the same job.
+          </p>
+        </div>
+
+        <ul className="hidden grid-cols-1 gap-3 md:grid md:grid-cols-2 xl:grid-cols-5">
           {routes.map((r) => (
             <li key={r.title} className={`flex flex-col gap-2 rounded-[16px] border-[1.5px] p-4 ${r.best ? "border-teal-700 bg-teal-50" : "border-neutral-200 bg-white"}`}>
               {r.best && <span className="self-start rounded-full bg-white px-2.5 py-0.5 text-[12px] font-bold text-teal-800">Best for 200+ products</span>}
