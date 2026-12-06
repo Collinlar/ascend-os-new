@@ -203,3 +203,13 @@ export async function readXlsx(bytes: ArrayBuffer): Promise<XlsxSheet> {
   }
   throw new XlsxError("empty");
 }
+
+/** What to tell the owner when an Excel file cannot be read. */
+export function excelProblem(e: unknown): string {
+  const code = (e as { code?: XlsxProblem }).code;
+  if (code === "locked") return "This Excel file is locked with a password, or it is an older .xls saved as .xlsx. Open it in Excel, remove the password, save it as .xlsx, and choose it again.";
+  if (code === "unsupported_browser") return "This browser cannot open Excel files. Update Chrome, or save the file as CSV and choose that.";
+  if (code === "empty") return "We could not find products in that workbook. The first row of a sheet should name each column, with one product on each row under it.";
+  return "We could not open that Excel file. Save it again as Excel Workbook (.xlsx) or CSV, and choose it again.";
+}
+

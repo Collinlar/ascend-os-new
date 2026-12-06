@@ -49,16 +49,7 @@ export function SetupDrop({ businessId, places, canSetUp }: { businessId: string
         try {
           rows = (await (await import("@/lib/setup/xlsx")).readXlsx(bytes)).rows;
         } catch (e) {
-          const code = (e as { code?: string }).code;
-          setError(
-            code === "locked"
-              ? "This Excel file is locked with a password, or it is an older .xls saved as .xlsx. Open it in Excel, remove the password, save it as .xlsx, and drop it here."
-              : code === "unsupported_browser"
-                ? "This browser cannot open Excel files. Update Chrome, or save the file as CSV and drop that here."
-                : code === "empty"
-                  ? "We could not find products in that workbook. The first row of a sheet should name each column, with one product on each row under it."
-                  : "We could not open that Excel file. Save it again as Excel Workbook (.xlsx) or CSV, and drop it here.",
-          );
+          setError((await import("@/lib/setup/xlsx")).excelProblem(e));
           return;
         }
         hash = await sha256(bytes);

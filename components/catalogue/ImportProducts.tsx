@@ -72,24 +72,34 @@ export default function ImportProducts({
   const rows = useMemo(() => (grid ? mapRows(grid, columns) : []), [grid, columns]);
   const withStock = check ? check.rows.some((r) => r.verdict === "new" && r.stock !== null && r.stock > 0) : false;
 
-  function choose(file: File) {
+  function take(g: string[][], name: string) {
+    if (g.length < 2) return setError("We found no products under the header row. The first row should name the columns.");
+    if (g.length - 1 > MAX_ROWS) return setError(`That file has ${(g.length - 1).toLocaleString("en-GB")} rows. Split it into files of up to ${MAX_ROWS.toLocaleString("en-GB")}.`);
+    setFileName(name);
+    setGrid(g);
+    setColumns(guessColumns(g[0]));
+  }
+
+  async function choose(file: File) {
     setError(null);
     setCheck(null);
     setSaved(null);
-    if (/\.(xlsx|xls|numbers|ods)$/i.test(file.name)) {
+    if (/\.(xls|xlsm|xlsb|numbers|ods)$/i.test(file.name)) {
       setGrid(null);
-      return setError("Save it as CSV first. In Excel: File, Save As, then CSV. In Google Sheets: File, Download, then CSV.");
+      return setError("We read CSV and Excel .xlsx files. Open this file, choose Save as, pick Excel Workbook (.xlsx) or CSV, and choose that file. In Google Sheets: File, Download, then .xlsx or CSV.");
     }
     if (file.size > MAX_BYTES) return setError("That file is over 1 MB. Split it into smaller files of up to 2,000 products.");
+    if (/\.xlsx$/i.test(file.name)) {
+      setGrid(null);
+      const x = await import("@/lib/setup/xlsx");
+      try {
+        return take((await x.readXlsx(await file.arrayBuffer())).rows, file.name);
+      } catch (e) {
+        return setError(x.excelProblem(e));
+      }
+    }
     const reader = new FileReader();
-    reader.onload = () => {
-      const g = parseCsv(String(reader.result ?? ""));
-      if (g.length < 2) return setError("We found no products under the header row. The first row should name the columns.");
-      if (g.length - 1 > MAX_ROWS) return setError(`That file has ${(g.length - 1).toLocaleString("en-GB")} rows. Split it into files of up to ${MAX_ROWS.toLocaleString("en-GB")}.`);
-      setFileName(file.name);
-      setGrid(g);
-      setColumns(guessColumns(g[0]));
-    };
+    reader.onload = () => take(parseCsv(String(reader.result ?? "")), file.name);
     reader.onerror = () => setError("We could not read that file. Choose it again.");
     reader.readAsText(file);
   }
@@ -156,12 +166,12 @@ export default function ImportProducts({
       <section className="rounded-[20px] border border-line-brand bg-white px-[18px] py-4 sm:px-5">
         <h2 className="font-heading text-base font-bold text-ink-heading">1. Choose your file</h2>
         <p className="mt-1 text-[13.5px] text-neutral-700">
-          A CSV with a header row. Excel and Google Sheets both save as CSV. Up to {MAX_ROWS.toLocaleString("en-GB")} products in one file.
+          A CSV or Excel (.xlsx) file with a header row. Up to {MAX_ROWS.toLocaleString("en-GB")} products in one file.
         </p>
         <input
           ref={input}
           type="file"
-          accept=".csv,text/csv"
+          accept=".csv,text/csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
           className="hidden"
           onChange={(e) => {
             const f = e.target.files?.[0];
