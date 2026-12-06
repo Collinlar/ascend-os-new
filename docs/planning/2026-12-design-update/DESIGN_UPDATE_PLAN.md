@@ -1,6 +1,6 @@
 # Round 8: the December design update
 
-Status: approved 5 December 2026 (Reports first; prices loaded as drawn). R1 and R2 done; R3 done; R4 done; R5 done; R6 next.
+Status: approved 5 December 2026 (Reports first; prices loaded as drawn). R1 and R2 done; R3 done; R4 done; R5 done; R6 done; R7 next.
 The Advanced Reporting addendum Collins attached is kept beside this plan:
 [Ascend_Advanced_Reporting_and_Decision_Intelligence_Addendum_v1.0.md](Ascend_Advanced_Reporting_and_Decision_Intelligence_Addendum_v1.0.md).
 
@@ -140,8 +140,8 @@ Each step follows the usual loop:
 | R3 | The remaining Sales & Stock reports (restock, stock efficiency, sales performance, product performance), plus receivables. Business Decision Review, worked out by rules from the same records, with no AI. | 0171 (five report functions, the review, passes on sale) |
 | R4 | Products and setup, Bulk Setup part one: the five routes, upload with a free analysis (columns, duplicates, missing prices, pack sizes), saved mapping, capacity packs and quote, and recent setup jobs. | 0172 (setup jobs, mapping profiles, capacity) |
 | R5 | Bulk Setup part two: review and manifest, import in resumable batches, the import report with stock reconciliation, and the link to the Counter setup. | 0173 (approval, batches, opening stock) |
-| R6 | Supplier update: matching, cost changes with price rules, and conflicts. | maybe |
-| R7 | Services and billing: the Add tab rebuilt, the new package line-up, Customer Return from quote to draft to approved to running, Coming soon with "Tell me when", and the free basics' live use. | 0174 or later (packages, Tell me when) |
+| R6 | Supplier update: matching, cost changes with price rules, and conflicts. | 0174 (supplier cost, changes) |
+| R7 | Services and billing: the Add tab rebuilt, the new package line-up, Customer Return from quote to draft to approved to running, Coming soon with "Tell me when", and the free basics' live use. | 0175 or later (packages, Tell me when) |
 | Later | The AI parts: AI Bulk Setup from photos and PDFs, Get ready to sell online, "Ask about this report", and One business question a day. Also the phone versions of Products and setup. | |
 
 ## Decisions for Collins
@@ -367,4 +367,41 @@ Report screen checked at 1440px and 375px: nothing scrolls sideways, every contr
 5. **Batches of 250,** each saved whole or not at all.
 6. **A product added by hand between review and import is not created twice:** that row fails as "Already in your catalogue since the review" and is not charged. Matching is by SKU, barcode or name, as in the free import.
 7. **Shop and Discover:** imported products are active, so they show where the shop already shows active products with a price; nothing is published separately.
+
+## R6 results
+
+Built:
+- `0174_supplier_update.sql`:
+  - `catalogue_item.supplier_cost` (and when), the latest cost a supplier file gave;
+  - `supplier_change`, one row per product an update changed or left for changing by hand;
+  - `setup_job` keeps when its update was applied and its report;
+  - `apply_supplier_update(p)`: the owner's rule, capacity once per change, price history for every moved price, apply what capacity covers and leave the rest by hand.
+- `lib/setup/supplier.ts`: matching by SKU and barcode into new products, cost changes, unchanged and conflicts; the margin price worked out as the database does.
+- `/products/setup/[id]/update`: the four counts, cost changes with Keep my selling prices or Keep my margin, conflicts, new products leading to the review, capacity with a held quote or "Do the rest by hand, free", then the result with what still needs you.
+- The job page offers "Update my costs from this file" when a file holds products you already have and a cost column.
+- `/api/setup` supplier_update; `/api/setup/report?kind=update` exports every change, free.
+
+Local test on PGlite: 20/20. Live test before 0174: 12/12. Screen checked at 1440px and 375px: nothing scrolls sideways (cost rows stack on a phone), every control 44px or more; the margin prices on screen matched the database's.
+
+Live test after 0174 (Collins ran it on 6 December): 25/25. It covered:
+- the sample list sorted into 2 new, 4 cost changes, 1 unchanged and 1 conflict, with the reason;
+- a cashier refused; the manager asked to get the owner to add capacity;
+- applying without capacity refused with what is needed; the held GHS 25 quote, paid from the Balance;
+- Keep my margin: 4 applied, prices 49.50, 21.20, 34.10 and 66.00, supplier costs set, average cost kept;
+- unchanged, conflict and missing products untouched; 4 price history rows; 4 capacity used;
+- applying twice refused as already applied (a fix made during the test: it first said no cost differed);
+- the result screen, the CSV export, the review then holding only the 2 new products for their prices;
+- the audit row.
+
+Result screen checked at 1440px and 375px: nothing scrolls sideways, every control 44px or more.
+
+### Choices made while building
+
+1. **Supplier cost is kept apart from average cost.** A new price list does not change what stock on hand cost; average cost is only filled where it was empty. Margins are kept against the last supplier cost, else the average cost.
+2. **Keep my margin rounds up to the next 10 pesewas,** in both directions of cost. A product with no earlier cost keeps its price.
+3. **Keep my margin needs the permission to change prices.** Without it, costs can still be updated with prices kept.
+4. **Each changed record uses one unit of Bulk Setup capacity;** unchanged rows, conflicts and new products never do here. New products come in through the review, charged there.
+5. **Conflicts** (SKU and barcode pointing at different products, the same SKU with a different barcode, a barcode on an archived product, a name match with no code in common, a carton cost with no pack size) wait for the owner and change nothing.
+6. **One update per file.** Bring the next price list in as a new file.
+7. **Nothing is deleted or archived** because a file leaves a product out.
 

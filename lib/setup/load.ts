@@ -4,6 +4,7 @@
 
 import { supabaseServer } from "@/lib/supabase";
 import { PACKS, type Analysis, type Catalogue, type Mapping } from "./bulk";
+import type { SupplierItem } from "./supplier";
 
 const num = (v: unknown) => Number(v ?? 0) || 0;
 
@@ -194,4 +195,56 @@ export async function loadJobCells(businessId: string, jobId: string): Promise<s
   const { data, error } = await supabaseServer().from("setup_job").select("rows").eq("business_id", businessId).eq("id", jobId).maybeSingle();
   if (error || !data || !Array.isArray(data.rows)) return null;
   return (data.rows as unknown[]).map((r) => (Array.isArray(r) ? r.map((c) => (typeof c === "string" ? c : c === null || c === undefined ? "" : String(c))) : []));
+}
+
+/** Products a supplier file is matched against. ready is false before 0174. */
+export async function supplierItems(businessId: string): Promise<{ items: SupplierItem[]; ready: boolean }> {
+  const db = supabaseServer();
+  const cols = "id, name, sku, barcode, base_price, average_cost, active";
+  const first = await db.from("catalogue_item").select(`${cols}, supplier_cost`).eq("business_id", businessId).eq("kind", "product").limit(50000);
+  const ready = !first.error;
+  const res: { data: unknown[] | null } = ready ? first : await db.from("catalogue_item").select(cols).eq("business_id", businessId).eq("kind", "product").limit(50000);
+  const rows = (res.data ?? []) as Array<Record<string, unknown>>;
+  const n = (v: unknown) => (v === null || v === undefined ? null : Number(v));
+  return {
+    ready,
+    items: rows.map((r) => ({
+      id: r.id as string,
+      name: r.name as string,
+      sku: (r.sku as string | null) ?? null,
+      barcode: (r.barcode as string | null) ?? null,
+      price: n(r.base_price),
+      cost: n(r.supplier_cost) ?? n(r.average_cost),
+      active: r.active as boolean,
+    })),
+  };
+}
+
+export interface UpdateOutcome {
+  appliedAt: string | null;
+  report: { applied?: number; by_hand?: number; unchanged_since?: number; prices_changed?: number; rule?: string; new?: number; unchanged?: number; conflicts?: Array<{ line: number; name: string; why: string }> };
+  changes: Array<{ itemId: string; name: string; line: number | null; oldCost: number | null; newCost: number; oldPrice: number | null; newPrice: number | null; status: string }>;
+}
+
+/** A job's applied supplier update, or null before one (or before 0174). */
+export async function loadUpdate(businessId: string, jobId: string): Promise<UpdateOutcome | null> {
+  const db = supabaseServer();
+  const { data, error } = await db.from("setup_job").select("update_applied_at, update_report").eq("business_id", businessId).eq("id", jobId).maybeSingle();
+  if (error || !data || !data.update_applied_at) return null;
+  const { data: ch } = await db.from("supplier_change").select("item_id, line, old_cost, new_cost, old_price, new_price, status, catalogue_item(name)").eq("business_id", businessId).eq("job_id", jobId).order("line", { ascending: true }).limit(10000);
+  const n = (v: unknown) => (v === null || v === undefined ? null : Number(v));
+  return {
+    appliedAt: data.update_applied_at,
+    report: (data.update_report as UpdateOutcome["report"]) ?? {},
+    changes: ((ch ?? []) as Array<Record<string, unknown>>).map((c) => ({
+      itemId: c.item_id as string,
+      name: ((c.catalogue_item as { name?: string } | null)?.name ?? "") as string,
+      line: n(c.line),
+      oldCost: n(c.old_cost),
+      newCost: Number(c.new_cost),
+      oldPrice: n(c.old_price),
+      newPrice: n(c.new_price),
+      status: c.status as string,
+    })),
+  };
 }

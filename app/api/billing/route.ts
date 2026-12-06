@@ -259,7 +259,7 @@ async function handlePOST(request: NextRequest) {
 
   if (body.action === "pay_online") {
     if (!body.orderId) return NextResponse.json({ error: "We could not tell which order." }, { status: 422 });
-    const returnPath = /^\/(billing\/get|reports\/advanced|products\/setup)\/[a-z0-9_-]{2,60}$/.test(body.returnPath ?? "") ? (body.returnPath as string) : "/billing/usage";
+    const returnPath = /^\/(billing\/get|reports\/advanced|products\/setup)\/[a-z0-9_-]{2,60}(\/update)?$/.test(body.returnPath ?? "") ? (body.returnPath as string) : "/billing/usage";
     const r = await startOnlinePayment({ orderId: body.orderId, businessId: business, membershipId: membership.id, origin: originFromRequest(), returnPath });
     if (!r.ok) return NextResponse.json({ error: r.error }, { status: r.status });
     return NextResponse.json({ checkoutUrl: r.checkoutUrl });

@@ -14,14 +14,17 @@ import { supabaseServer } from "@/lib/supabase";
 import { withAuthority } from "@/lib/authority/with-authority";
 import { resolveAuthority } from "@/lib/authority/context";
 import { MAX_BULK_ROWS, MAX_CELL, analyse, cleanMapping, guessMapping, headerKey, type Mapping } from "@/lib/setup/bulk";
-import { catalogueOf } from "@/lib/setup/load";
+import { catalogueOf, supplierItems } from "@/lib/setup/load";
+import { buildSupplierUpdate } from "@/lib/setup/supplier";
 import { buildReview, cleanDecisions, summaryOf } from "@/lib/setup/review";
 
 export const dynamic = "force-dynamic";
 
 interface Body {
-  action?: "analyse" | "remap" | "cancel" | "approve" | "import_batch";
+  action?: "analyse" | "remap" | "cancel" | "approve" | "import_batch" | "supplier_update";
   decisions?: unknown;
+  rule?: string;
+  partial?: boolean;
   businessId?: string;
   fileName?: string;
   fileBytes?: number;
@@ -58,6 +61,10 @@ function saidFor(message: string): [string, number] {
     [/cutoff_too_old/, "The stock cut-off must be within the last 60 days.", 422],
     [/rows_invalid/, "Some rows changed since the review. Open the review again.", 409],
     [/nothing_to_import/, "Nothing would come in. Every row is left out.", 422],
+    [/update_already_applied/, "This supplier update was already applied.", 409],
+    [/nothing_to_update/, "No cost in this file differs from what you have.", 422],
+    [/item_not_found/, "A product changed since you opened this. Open the update again.", 409],
+    [/rule_invalid/, "Choose how your selling prices should move.", 422],
     [/function .* does not exist|Could not find the function|relation .* does not exist/, "Bulk Setup switches on after this week's update.", 503],
   ];
   const hit = said.find(([re]) => re.test(message));
@@ -106,6 +113,48 @@ async function handlePOST(request: NextRequest) {
       if (cap) return NextResponse.json({ error: `Your Bulk Setup capacity ran out: the next batch needs ${cap[1]} and ${cap[2]} are left. Get more on Products and setup, then pick up where it stopped.`, capacity: true }, { status: 402 });
       const [msg, status] = saidFor(error.message);
       return NextResponse.json({ error: msg === "We could not keep your file just now. Tap again in a moment." ? "That batch did not finish. Nothing from it was kept. Pick up where it stopped." : msg }, { status });
+    }
+    return NextResponse.json(data);
+  }
+
+  if (body.action === "supplier_update") {
+    if (!body.jobId) return NextResponse.json({ error: "We could not tell which setup job." }, { status: 422 });
+    const rule = body.rule === "margin" ? "margin" : "keep";
+    if (rule === "margin" && !ctx.permissions.has("prices.change")) {
+      return NextResponse.json({ error: "Moving selling prices needs someone who can change prices. Keep your prices, or ask the owner." }, { status: 403 });
+    }
+    const { data: job, error: jerr } = await db.from("setup_job").select("status, headers, rows, mapping").eq("business_id", business).eq("id", body.jobId).maybeSingle();
+    if (jerr || !job) return NextResponse.json({ error: "We could not find that setup job." }, { status: 404 });
+    if (job.status !== "analysed" && job.status !== "done") return NextResponse.json({ error: "That setup job cannot take a supplier update now." }, { status: 409 });
+    const { data: applied } = await db.from("setup_job").select("update_applied_at").eq("id", body.jobId).maybeSingle();
+    if (applied?.update_applied_at) return NextResponse.json({ error: "This supplier update was already applied." }, { status: 409 });
+    const hs = cleanHeaders(job.headers);
+    const cs = hs ? cleanCells(job.rows, hs.length) : null;
+    if (!hs || !cs) return NextResponse.json({ error: "That setup job has no rows left. Bring the file in again." }, { status: 409 });
+    const mapping = cleanMapping(job.mapping, hs.length);
+    if (mapping.cost === undefined) return NextResponse.json({ error: "Choose the column with the supplier's cost first." }, { status: 422 });
+    const { items, ready } = await supplierItems(business);
+    if (!ready) return NextResponse.json({ error: "Supplier updates switch on after this week's update." }, { status: 503 });
+    const up = buildSupplierUpdate(cs, mapping, items);
+    if (up.changes.length === 0) return NextResponse.json({ error: "No cost in this file differs from what you have." }, { status: 422 });
+    const { data, error } = await db.rpc("apply_supplier_update", {
+      p: {
+        business_id: business,
+        actor_membership_id: membership.id,
+        job_id: body.jobId,
+        rule,
+        partial: body.partial === true,
+        changes: up.changes.map((c) => ({ item_id: c.itemId, new_cost: String(c.newCost), line: c.line })),
+        summary: { new: up.fresh.length, unchanged: up.unchanged + up.noCost, conflicts: up.conflicts.slice(0, 500) },
+      },
+    });
+    if (error) {
+      const denied = deniedByDatabase(error);
+      if (denied) return denied;
+      const cap = /no_capacity: (\d+) (\d+)/.exec(error.message);
+      if (cap) return NextResponse.json({ error: `These ${Number(cap[1]).toLocaleString("en-GB")} changes need capacity and ${Number(cap[2]).toLocaleString("en-GB")} is left. Add more, or apply what it covers and do the rest by hand.`, capacity: true }, { status: 402 });
+      const [msg, status] = saidFor(error.message);
+      return NextResponse.json({ error: msg === "Bulk Setup switches on after this week's update." ? "Supplier updates switch on after this week's update." : msg }, { status });
     }
     return NextResponse.json(data);
   }

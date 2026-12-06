@@ -1,12 +1,13 @@
 // A Bulk Setup import report, free (round 8, R5; design screen 24): every
-// row of the file and what happened to it, as a CSV.
+// row of the file and what happened to it, as a CSV. With kind=update, a
+// supplier update (R6, screen 26): every cost change, applied or by hand.
 
 import { NextRequest, NextResponse } from "next/server";
 import { currentPersonId } from "@/lib/auth/session";
 import { activeMembership } from "@/lib/auth/active-business";
 import { resolveAuthority } from "@/lib/authority/context";
 import { withAuthority } from "@/lib/authority/with-authority";
-import { loadJob, loadOutcome } from "@/lib/setup/load";
+import { loadJob, loadOutcome, loadUpdate } from "@/lib/setup/load";
 
 export const dynamic = "force-dynamic";
 
@@ -27,6 +28,20 @@ async function handleGET(request: NextRequest) {
   }
   const id = request.nextUrl.searchParams.get("id") ?? "";
   const job = await loadJob(membership.business_id, id);
+  const csv = (rows: Array<Array<string | number | null>>, name: string) =>
+    new NextResponse("\uFEFF" + rows.map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n", {
+      headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="${name}"`, "cache-control": "no-store" },
+    });
+  if (request.nextUrl.searchParams.get("kind") === "update") {
+    const up = job ? await loadUpdate(membership.business_id, id) : null;
+    if (!job || !up) return NextResponse.json({ error: "We could not find that supplier update." }, { status: 404 });
+    const rows: Array<Array<string | number | null>> = [["Line", "Product", "What happened", "Cost before (GHS)", "Supplier cost (GHS)", "Selling price before (GHS)", "Selling price now (GHS)"]];
+    for (const c of up.changes) {
+      rows.push([c.line, c.name, c.status === "applied" ? "Applied" : "Change by hand", c.oldCost, c.newCost, c.oldPrice, c.status === "applied" ? c.newPrice ?? c.oldPrice : c.oldPrice]);
+    }
+    for (const c of up.report.conflicts ?? []) rows.push([c.line, c.name, `Conflict: ${c.why}`, null, null, null, null]);
+    return csv(rows, `ascend-supplier-update-${job.reference}.csv`);
+  }
   const out = job && job.status === "done" ? await loadOutcome(membership.business_id, id) : null;
   if (!job || !out) return NextResponse.json({ error: "We could not find that import report." }, { status: 404 });
 

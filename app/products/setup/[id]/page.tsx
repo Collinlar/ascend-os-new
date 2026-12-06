@@ -149,6 +149,18 @@ export default async function SetupJobPage({ params, searchParams }: { params: {
               </ul>
             )}
 
+            {open && a.alreadyHere > 0 && job.mapping.cost !== undefined && (
+              <section className="flex flex-col gap-2 rounded-[16px] border border-line-brand bg-white px-5 py-4 sm:flex-row sm:items-center sm:gap-4">
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <strong className="text-[14.5px] text-ink">A price list from your supplier?</strong>
+                  <span className="text-[13px] text-neutral-700">{s(a.alreadyHere, "product in this file is", "products in this file are")} already yours. See which costs changed and choose what happens to your selling prices.</span>
+                </span>
+                <Link href={`/products/setup/${job.id}/update`} className="tap inline-flex min-h-[44px] items-center justify-center rounded-control border-[1.5px] border-neutral-200 bg-white px-4 text-[13.5px] font-bold text-teal-700 hover:border-teal-brand">
+                  Update my costs from this file
+                </Link>
+              </section>
+            )}
+
             <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_400px]">
               <div className="flex min-w-0 flex-col gap-4">
                 <section className={card} aria-labelledby="columns">
