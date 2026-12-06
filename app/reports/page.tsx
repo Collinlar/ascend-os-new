@@ -9,6 +9,8 @@ import { currentWorkspace } from "@/lib/nav/workspace";
 import { checkPageAccess } from "@/lib/authority/page";
 import { resolveAuthority } from "@/lib/authority/context";
 import { METHOD_LABEL } from "@/lib/reporting/home";
+import { ReportsInvite } from "@/components/reports/AdvancedActions";
+import { loadCoverage, reportDef, statusOf } from "@/lib/reports/advanced";
 import {
   busiest,
   dayLabel,
@@ -67,11 +69,18 @@ export default async function ReportsPage({ searchParams }: { searchParams: Sear
   const placeName = placeId ? places.find((p) => p.id === placeId)?.name ?? "This place" : places.length > 1 ? "All places" : places[0]?.name ?? "Your business";
 
   const period = resolvePeriod(searchParams);
-  const [report, expiry, unsent] = await Promise.all([
+  // Advanced reports are made for one place when there are several.
+  const invitePlace = placeId ?? (places.length > 1 || scoped ? places[0]?.id ?? null : null);
+  const [report, expiry, unsent, coverage] = await Promise.all([
     loadBasicReport(workspace.businessId, period, placeId),
     loadExpiryWatch(workspace.businessId, placeId),
     loadUnsent(workspace.businessId, placeId).catch(() => []),
+    loadCoverage(workspace.businessId, invitePlace).catch(() => null),
   ]);
+  // One calm invitation, only when the records can support the report.
+  const slow = reportDef("slow_stock");
+  const invite = slow && coverage && statusOf(slow, coverage).kind === "ready" ? coverage : null;
+  const inviteName = invitePlace ? places.find((p) => p.id === invitePlace)?.name ?? "this place" : places[0]?.name ?? "your business";
 
   const href = (patch: Partial<Search>) => {
     const p = new URLSearchParams();
@@ -153,6 +162,13 @@ export default async function ReportsPage({ searchParams }: { searchParams: Sear
           <EmptyState title="We could not work out your reports just now." detail="Your records are safe. Refresh in a moment." />
         ) : (
           <Body report={report} expiry={expiry} sells={sells} countsStock={countsStock} />
+        )}
+
+        {invite && (
+          <ReportsInvite
+            href={`/reports/advanced/slow_stock${invitePlace ? `?place=${invitePlace}` : ""}`}
+            detail={`Your last 90 days at ${inviteName} have ${invite.lines.toLocaleString("en-GB")} sales lines and ${invite.movements.toLocaleString("en-GB")} stock movements, enough to show which products have not sold in 60 days and the money tied up in them.`}
+          />
         )}
       </div>
     </ModulePage>

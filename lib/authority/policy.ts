@@ -348,6 +348,11 @@ export const ROUTE_POLICY: Record<string, Partial<Record<Method, Policy>>> = {
   // The free raw export of a period's sales; the handler checks data.export
   // and the place scope itself, whatever the group setting.
   "reports/export": { GET: member("active", { permission: ["data.export"] }) },
+  // R2: making an advanced report (reports.view) and marking products do not
+  // reorder (inventory.manage); the handler checks which by action, and the
+  // database checks again. A report's own rows as a CSV, free.
+  "reports/advanced": { POST: member("active", { permission: ["reports.view", "inventory.manage"] }) },
+  "reports/advanced/raw": { GET: member("active", { permission: ["reports.view"] }) },
 
   // ----- growth and readiness -----
   "discover/promote": { POST: member("active", { permission: ["campaigns.send"], capability: ["discover.listing"] }) },
@@ -390,4 +395,5 @@ export const PAGE_POLICY: Record<string, MemberRule> = {
   // Reports (round 8, R1): owners, managers and accountants.
   "/reports": { permission: ["reports.view"] },
   "/reports/summaries": { permission: ["reports.view"] },
+  "/reports/advanced": { permission: ["reports.view"] },
 };

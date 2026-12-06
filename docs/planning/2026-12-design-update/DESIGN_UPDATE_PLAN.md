@@ -1,6 +1,6 @@
 # Round 8: the December design update
 
-Status: approved 5 December 2026 (Reports first; prices loaded as drawn). R1 done; R2 next.
+Status: approved 5 December 2026 (Reports first; prices loaded as drawn). R1 and R2 done; R3 next.
 The Advanced Reporting addendum Collins attached is kept beside this plan:
 [Ascend_Advanced_Reporting_and_Decision_Intelligence_Addendum_v1.0.md](Ascend_Advanced_Reporting_and_Decision_Intelligence_Addendum_v1.0.md).
 
@@ -136,12 +136,12 @@ Each step follows the usual loop:
 | Step | What | Migration |
 |------|------|-----------|
 | R1 | Reports in the menu. Reports becomes a module with Basic reports and Your summaries (today's page); Advanced joins in R2. Basic reports from live records, with period and place filters and the free CSV export. | 0169 (one read-only function) |
-| R2 | The advanced report catalogue, grouped by question. Each report gets its ready, needs-data or thin status from real coverage. The three ways to buy go into the price book and are paid through the existing quote and Balance. The first report is Slow and non-moving stock, with "Mark as do not reorder". | 0169 (report SKUs, report runs, a do-not-reorder flag) |
+| R2 | The advanced report catalogue, grouped by question. Each report gets its ready, needs-data or thin status from real coverage. The three ways to buy go into the price book and are paid through the existing quote and Balance. The first report is Slow and non-moving stock, with "Mark as do not reorder". | 0170 (report SKUs, report runs, a do-not-reorder flag) |
 | R3 | The remaining Sales & Stock reports (restock, stock efficiency, sales performance, product performance), plus receivables. Business Decision Review, worked out by rules from the same records, with no AI. | maybe |
-| R4 | Products and setup, Bulk Setup part one: the five routes, upload with a free analysis (columns, duplicates, missing prices, pack sizes), saved mapping, capacity packs and quote, and recent setup jobs. | 0170 (setup jobs, mapping profiles, capacity) |
+| R4 | Products and setup, Bulk Setup part one: the five routes, upload with a free analysis (columns, duplicates, missing prices, pack sizes), saved mapping, capacity packs and quote, and recent setup jobs. | 0171 (setup jobs, mapping profiles, capacity) |
 | R5 | Bulk Setup part two: review and manifest, import in resumable batches, the import report with stock reconciliation, and the link to the Counter setup. | maybe |
 | R6 | Supplier update: matching, cost changes with price rules, and conflicts. | maybe |
-| R7 | Services and billing: the Add tab rebuilt, the new package line-up, Customer Return from quote to draft to approved to running, Coming soon with "Tell me when", and the free basics' live use. | 0171 (packages, Tell me when) |
+| R7 | Services and billing: the Add tab rebuilt, the new package line-up, Customer Return from quote to draft to approved to running, Coming soon with "Tell me when", and the free basics' live use. | 0172 (packages, Tell me when) |
 | Later | The AI parts: AI Bulk Setup from photos and PDFs, Get ready to sell online, "Ask about this report", and One business question a day. Also the phone versions of Products and setup. | |
 
 ## Decisions for Collins
@@ -203,3 +203,46 @@ Two fixes came from that:
 4. **Low and out are counted apart.** Low means some left but at or under its mark; out means none left. (Home counts an empty product as low too.)
 5. **The Sales & Stock invitation waits for R2.** The design's invitation on the Basic tab only appears once there is something to buy.
 6. **Unsent sales are named.** A till holding unsent sales is named at the top, so missing sales are never read as zero (addendum gate 4).
+
+## R2 results
+
+Built:
+- `0170_advanced_reports.sql`:
+  - the three ways to buy in the price book (GHS 10, 35, 80), kept out of Add to your business;
+  - a report unit as a fourth pack capability, and `settle_ascend_order` (copied whole from 0156) creating it on payment;
+  - `report_run`, one kept report per business, place, period and day;
+  - `report_coverage(p)`, `slow_stock_figures(p)`, `make_report_run(p)`;
+  - `catalogue_item.do_not_reorder`, `set_do_not_reorder(p)`, and `reorder_suggestions` (copied whole from 0135) leaving those products out.
+- `lib/reports/advanced.ts`: the catalogue, statuses from coverage, access (pass or units), runs.
+- `/reports/advanced` (the catalogue), `/reports/advanced/[report]` (preview and buy), `/reports/advanced/view/[id]` (the report).
+- `/api/reports/advanced` (make, do not reorder) and `/api/reports/advanced/raw` (a report's rows, free).
+- The Basic tab's one invitation, shown only when the records can support the report.
+
+Local test on PGlite: 40/40.
+
+Live test before 0170: 10/10. The pages hold up and sell nothing until the migration is in.
+
+Live test after 0170 (Collins ran it on 6 December): 35/35. It covered:
+- the catalogue, statuses, prices and the folded Customers group;
+- the buy page's real facts and coverage bars, and the GHS 10 quote;
+- a manager asked to get the owner to buy;
+- paying from the Balance, making the report, reopening it free the same day, and a second place refused with nothing charged;
+- the report's figures, actions and raw CSV;
+- the place-limited accountant kept out of Main's report;
+- do not reorder by the manager, refused for the cashier, with its audit row.
+
+Two checks in the test were wrong (the invitation is drawn in the browser; Customers is rightly folded when no sale has a customer) and were fixed.
+
+Screens checked at 1440px and 375px: nothing scrolls sideways, every control is at least 44px. On the phone, "Last sold" and the cost now carry labels.
+
+### Choices made while building
+
+1. **The passes are shown, not sold, until R3.** Only one of the five Sales & Stock reports exists, so both passes are in the price book as "coming" and say "Opens when its reports are ready". R3 switches them on.
+2. **One report unit is good for any released report** and does not expire. In R2 that can only be Slow and non-moving stock.
+3. **One place at a time.** With several places, an advanced report is made for one place; the design keeps side-by-side places for Multi-location Intelligence.
+4. **Who does what.** Buying needs the business-settings permission (the owner). Making a report that is paid for, and its raw data, are for anyone who can see reports (owner, manager, accountant), within their places.
+5. **Do not reorder** is offered on the "Stop reordering" and "Review price" rows, needs the stock permission, and only stops reorder suggestions: the product can still be sold and restocked by hand, and it can be undone from the report.
+6. **Report PDF** is the browser's Save as PDF, with no PDF library.
+7. **"Ask about this report"** waits for the AI decision.
+8. **Slow stock needs about 60 days of sales**, otherwise the report says "Not enough history yet" and is not sold.
+9. **"Keep using basic reports"** puts the invitation away for 30 days on that device.

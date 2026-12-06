@@ -93,6 +93,8 @@ const SOURCE_KIND: Record<string, string> = {
 };
 
 const SET_NAME: Record<string, string> = {
+  reports_sales_stock: "Sales & Stock Intelligence",
+  reports_all: "Complete Business Intelligence",
   office: "Office Team Pass",
   advanced_inventory: "Multi-location inventory",
   documents_plus: "Documents Plus",

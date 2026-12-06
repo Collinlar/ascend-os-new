@@ -206,9 +206,10 @@ export function promotionsTabs(current: "/promote" | "/promote/new" | "/promote/
 
 /** Reports (round 8, R1). The summaries a business bought sit beside the
  *  free reports; advanced reports join in R2. */
-export function reportsTabs(current: "/reports" | "/reports/summaries"): ModuleTab[] {
+export function reportsTabs(current: "/reports" | "/reports/advanced" | "/reports/summaries"): ModuleTab[] {
   return [
     { label: "Basic reports", href: "/reports" },
+    { label: "Advanced reports", href: "/reports/advanced" },
     { label: "Your summaries", href: "/reports/summaries" },
   ].map((t) => ({ ...t, current: t.href === current }));
 }
