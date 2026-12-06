@@ -9,8 +9,8 @@ import { useRouter } from "next/navigation";
 import { parseCsv } from "@/lib/catalogue/import";
 import { BULK_FIELDS, BULK_LABEL, MAX_BULK_BYTES, MAX_BULK_ROWS, type BulkField, type Mapping } from "@/lib/setup/bulk";
 
-async function sha256(text: string): Promise<string> {
-  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+async function sha256(data: string | ArrayBuffer): Promise<string> {
+  const buf = await crypto.subtle.digest("SHA-256", typeof data === "string" ? new TextEncoder().encode(data) : data);
   return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
@@ -27,8 +27,9 @@ export function SetupDrop({ businessId, places, canSetUp }: { businessId: string
 
   async function take(file: File) {
     setError(null);
-    if (/\.(xlsx|xls|numbers|ods)$/i.test(file.name)) {
-      setError("Bulk Setup reads CSV files for now. In Excel, choose File, Save as, then CSV, and drop that file here.");
+    const excel = /\.xlsx$/i.test(file.name);
+    if (/\.(xls|xlsm|xlsb|numbers|ods)$/i.test(file.name)) {
+      setError("Bulk Setup reads CSV and Excel .xlsx files. Open this file, choose Save as, pick Excel Workbook (.xlsx) or CSV, and drop that file here.");
       return;
     }
     if (/\.(jpe?g|png|webp|heic|pdf)$/i.test(file.name)) {
@@ -41,8 +42,31 @@ export function SetupDrop({ businessId, places, canSetUp }: { businessId: string
     }
     setBusy("Reading your file...");
     try {
-      const text = await file.text();
-      const rows = parseCsv(text);
+      let rows: string[][];
+      let hash: string;
+      if (excel) {
+        const bytes = await file.arrayBuffer();
+        try {
+          rows = (await (await import("@/lib/setup/xlsx")).readXlsx(bytes)).rows;
+        } catch (e) {
+          const code = (e as { code?: string }).code;
+          setError(
+            code === "locked"
+              ? "This Excel file is locked with a password, or it is an older .xls saved as .xlsx. Open it in Excel, remove the password, save it as .xlsx, and drop it here."
+              : code === "unsupported_browser"
+                ? "This browser cannot open Excel files. Update Chrome, or save the file as CSV and drop that here."
+                : code === "empty"
+                  ? "We could not find products in that workbook. The first row of a sheet should name each column, with one product on each row under it."
+                  : "We could not open that Excel file. Save it again as Excel Workbook (.xlsx) or CSV, and drop it here.",
+          );
+          return;
+        }
+        hash = await sha256(bytes);
+      } else {
+        const text = await file.text();
+        rows = parseCsv(text);
+        hash = await sha256(text);
+      }
       if (rows.length < 2) {
         setError("We could not find products in that file. The first row should name each column, with one product on each row under it.");
         return;
@@ -55,7 +79,7 @@ export function SetupDrop({ businessId, places, canSetUp }: { businessId: string
       const res = await fetch("/api/setup", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ action: "analyse", businessId, fileName: file.name, fileBytes: file.size, fileHash: await sha256(text), headers: rows[0], cells: rows.slice(1), locationId: place }),
+        body: JSON.stringify({ action: "analyse", businessId, fileName: file.name, fileBytes: file.size, fileHash: hash, headers: rows[0], cells: rows.slice(1), locationId: place }),
         signal: AbortSignal.timeout(60000),
       });
       const data = await res.json().catch(() => ({}));
@@ -98,7 +122,7 @@ export function SetupDrop({ businessId, places, canSetUp }: { businessId: string
         className={`flex flex-col items-center gap-2 rounded-[20px] border-2 border-dashed px-6 py-7 text-center ${over ? "border-teal-700 bg-teal-50" : "border-line-brand bg-white"}`}
       >
         <strong className="text-[15px] text-ink">Drop your POS export or spreadsheet</strong>
-        <span className="text-[13px] text-neutral-600">A CSV file, up to {MAX_BULK_ROWS.toLocaleString("en-GB")} rows. We count everything for free. Nothing is created until you review and approve it.</span>
+        <span className="text-[13px] text-neutral-600">A CSV or Excel (.xlsx) file, up to {MAX_BULK_ROWS.toLocaleString("en-GB")} rows. We count everything for free. Nothing is created until you review and approve it.</span>
         {places.length > 1 && (
           <label className="mt-1 flex flex-col items-center gap-1 text-[13px] text-neutral-700">
             <span>Which place is the stock in this file at?</span>
@@ -112,7 +136,7 @@ export function SetupDrop({ businessId, places, canSetUp }: { businessId: string
         <input
           ref={input}
           type="file"
-          accept=".csv,text/csv,.xlsx,.xls"
+          accept=".csv,text/csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
           className="sr-only"
           aria-label="Choose your file"
           onChange={(e) => {

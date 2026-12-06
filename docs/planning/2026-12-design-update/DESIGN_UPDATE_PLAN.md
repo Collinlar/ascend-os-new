@@ -504,3 +504,13 @@ The draft and running screens and the packages page were checked at 1440px and 3
 7. **Nothing is sent until WhatsApp approves the two message templates.** The page says so, and no messages are used meanwhile. Submitting them to WhatsApp is a step outside the app.
 8. **Approving with nobody reachable is allowed.** The page says so, and customers who qualify later are added.
 
+
+## Bulk Setup reads Excel (after R7b)
+
+Collins asked for Bulk Setup to accept Excel. No migration: the server already takes headers and cells.
+
+- `lib/setup/xlsx.ts` reads .xlsx in the browser with no library (the zip is opened with the browser's own DecompressionStream, the XML read directly). It loads only when an Excel file is chosen, about 3 KB, and avoids the npm `xlsx` package and its known vulnerabilities.
+- It takes the first sheet with a header and at least one row, so a cover or notes sheet is skipped. Text cells keep leading zeros, numbers come back as Excel shows them (0.1+0.2 is 0.3, 13-digit barcodes intact), date cells become YYYY-MM-DD (1900 and 1904 systems), rich text is joined, a formula gives its saved value.
+- The file hash is of the file's bytes. .xls, .xlsm, .xlsb, .numbers and .ods get one message to save as .xlsx or CSV; a password-locked or old-format file and a damaged file each get their own.
+- Tested: 5,000 rows read in under half a second in Node; on live a ZZ business dropped a two-sheet workbook and got 5 products, 1 duplicate by barcode, 1 missing price, SKU leading zeros kept, and the stored cells equal the reader's output; the three problem files show their messages; 375px and 1440px clean. Cleaned up.
+- Not changed: the free "Import my spreadsheet" path (standard template) still reads CSV.
