@@ -13,12 +13,15 @@ import { activeMembership } from "@/lib/auth/active-business";
 import { supabaseServer } from "@/lib/supabase";
 import { withAuthority } from "@/lib/authority/with-authority";
 import { resolveAuthority } from "@/lib/authority/context";
-import { MAX_BULK_ROWS, MAX_CELL, analyse, cleanMapping, guessMapping, headerKey, type Catalogue, type Mapping } from "@/lib/setup/bulk";
+import { MAX_BULK_ROWS, MAX_CELL, analyse, cleanMapping, guessMapping, headerKey, type Mapping } from "@/lib/setup/bulk";
+import { catalogueOf } from "@/lib/setup/load";
+import { buildReview, cleanDecisions, summaryOf } from "@/lib/setup/review";
 
 export const dynamic = "force-dynamic";
 
 interface Body {
-  action?: "analyse" | "remap" | "cancel";
+  action?: "analyse" | "remap" | "cancel" | "approve" | "import_batch";
+  decisions?: unknown;
   businessId?: string;
   fileName?: string;
   fileBytes?: number;
@@ -42,15 +45,6 @@ function cleanCells(raw: unknown, columns: number): string[][] | null {
   return raw.map((r) => (Array.isArray(r) ? r.slice(0, columns).map((c) => (typeof c === "string" ? c.slice(0, MAX_CELL) : c === null || c === undefined ? "" : String(c).slice(0, MAX_CELL))) : []));
 }
 
-async function catalogueOf(businessId: string): Promise<Catalogue> {
-  const { data } = await supabaseServer().from("catalogue_item").select("sku, barcode, active").eq("business_id", businessId).limit(50000);
-  const rows = (data ?? []) as Array<{ sku: string | null; barcode: string | null; active: boolean }>;
-  return {
-    skus: new Set(rows.filter((r) => r.active && r.sku).map((r) => r.sku as string)),
-    barcodes: new Set(rows.filter((r) => r.barcode).map((r) => r.barcode as string)),
-  };
-}
-
 function saidFor(message: string): [string, number] {
   const said: Array<[RegExp, string, number]> = [
     [/too_many_rows/, `Bulk Setup reads up to ${MAX_BULK_ROWS.toLocaleString("en-GB")} rows in one file. Split it in two, or ask Ascend to do it.`, 422],
@@ -58,6 +52,12 @@ function saidFor(message: string): [string, number] {
     [/not part of this business/, "Choose one of your places for the stock.", 422],
     [/job_not_found/, "We could not find that setup job.", 404],
     [/job_not_open/, "That setup job is already closed.", 409],
+    [/job_not_importing/, "That setup job is not importing.", 409],
+    [/choose_a_place_for_stock/, "Choose the place this stock is at.", 422],
+    [/cutoff_in_future/, "The stock cut-off cannot be in the future.", 422],
+    [/cutoff_too_old/, "The stock cut-off must be within the last 60 days.", 422],
+    [/rows_invalid/, "Some rows changed since the review. Open the review again.", 409],
+    [/nothing_to_import/, "Nothing would come in. Every row is left out.", 422],
     [/function .* does not exist|Could not find the function|relation .* does not exist/, "Bulk Setup switches on after this week's update.", 503],
   ];
   const hit = said.find(([re]) => re.test(message));
@@ -94,6 +94,55 @@ async function handlePOST(request: NextRequest) {
       return NextResponse.json({ error: msg }, { status });
     }
     return NextResponse.json({ cancelled: true });
+  }
+
+  if (body.action === "import_batch") {
+    if (!body.jobId) return NextResponse.json({ error: "We could not tell which setup job." }, { status: 422 });
+    const { data, error } = await db.rpc("import_setup_batch", { p: { business_id: business, actor_membership_id: membership.id, job_id: body.jobId } });
+    if (error) {
+      const denied = deniedByDatabase(error);
+      if (denied) return denied;
+      const cap = /no_capacity: (\d+) (\d+)/.exec(error.message);
+      if (cap) return NextResponse.json({ error: `Your Bulk Setup capacity ran out: the next batch needs ${cap[1]} and ${cap[2]} are left. Get more on Products and setup, then pick up where it stopped.`, capacity: true }, { status: 402 });
+      const [msg, status] = saidFor(error.message);
+      return NextResponse.json({ error: msg === "We could not keep your file just now. Tap again in a moment." ? "That batch did not finish. Nothing from it was kept. Pick up where it stopped." : msg }, { status });
+    }
+    return NextResponse.json(data);
+  }
+
+  if (body.action === "approve") {
+    if (!body.jobId) return NextResponse.json({ error: "We could not tell which setup job." }, { status: 422 });
+    const { data: job, error: jerr } = await db.from("setup_job").select("status, headers, rows, mapping, location_id").eq("business_id", business).eq("id", body.jobId).maybeSingle();
+    if (jerr || !job) return NextResponse.json({ error: "We could not find that setup job." }, { status: 404 });
+    if (job.status !== "analysed") return NextResponse.json({ error: "That setup job was already approved." }, { status: 409 });
+    const hs = cleanHeaders(job.headers);
+    const cs = hs ? cleanCells(job.rows, hs.length) : null;
+    if (!hs || !cs) return NextResponse.json({ error: "That setup job has no rows left. Bring the file in again." }, { status: 409 });
+    const decisions = cleanDecisions(body.decisions);
+    const rv = buildReview(hs, cs, cleanMapping(job.mapping, hs.length), await catalogueOf(business), decisions);
+    if (!rv.ready) return NextResponse.json({ error: `Not yet: ${rv.blockers.join(". ")}.` }, { status: 422 });
+    const place = typeof body.locationId === "string" && body.locationId ? body.locationId : job.location_id ?? "";
+    const { data, error } = await db.rpc("approve_setup_job", {
+      p: {
+        business_id: business,
+        actor_membership_id: membership.id,
+        job_id: body.jobId,
+        rows: rv.rows,
+        location_id: place,
+        cutoff_at: decisions.cutoff ?? "",
+        decisions,
+        summary: summaryOf(rv, decisions),
+      },
+    });
+    if (error) {
+      const denied = deniedByDatabase(error);
+      if (denied) return denied;
+      const cap = /no_capacity: (\d+) (\d+)/.exec(error.message);
+      if (cap) return NextResponse.json({ error: `This import needs ${Number(cap[1]).toLocaleString("en-GB")} of your Bulk Setup capacity and ${Number(cap[2]).toLocaleString("en-GB")} is left. Get more first.`, capacity: true }, { status: 402 });
+      const [msg, status] = saidFor(error.message);
+      return NextResponse.json({ error: msg }, { status });
+    }
+    return NextResponse.json(data);
   }
 
   let headers: string[] | null;

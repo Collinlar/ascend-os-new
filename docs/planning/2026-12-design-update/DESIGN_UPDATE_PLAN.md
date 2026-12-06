@@ -1,6 +1,6 @@
 # Round 8: the December design update
 
-Status: approved 5 December 2026 (Reports first; prices loaded as drawn). R1 and R2 done; R3 done; R4 done; R5 next.
+Status: approved 5 December 2026 (Reports first; prices loaded as drawn). R1 and R2 done; R3 done; R4 done; R5 done; R6 next.
 The Advanced Reporting addendum Collins attached is kept beside this plan:
 [Ascend_Advanced_Reporting_and_Decision_Intelligence_Addendum_v1.0.md](Ascend_Advanced_Reporting_and_Decision_Intelligence_Addendum_v1.0.md).
 
@@ -139,9 +139,9 @@ Each step follows the usual loop:
 | R2 | The advanced report catalogue, grouped by question. Each report gets its ready, needs-data or thin status from real coverage. The three ways to buy go into the price book and are paid through the existing quote and Balance. The first report is Slow and non-moving stock, with "Mark as do not reorder". | 0170 (report SKUs, report runs, a do-not-reorder flag) |
 | R3 | The remaining Sales & Stock reports (restock, stock efficiency, sales performance, product performance), plus receivables. Business Decision Review, worked out by rules from the same records, with no AI. | 0171 (five report functions, the review, passes on sale) |
 | R4 | Products and setup, Bulk Setup part one: the five routes, upload with a free analysis (columns, duplicates, missing prices, pack sizes), saved mapping, capacity packs and quote, and recent setup jobs. | 0172 (setup jobs, mapping profiles, capacity) |
-| R5 | Bulk Setup part two: review and manifest, import in resumable batches, the import report with stock reconciliation, and the link to the Counter setup. | maybe |
+| R5 | Bulk Setup part two: review and manifest, import in resumable batches, the import report with stock reconciliation, and the link to the Counter setup. | 0173 (approval, batches, opening stock) |
 | R6 | Supplier update: matching, cost changes with price rules, and conflicts. | maybe |
-| R7 | Services and billing: the Add tab rebuilt, the new package line-up, Customer Return from quote to draft to approved to running, Coming soon with "Tell me when", and the free basics' live use. | 0173 (packages, Tell me when) |
+| R7 | Services and billing: the Add tab rebuilt, the new package line-up, Customer Return from quote to draft to approved to running, Coming soon with "Tell me when", and the free basics' live use. | 0174 or later (packages, Tell me when) |
 | Later | The AI parts: AI Bulk Setup from photos and PDFs, Get ready to sell online, "Ask about this report", and One business question a day. Also the phone versions of Products and setup. | |
 
 ## Decisions for Collins
@@ -329,4 +329,42 @@ Screens checked at 1440px and 375px: nothing scrolls sideways; the only control 
 7. **The recommended pack** is the smallest that covers what the file needs beyond capacity you already have; past 5,000 it is a quote.
 8. **Who does what:** bringing a file in needs the product permission (owner, manager); buying capacity needs the owner.
 9. **The stock place** is chosen when the file is dropped, when a business has more than one place.
+
+## R5 results
+
+Built:
+- `0173_bulk_setup_import.sql`:
+  - `setup_job` keeps the decisions, the approved manifest (with a version), its summary, the stock cut-off, who approved it, and the report;
+  - `catalogue_item.setup_job_id`, so the report finds the products a job created;
+  - `setup_batch`: the manifest in batches of 250;
+  - `approve_setup_job(p)`: checks rows, permission (stock needs the stock permission), place, cut-off and capacity, then stores the manifest and its batches;
+  - `import_setup_batch(p)`: runs the next batch in one transaction, so a batch that is cut off leaves nothing; a finished batch is never run again; capacity is used once per product; opening stock is one opening balance movement per product, dated at the cut-off; the last batch writes the report.
+- `lib/setup/review.ts`: the review built from the kept cells and the owner's choices, run on the page and again on the server when approving.
+- `/products/setup/[id]/review`: missing prices, duplicates with differing prices, pack size, stock cut-off and place, the manifest as choices change, where products appear, "Approve without the N and price them later".
+- `/products/setup/[id]`: "Review before anything goes live" once capacity covers the file; while importing, the batches running with "Pick up where it stopped"; when done, the report (accepted, skipped duplicates, failed, capacity left), stock reconciliation, what still needs you, where products are, and next steps (the Counter, the shop, Products).
+- `/api/setup`: approve and import_batch. `/api/setup/report`: the report as CSV, free, one line per row of the file.
+
+Local test on PGlite: 23/23. Live test before 0173: 18/18. Review screen checked at 1440px and 375px before 0173: nothing scrolls sideways, every control 44px or more; the manifest matched the server's count after pricing, choosing a duplicate and a pack size.
+
+Live test after 0173 (Collins ran it on 6 December): 34/34. It covered:
+- a future cut-off refused, approval of 4 products in 1 batch, approving twice refused;
+- the manifest (the chosen duplicate's price, the owner's price, a carton in pieces with cost per piece) and its summary;
+- a product added by hand between review and import failing without a charge;
+- the batch finishing the import, and running it again changing nothing;
+- 3 products tied to the job, 32 units as opening balances dated at the cut-off, 3 capacity used;
+- the report, reconciliation (72 approved, 32 recorded, difference 40), what still needs you, next steps;
+- the CSV export with one line per row, refused for a cashier;
+- the job listed as done, approval and import in the audit log.
+
+Report screen checked at 1440px and 375px: nothing scrolls sideways, every control 44px or more.
+
+### Choices made while building
+
+1. **Rows left out for a price are added by hand.** They are listed in the report and its export, and never use capacity.
+2. **A pack size turns stock and cost into pieces; the selling price stays as written.** The review says to check it is the price of one piece.
+3. **No undo for a Bulk Setup import.** Products can be changed or archived one by one; the free import keeps its undo.
+4. **Opening stock is dated at the cut-off** the owner gives (now by default, no more than 60 days back), at one place.
+5. **Batches of 250,** each saved whole or not at all.
+6. **A product added by hand between review and import is not created twice:** that row fails as "Already in your catalogue since the review" and is not charged. Matching is by SKU, barcode or name, as in the free import.
+7. **Shop and Discover:** imported products are active, so they show where the shop already shows active products with a price; nothing is published separately.
 

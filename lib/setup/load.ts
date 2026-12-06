@@ -3,7 +3,7 @@
 // the free imports, newest first.
 
 import { supabaseServer } from "@/lib/supabase";
-import { PACKS, type Analysis, type Mapping } from "./bulk";
+import { PACKS, type Analysis, type Catalogue, type Mapping } from "./bulk";
 
 const num = (v: unknown) => Number(v ?? 0) || 0;
 
@@ -117,4 +117,81 @@ export async function loadJob(businessId: string, id: string): Promise<SetupJob 
     capacityNeeded: num(data.capacity_needed),
     createdAt: data.created_at,
   };
+}
+
+/** What the business already has, to tell new products from ones here. */
+export async function catalogueOf(businessId: string): Promise<Catalogue> {
+  const { data } = await supabaseServer().from("catalogue_item").select("name, sku, barcode, active").eq("business_id", businessId).limit(50000);
+  const rows = (data ?? []) as Array<{ name: string; sku: string | null; barcode: string | null; active: boolean }>;
+  return {
+    skus: new Set(rows.filter((r) => r.active && r.sku).map((r) => r.sku as string)),
+    barcodes: new Set(rows.filter((r) => r.barcode).map((r) => r.barcode as string)),
+    names: new Set(rows.filter((r) => r.active).map((r) => r.name.toLowerCase())),
+  };
+}
+
+
+export interface JobOutcome {
+  manifest: Array<{ line: number; name: string; sku: string; barcode: string; price: string; stock: string }>;
+  summary: {
+    create?: number;
+    duplicates?: number;
+    already?: number;
+    problems?: number;
+    held?: number;
+    noName?: number;
+    stockUnits?: number;
+    skipped?: Array<{ line: number; name: string; why: string }>;
+    alreadyHere?: Array<{ line: number; name: string; why: string }>;
+    problemRows?: Array<{ line: number; name: string; why: string }>;
+    heldRows?: Array<{ line: number; name: string; why: string }>;
+  };
+  report: { accepted?: number; failed?: number; failed_rows?: Array<{ line: string; name: string; why: string }>; stock_units?: number; batches?: number };
+  version: number;
+  cutoffAt: string | null;
+  approvedAt: string | null;
+  doneAt: string | null;
+  batches: { total: number; done: number };
+  /** Opening stock recorded for this job's products. */
+  stockRecorded: number;
+}
+
+export async function loadOutcome(businessId: string, jobId: string): Promise<JobOutcome | null> {
+  const db = supabaseServer();
+  const { data, error } = await db
+    .from("setup_job")
+    .select("reference, manifest, manifest_summary, report, manifest_version, cutoff_at, approved_at, done_at")
+    .eq("business_id", businessId)
+    .eq("id", jobId)
+    .maybeSingle();
+  if (error || !data) return null;
+  const [batches, items] = await Promise.all([
+    db.from("setup_batch").select("status").eq("job_id", jobId).eq("manifest_version", data.manifest_version),
+    db.from("catalogue_item").select("id").eq("business_id", businessId).eq("setup_job_id", jobId).limit(10000),
+  ]);
+  const ids = ((items.data ?? []) as Array<{ id: string }>).map((i) => i.id);
+  let stockRecorded = 0;
+  for (let i = 0; i < ids.length; i += 300) {
+    const { data: mv } = await db.from("stock_movement").select("quantity").eq("business_id", businessId).eq("kind", "opening_balance").eq("reason", `Opening stock from ${data.reference}`).in("item_id", ids.slice(i, i + 300));
+    stockRecorded += ((mv ?? []) as Array<{ quantity: number }>).reduce((a, m) => a + num(m.quantity), 0);
+  }
+  const b = (batches.data ?? []) as Array<{ status: string }>;
+  return {
+    manifest: (data.manifest as JobOutcome["manifest"]) ?? [],
+    summary: (data.manifest_summary as JobOutcome["summary"]) ?? {},
+    report: (data.report as JobOutcome["report"]) ?? {},
+    version: num(data.manifest_version),
+    cutoffAt: data.cutoff_at,
+    approvedAt: data.approved_at,
+    doneAt: data.done_at,
+    batches: { total: b.length, done: b.filter((x) => x.status === "done").length },
+    stockRecorded,
+  };
+}
+
+/** A job's kept cells, for the review. Null once the job is closed or its rows are gone. */
+export async function loadJobCells(businessId: string, jobId: string): Promise<string[][] | null> {
+  const { data, error } = await supabaseServer().from("setup_job").select("rows").eq("business_id", businessId).eq("id", jobId).maybeSingle();
+  if (error || !data || !Array.isArray(data.rows)) return null;
+  return (data.rows as unknown[]).map((r) => (Array.isArray(r) ? r.map((c) => (typeof c === "string" ? c : c === null || c === undefined ? "" : String(c))) : []));
 }

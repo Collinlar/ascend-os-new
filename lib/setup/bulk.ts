@@ -122,16 +122,26 @@ export interface Analysis {
 export interface Catalogue {
   skus: Set<string>;
   barcodes: Set<string>;
+  /** Active product names, lower case: a name already here is skipped,
+   *  never merged, as in the free import. */
+  names?: Set<string>;
 }
+
+/** The duplicate key of a row: its barcode, else its SKU, else its name.
+ *  Rows sharing a key are one product; one is kept. */
+export function rowKey(name: string, sku: string, barcode: string): string {
+  return barcode ? `b:${barcode}` : sku ? `s:${sku}` : `n:${name.toLowerCase()}`;
+}
+
+/** A multi-unit word: a carton bought, a piece sold. */
+export const isMulti = (unit: string) => MULTI.test(unit.trim());
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-GB")} ${n === 1 ? one : many}`;
 
 /** The free analysis: everything counted, nothing created. */
 export function analyse(headers: string[], cells: string[][], mapping: Mapping, existing: Catalogue): Analysis {
   const get = (r: string[], f: BulkField) => (mapping[f] === undefined ? "" : (r[mapping[f] as number] ?? "").trim());
-  const seenBarcode = new Set<string>();
-  const seenSku = new Set<string>();
-  const seenName = new Set<string>();
+  const seenKey = new Set<string>();
   const cats = new Map<string, number>();
   const by = { barcode: 0, sku: 0, name: 0 };
   const ex = { missingPrice: [] as string[], duplicate: [] as string[], pack: [] as string[] };
@@ -163,14 +173,9 @@ export function analyse(headers: string[], cells: string[][], mapping: Mapping, 
       Number.isNaN(cost) || (cost !== null && cost < 0) ||
       Number.isNaN(qty) || (qty !== null && qty < 0);
 
-    const lower = name.toLowerCase();
-    let dup: keyof typeof by | null = null;
-    if (barcode && seenBarcode.has(barcode)) dup = "barcode";
-    else if (sku && seenSku.has(sku)) dup = "sku";
-    else if (!barcode && !sku && seenName.has(lower)) dup = "name";
-    if (barcode) seenBarcode.add(barcode);
-    if (sku) seenSku.add(sku);
-    seenName.add(lower);
+    const key = rowKey(name, sku, barcode);
+    const dup: keyof typeof by | null = seenKey.has(key) ? (key[0] === "b" ? "barcode" : key[0] === "s" ? "sku" : "name") : null;
+    seenKey.add(key);
 
     if (dup) {
       duplicates += 1;
@@ -178,7 +183,7 @@ export function analyse(headers: string[], cells: string[][], mapping: Mapping, 
       if (ex.duplicate.length < 4) ex.duplicate.push(name);
       continue;
     }
-    if ((sku && existing.skus.has(sku)) || (barcode && existing.barcodes.has(barcode))) {
+    if ((sku && existing.skus.has(sku)) || (barcode && existing.barcodes.has(barcode)) || existing.names?.has(name.toLowerCase())) {
       alreadyHere += 1;
       continue;
     }
