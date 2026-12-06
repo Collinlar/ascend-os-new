@@ -16,6 +16,9 @@ export const dynamic = "force-dynamic";
 // pays twice. Prices come from the price book; a part Ascend cannot deliver
 // yet says Coming and is never charged for. Stock Watch and Business Pulse
 // arrive with K6, the follow-up workflow with K5, Smart Setup with K4.
+// R7a (December design): Stock Across My Places left the line-up (Multi-
+// location inventory is still bought in Add to your business), and
+// Protect My Business joined it.
 
 interface Part {
   label: string;
@@ -53,7 +56,6 @@ export default async function PackagesPage() {
   const plus = offer("documents_plus_12m");
   const team = d.offers.filter((o) => o.productSet === "office" && o.mode === "buy").sort((a, b) => a.amount - b.amount);
   const teamFit = team.length ? (d.counts.people <= 5 ? team[0] : d.counts.people <= 15 ? (team[1] ?? team[0]) : (team[team.length - 1])) : undefined;
-  const inv = offer("advanced_inventory_12m");
   const setup = offer("setup_starter");
 
   const packages: Pkg[] = [];
@@ -92,37 +94,6 @@ export default async function PackagesPage() {
       action: own ? null : { label: "See the quote", href: `/billing/get/${teamFit.sku}` },
     });
   }
-  if (inv && d.counts.places >= 2) {
-    const own = has("advanced_inventory");
-    packages.push({
-      key: "places",
-      name: "Stock Across My Places",
-      line: "Move stock between your places and see what each one holds.",
-      parts: [
-        { label: "Transfers between places", state: own ? "owned" : "sold" },
-        { label: "Stock by place, purchasing and stock value", state: own ? "owned" : "sold" },
-      ],
-      free: "Stock, expiry dates and warnings at each place stay free.",
-      price: ghs(inv.amount),
-      per: "12 months",
-      status: own ? "active" : "available",
-      action: own ? null : { label: "See the quote", href: `/billing/get/${inv.sku}` },
-    });
-  }
-  packages.push({
-    key: "grow",
-    name: "Grow My Business",
-    line: "Get your Shop and services in front of more people.",
-    parts: [
-      { label: "A Discover campaign at the daily budget you choose", state: "sold" },
-      { label: "Creative pack: photos and words prepared for you", state: "coming" },
-    ],
-    free: "Your Shop link, Discover listing and sharing stay free.",
-    price: null,
-    per: "Your budget, paid from your Balance",
-    status: "available",
-    action: { label: "Plan a campaign", href: "/promote/new" },
-  });
   const sw = offer("stock_watch_30d");
   const bp = offer("business_pulse_30d");
   {
@@ -159,6 +130,40 @@ export default async function PackagesPage() {
       per: "30 days, does not renew",
       status: !bp ? "coming" : own ? "active" : "available",
       action: bp && !own ? { label: "See the quote", href: `/billing/get/${bp.sku}` } : null,
+    });
+  }
+  packages.push({
+    key: "grow",
+    name: "Grow My Business",
+    line: "Get your Shop and services in front of more people.",
+    parts: [
+      { label: "A Discover campaign at the daily budget you choose", state: "sold" },
+      { label: "Creative pack: photos and words prepared for you", state: "coming" },
+    ],
+    free: "Your Shop link, Discover listing and sharing stay free.",
+    price: null,
+    per: "Your budget, paid from your Balance",
+    status: "available",
+    action: { label: "Plan a campaign", href: "/promote/new" },
+  });
+  {
+    const pr = offer("protect_30d");
+    const own = has("protect");
+    const st: Part["state"] = pr ? (own ? "owned" : "sold") : "coming";
+    packages.push({
+      key: "protect",
+      name: "Protect My Business",
+      line: "A regular review of cash and stock exceptions.",
+      parts: [
+        { label: "Cash variance review: short or over at each close", state: st },
+        { label: "Stock adjustment review: written off or counted down", state: st },
+        { label: "Refunds and reversed sales, with who and when", state: st },
+      ],
+      free: "Needs attention on Home, approvals, audit and security alerts stay free.",
+      price: pr ? ghs(pr.amount) : null,
+      per: "30 days, does not renew",
+      status: !pr ? "coming" : own ? "active" : "available",
+      action: pr && !own ? { label: "See the quote", href: `/billing/get/${pr.sku}` } : null,
     });
   }
   if (setup) {

@@ -6,11 +6,12 @@ import { OfferCard } from "@/components/commercial/Kit";
 import { DismissSuggestion } from "@/components/billing/BillingActions";
 import { offersFor, type Surface } from "@/lib/offers/engine";
 
-export async function OfferSlot({ surface, max = 1, className = "" }: { surface: Surface; max?: number; className?: string }) {
+export async function OfferSlot({ surface, max = 1, className = "", title }: { surface: Surface; max?: number; className?: string; title?: React.ReactNode }) {
   const r = await offersFor(surface, max);
   if (!r || r.cards.length === 0) return null;
   return (
     <div className={`flex flex-col gap-3 ${className}`}>
+      {title}
       {r.cards.map((c) => (
         <OfferCard
           key={c.rule}

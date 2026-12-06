@@ -1,7 +1,7 @@
 // Plans and billing (round 3, P4): ask Ascend for something or a top-up,
 // cancel what was asked for, or hide a suggestion. P5 pays an order online.
 // K1 (0154): pay a held quote from the Balance or directly, and approve
-// something that waits for the owner before it runs.
+// something that waits for the owner before it runs. R7a: Tell me when.
 
 import { NextRequest, NextResponse } from "next/server";
 import { deniedByDatabase } from "@/lib/authority/denied";
@@ -15,7 +15,7 @@ import { startOnlinePayment } from "@/lib/billing/pay-online";
 export const dynamic = "force-dynamic";
 
 interface Body {
-  action?: "request" | "cancel" | "dismiss" | "pay_online" | "pay_quote" | "approve" | "report_checkout" | "ask_quote" | "withdraw_request" | "decide_operator" | "revoke_operator" | "accept_setup" | "request_correction";
+  action?: "request" | "cancel" | "dismiss" | "pay_online" | "pay_quote" | "approve" | "report_checkout" | "ask_quote" | "withdraw_request" | "decide_operator" | "revoke_operator" | "accept_setup" | "request_correction" | "notify_me";
   /** decide_operator and revoke_operator (round 6, S2): the assignment,
    *  and approve or decline. Only someone who may authorise outside access
    *  (the owner) can; the database checks it. */
@@ -81,6 +81,20 @@ async function handlePOST(request: NextRequest) {
       await db.rpc("record_offer_event", { p: { business_id: business, rule_id: body.ruleId, event: "dismissed", surface: (body.surface ?? "").slice(0, 30) } });
     }
     return NextResponse.json({ dismissed: true });
+  }
+
+  if (body.action === "notify_me") {
+    // Tell me when (R7a, 0175): one row per business and service.
+    const key = (body.key ?? "").trim().toLowerCase();
+    if (!/^[a-z][a-z0-9_]{1,40}$/.test(key)) return NextResponse.json({ error: "We could not tell which service." }, { status: 422 });
+    const { data, error } = await db.rpc("register_service_interest", { p: { business_id: business, actor_membership_id: membership.id, service_key: key } });
+    if (error) {
+      const denied = deniedByDatabase(error);
+      if (denied) return denied;
+      if (/function .* does not exist|Could not find the function/.test(error.message)) return NextResponse.json({ error: "Tell me when switches on after this week's update." }, { status: 503 });
+      return NextResponse.json({ error: "That did not go through. Tap again." }, { status: 500 });
+    }
+    return NextResponse.json({ noted: true, new: Boolean((data as { new?: boolean } | null)?.new) });
   }
 
   if (body.action === "report_checkout") {

@@ -301,3 +301,31 @@ export function PrintReceipt() {
     </button>
   );
 }
+
+/** Tell me when (round 8, R7a): a service that is coming soon. Asking twice changes nothing. */
+export function NotifyMe({ businessId, serviceKey, noted }: { businessId: string; serviceKey: string; noted: boolean }) {
+  const [done, setDone] = useState(noted);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (done) return <span className="inline-flex min-h-[44px] items-center text-[13px] font-semibold text-success-ink">We will tell you on WhatsApp</span>;
+  return (
+    <span className="flex flex-col items-start">
+      <button
+        type="button"
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true);
+          setError(null);
+          const r = await post({ action: "notify_me", businessId, key: serviceKey });
+          setBusy(false);
+          if (!r.ok) return setError((r.data.error as string) ?? "That did not go through. Tap again.");
+          setDone(true);
+        }}
+        className="tap inline-flex min-h-[44px] items-center text-[13px] font-bold text-teal-700 hover:text-teal-800 disabled:opacity-60"
+      >
+        {busy ? "Noting it..." : "Tell me when"}
+      </button>
+      {error && <span role="alert" className="text-[12.5px] text-danger-ink">{error}</span>}
+    </span>
+  );
+}

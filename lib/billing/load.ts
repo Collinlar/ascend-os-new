@@ -74,7 +74,7 @@ export interface BillingData {
   paidThisYear: number;
   balance: Awaited<ReturnType<typeof loadBalance>>;
   plus: boolean;
-  counts: { products: number; customers: number; services: number; places: number; people: number };
+  counts: { products: number; customers: number; services: number; places: number; people: number; phones: number };
 }
 
 const FREE: Record<string, { name: string; detail: (c: BillingData["counts"]) => string }> = {
@@ -101,6 +101,7 @@ const SET_NAME: Record<string, string> = {
   stock_watch: "Stock Watch",
   business_pulse: "Business Pulse",
   readiness: "Ascend Readiness",
+  protect: "Protect My Business",
 };
 
 const DAY = 864e5;
@@ -123,7 +124,7 @@ export async function loadBilling(businessId: string): Promise<BillingData> {
     .order("sort");
   const ready = !fullBook.error;
 
-  const [biz, grants, orders, manager, products, customers, services, places, people, balance] = await Promise.all([
+  const [biz, grants, orders, manager, products, customers, services, places, people, balance, phones] = await Promise.all([
     db.from("business").select("name, country_code").eq("id", businessId).maybeSingle(),
     db
       .from("entitlement")
@@ -163,6 +164,7 @@ export async function loadBilling(businessId: string): Promise<BillingData> {
     db.from("location").select("id", { count: "exact", head: true }).eq("business_id", businessId).eq("active", true),
     db.from("business_membership").select("id", { count: "exact", head: true }).eq("business_id", businessId).eq("status", "active"),
     loadBalance(businessId),
+    db.from("device_registration").select("id", { count: "exact", head: true }).eq("business_id", businessId).eq("mode", "business_mobile").in("status", ["registered", "active"]),
   ]);
 
   const counts = {
@@ -171,6 +173,7 @@ export async function loadBilling(businessId: string): Promise<BillingData> {
     services: services.count ?? 0,
     places: places.count ?? 0,
     people: people.count ?? 0,
+    phones: phones.count ?? 0,
   };
 
   // In force the way business_entitlements (0069) decides it.

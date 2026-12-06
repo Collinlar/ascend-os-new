@@ -4,7 +4,6 @@ import { EmptyState, secondaryAction } from "@/components/shell/Page";
 import { Card, Pill, day } from "@/components/billing/Parts";
 import { ApproveOrder } from "@/components/billing/BillingActions";
 import { BalanceCard, EntitlementChip, type EntitlementState } from "@/components/commercial/Kit";
-import { OfferSlot } from "@/components/commercial/OfferSlot";
 import { MODULES, billingTabs } from "@/lib/nav/modules";
 import { currentWorkspace } from "@/lib/nav/workspace";
 import { checkPageAccess } from "@/lib/authority/page";
@@ -17,8 +16,8 @@ export const dynamic = "force-dynamic";
 // What you have, and why (round 5, K2), from the redrawn Services and
 // billing page: running the business on Ascend is free; what is paid or
 // sponsored with its state and end date; anything paid that waits for the
-// owner; the Balance; what is coming up; the Account Manager; and at most
-// two offers the offer rules allow (K3), each with its free way.
+// owner; the Balance; what is coming up; the Account Manager. Suggestions
+// moved to Add to your business in R7a.
 
 const PEOPLE = (n: number, word: string, plural: string) => `${n.toLocaleString("en-GB")} ${n === 1 ? word : plural}`;
 
@@ -39,17 +38,30 @@ export default async function BillingPage() {
   // Usage packs (K4): the free first 10 shows only while it has units.
   const packs = (await loadPacks(workspace.businessId).catch(() => [])).filter((p) => p.source !== "trial" || p.left > 0);
 
+  // The free basics as drawn (R7a), each with its live use.
   const free = [
-    ...d.free,
+    {
+      key: "selling",
+      name: "Selling and records",
+      detail: `${d.counts.phones > 0 ? `Mobile POS on ${PEOPLE(d.counts.phones, "phone", "phones")}. ` : ""}Selling, receipts, quotes, invoices and sales history never need payment.`,
+    },
+    {
+      key: "shop",
+      name: "Shop and bookings",
+      detail: `${PEOPLE(d.counts.products, "product", "products")}, ${PEOPLE(d.counts.services, "service", "services")} live. Your storefront, orders, bookings and Discover listing are free.`,
+    },
     {
       key: "team",
-      name: `${PEOPLE(d.counts.people, "person", "people")}, ${PEOPLE(d.counts.places, "place", "places")}`,
-      detail: "Roles and permissions for everyone on your team, at every place.",
-      kind: "Free",
-      until: null,
-      endingSoon: false,
+      name: "Team controls",
+      detail: `${PEOPLE(d.counts.people, "person", "people")}, ${PEOPLE(d.counts.places, "location", "locations")}. Roles and permissions for everyone, at every place.`,
     },
-    { key: "today", name: "Today and your reports", detail: "The daily view on Home and your sales reports. Export your records any time.", kind: "Free", until: null, endingSoon: false },
+    {
+      key: "customers",
+      name: "Customers",
+      detail: `${PEOPLE(d.counts.customers, "customer", "customers")}. Records, history and what they bought.`,
+    },
+    { key: "alerts", name: "Reminders and alerts", detail: "Needs attention on Home, approvals, low stock and payment reminders." },
+    { key: "today", name: "Business Pulse daily", detail: "Today on Home and your sales reports. Export your records any time." },
   ];
 
   const coming: Array<{ title: string; detail: string; href?: string; action?: string }> = [];
@@ -271,8 +283,6 @@ export default async function BillingPage() {
               <p className="mt-2 text-[12.5px] text-neutral-500">Ascend reaches you on the WhatsApp number your business is set up with.</p>
             )}
           </Card>
-
-          <OfferSlot surface="billing" max={2} />
 
           {!d.ready && <p className="text-[12.5px] text-neutral-500">Prices and buying switch on after this week&apos;s update.</p>}
         </div>

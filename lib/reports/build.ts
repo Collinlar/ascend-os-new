@@ -1,4 +1,7 @@
-// Stock Watch and Business Pulse summaries (round 5, K6).
+// Stock Watch and Business Pulse summaries (round 5, K6), and Protect My
+// Business (round 8, R7a): a weekly review of refunds, reversed and
+// cancelled sales, stock written off or corrected down, and cash
+// differences at the close of a shift.
 //
 // Built on the relay tick for businesses that bought them, from the same
 // readers the Stock, Sales and Home pages use, so a summary and a page never
@@ -12,9 +15,9 @@ import { expiryRows, expirySummary, isLow, isOut, stockLevels } from "@/lib/doma
 import { coreDashboardFigures, coreSettlementFigures } from "@/lib/reporting/core-readers";
 import { repeatedLows } from "@/lib/offers/signals";
 
-export type ReportKind = "stock_watch" | "business_pulse";
+export type ReportKind = "stock_watch" | "business_pulse" | "protect";
 
-const SET: Record<ReportKind, string> = { stock_watch: "stock_watch", business_pulse: "business_pulse" };
+const SET: Record<ReportKind, string> = { stock_watch: "stock_watch", business_pulse: "business_pulse", protect: "protect" };
 const DAY = 864e5;
 const accraDay = (t: number) => new Date(t).toLocaleDateString("en-CA", { timeZone: "Africa/Accra" });
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -50,6 +53,15 @@ export interface PulseFigures {
   onItsWay: number | null;
   bookingsAhead: number | null;
   daysRead: number;
+}
+
+export interface ProtectFigures {
+  refunds: { count: number; amount: number; countBefore: number; amountBefore: number; byPerson: Array<{ who: string; count: number; amount: number }>; list: Array<{ when: string; amount: number; reason: string; who: string }> };
+  reversed: { count: number; amount: number; list: Array<{ when: string; receipt: string; amount: number; status: string; who: string }> };
+  losses: { count: number; units: number; value: number; list: Array<{ item: string; units: number; value: number | null; kind: string; who: string }> };
+  cash: { closes: number; shortCount: number; short: number; overCount: number; over: number; list: Array<{ when: string; who: string; place: string; difference: number; note: string }> };
+  /** Plain sentences on what stands out, worked out by rules. */
+  flags: string[];
 }
 
 export interface Coverage {
@@ -135,10 +147,115 @@ async function buildPulse(businessId: string, end: number): Promise<{ figures: P
   };
 }
 
+type Named = { person?: { full_name?: string } | Array<{ full_name?: string }> | null } | null;
+const nameOf = (m: Named | Named[] | undefined): string => {
+  const one = Array.isArray(m) ? m[0] : m;
+  const p = one?.person;
+  const person = Array.isArray(p) ? p[0] : p;
+  return person?.full_name ?? "Someone";
+};
+const placeOf = (x: { name?: string } | Array<{ name?: string }> | null | undefined) => (Array.isArray(x) ? x[0]?.name : x?.name) ?? "";
+
+async function buildProtect(businessId: string, end: number): Promise<{ figures: ProtectFigures; coverage: Coverage }> {
+  const db = supabaseServer();
+  const until = new Date(end + DAY).toISOString();
+  const since = new Date(end - 6 * DAY).toISOString();
+  const before = new Date(end - 13 * DAY).toISOString();
+  const [adj, sales, moves, shifts] = await Promise.all([
+    db.from("commerce_adjustment").select("amount, reason, occurred_at, actor:actor_membership_id(person:person_id(full_name))").eq("business_id", businessId).eq("kind", "refund").gte("occurred_at", before).lt("occurred_at", until).limit(2000),
+    db.from("sale").select("receipt_number, total, status, occurred_at, cashier:cashier_membership_id(person:person_id(full_name))").eq("business_id", businessId).in("status", ["reversed", "cancelled"]).gte("occurred_at", since).lt("occurred_at", until).limit(2000),
+    db.from("stock_movement").select("kind, quantity, unit_cost, item:item_id(name, average_cost), actor:actor_membership_id(person:person_id(full_name))").eq("business_id", businessId).in("kind", ["damage_loss", "count_correction"]).lt("quantity", 0).gte("occurred_at", since).lt("occurred_at", until).limit(2000),
+    db.from("pos_shift").select("closed_at, cash_difference, difference_note, place:location_id(name), cashier:cashier_membership_id(person:person_id(full_name))").eq("business_id", businessId).not("closed_at", "is", null).gte("closed_at", since).lt("closed_at", until).limit(2000),
+  ]);
+  const notes: string[] = [];
+  const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { timeZone: "Africa/Accra", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+
+  const refundsAll = (adj.data ?? []) as Array<{ amount: number; reason: string; occurred_at: string; actor: Named }>;
+  if (adj.error) notes.push("Refunds could not be read this week.");
+  const now = refundsAll.filter((r) => r.occurred_at >= since);
+  const prior = refundsAll.filter((r) => r.occurred_at < since);
+  const people = new Map<string, { count: number; amount: number }>();
+  for (const r of now) {
+    const k = nameOf(r.actor);
+    const x = people.get(k) ?? { count: 0, amount: 0 };
+    x.count += 1;
+    x.amount += Number(r.amount);
+    people.set(k, x);
+  }
+  const refunds = {
+    count: now.length,
+    amount: r2(now.reduce((a, r) => a + Number(r.amount), 0)),
+    countBefore: prior.length,
+    amountBefore: r2(prior.reduce((a, r) => a + Number(r.amount), 0)),
+    byPerson: Array.from(people.entries()).map(([who, v]) => ({ who, count: v.count, amount: r2(v.amount) })).sort((a, b) => b.amount - a.amount).slice(0, 5),
+    list: now.sort((a, b) => Number(b.amount) - Number(a.amount)).slice(0, 8).map((r) => ({ when: when(r.occurred_at), amount: r2(Number(r.amount)), reason: r.reason, who: nameOf(r.actor) })),
+  };
+
+  const rev = (sales.data ?? []) as Array<{ receipt_number: string; total: number; status: string; occurred_at: string; cashier: Named }>;
+  if (sales.error) notes.push("Reversed and cancelled sales could not be read this week.");
+  const reversed = {
+    count: rev.length,
+    amount: r2(rev.reduce((a, r) => a + Number(r.total), 0)),
+    list: rev.sort((a, b) => Number(b.total) - Number(a.total)).slice(0, 6).map((r) => ({ when: when(r.occurred_at), receipt: r.receipt_number, amount: r2(Number(r.total)), status: r.status, who: nameOf(r.cashier) })),
+  };
+
+  const mv = (moves.data ?? []) as Array<{ kind: string; quantity: number; unit_cost: number | null; item: { name?: string; average_cost?: number | null } | null; actor: Named }>;
+  if (moves.error) notes.push("Stock changes could not be read this week.");
+  let unpriced = 0;
+  const lossRows = mv.map((m) => {
+    const units = Math.abs(Number(m.quantity));
+    const cost = m.unit_cost ?? m.item?.average_cost ?? null;
+    if (cost === null) unpriced += 1;
+    return { item: m.item?.name ?? "A product", units, value: cost === null ? null : r2(units * Number(cost)), kind: m.kind === "damage_loss" ? "Written off" : "Counted down", who: nameOf(m.actor) };
+  });
+  if (unpriced > 0) notes.push(`${unpriced} stock change${unpriced === 1 ? " has" : "s have"} no cost recorded, so ${unpriced === 1 ? "it is" : "they are"} counted in units only.`);
+  const losses = {
+    count: lossRows.length,
+    units: Math.round(lossRows.reduce((a, l) => a + l.units, 0) * 1000) / 1000,
+    value: r2(lossRows.reduce((a, l) => a + (l.value ?? 0), 0)),
+    list: lossRows.sort((a, b) => (b.value ?? 0) - (a.value ?? 0)).slice(0, 6),
+  };
+
+  const sh = (shifts.data ?? []) as Array<{ closed_at: string; cash_difference: number | null; difference_note: string | null; place: { name?: string } | null; cashier: Named }>;
+  if (shifts.error) notes.push("Shift closes could not be read this week.");
+  const counted = sh.filter((s) => s.cash_difference !== null);
+  if (sh.length > counted.length) notes.push(`${sh.length - counted.length} shift${sh.length - counted.length === 1 ? " was" : "s were"} closed without a cash count, so ${sh.length - counted.length === 1 ? "it is" : "they are"} not in the cash figures.`);
+  const shortRows = counted.filter((s) => Number(s.cash_difference) < 0);
+  const overRows = counted.filter((s) => Number(s.cash_difference) > 0);
+  const cash = {
+    closes: sh.length,
+    shortCount: shortRows.length,
+    short: r2(Math.abs(shortRows.reduce((a, s) => a + Number(s.cash_difference), 0))),
+    overCount: overRows.length,
+    over: r2(overRows.reduce((a, s) => a + Number(s.cash_difference), 0)),
+    list: counted
+      .filter((s) => Number(s.cash_difference) !== 0)
+      .sort((a, b) => Math.abs(Number(b.cash_difference)) - Math.abs(Number(a.cash_difference)))
+      .slice(0, 6)
+      .map((s) => ({ when: when(s.closed_at), who: nameOf(s.cashier), place: placeOf(s.place), difference: r2(Number(s.cash_difference)), note: s.difference_note ?? "" })),
+  };
+
+  // What stands out, by plain rules.
+  const g = (n: number) => `GHS ${n.toLocaleString("en-GB", { maximumFractionDigits: 2 })}`;
+  const flags: string[] = [];
+  const top = refunds.byPerson[0];
+  if (top && refunds.count >= 3 && top.count / refunds.count >= 0.6) flags.push(`${top.who} made ${top.count} of the ${refunds.count} refunds, ${g(top.amount)} in all.`);
+  if (refunds.amount > 0 && refunds.amountBefore > 0 && refunds.amount >= refunds.amountBefore * 1.5 && refunds.amount - refunds.amountBefore >= 50) flags.push(`Refunds rose from ${g(refunds.amountBefore)} the week before to ${g(refunds.amount)}.`);
+  if (cash.shortCount >= 2) flags.push(`Cash was short at ${cash.shortCount} closes, ${g(cash.short)} in all.`);
+  const shortBy = new Map<string, number>();
+  for (const s of shortRows) shortBy.set(nameOf(s.cashier), (shortBy.get(nameOf(s.cashier)) ?? 0) + 1);
+  shortBy.forEach((n, who) => {
+    if (n >= 2) flags.push(`${who} was short at ${n} closes.`);
+  });
+  if (reversed.count >= 3) flags.push(`${reversed.count} sales were reversed or cancelled, ${g(reversed.amount)} in all.`);
+  if (losses.value >= 100) flags.push(`Stock worth ${g(losses.value)} was written off or counted down.`);
+  return { figures: { refunds, reversed, losses, cash, flags }, coverage: { notes } };
+}
+
 /** Builds one summary now, for the week ending yesterday (Accra). */
 export async function buildReport(businessId: string, kind: ReportKind): Promise<boolean> {
   const end = Date.now() - DAY;
-  const built = kind === "stock_watch" ? await buildStockWatch(businessId) : await buildPulse(businessId, end);
+  const built = kind === "stock_watch" ? await buildStockWatch(businessId) : kind === "protect" ? await buildProtect(businessId, end) : await buildPulse(businessId, end);
   const { error } = await supabaseServer()
     .from("report_snapshot")
     .insert({

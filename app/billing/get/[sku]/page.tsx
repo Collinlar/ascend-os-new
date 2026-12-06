@@ -32,6 +32,12 @@ const INCLUDES: Record<string, string[]> = {
   ],
   office: ["Give work out and follow it to done", "Approve requests from your team", "Attendance and leave in one place"],
   advanced_inventory: ["Send stock from one place and receive it at another", "Stock by branch", "Purchasing, expiry dates and stock value"],
+  protect: [
+    "Refunds this week against the week before, and who made them",
+    "Sales reversed or cancelled, stock written off or counted down",
+    "Cash short or over at the close of each shift, with the note left",
+    "What stands out, in plain sentences, in your summaries under Reports",
+  ],
 };
 
 function length(o: Offer): string {

@@ -1,6 +1,6 @@
 # Round 8: the December design update
 
-Status: approved 5 December 2026 (Reports first; prices loaded as drawn). R1 and R2 done; R3 done; R4 done; R5 done; R6 done; R7 next.
+Status: approved 5 December 2026 (Reports first; prices loaded as drawn). R1 and R2 done; R3 done; R4 done; R5 done; R6 done; R7 split in two: R7a done; R7b next.
 The Advanced Reporting addendum Collins attached is kept beside this plan:
 [Ascend_Advanced_Reporting_and_Decision_Intelligence_Addendum_v1.0.md](Ascend_Advanced_Reporting_and_Decision_Intelligence_Addendum_v1.0.md).
 
@@ -141,7 +141,8 @@ Each step follows the usual loop:
 | R4 | Products and setup, Bulk Setup part one: the five routes, upload with a free analysis (columns, duplicates, missing prices, pack sizes), saved mapping, capacity packs and quote, and recent setup jobs. | 0172 (setup jobs, mapping profiles, capacity) |
 | R5 | Bulk Setup part two: review and manifest, import in resumable batches, the import report with stock reconciliation, and the link to the Counter setup. | 0173 (approval, batches, opening stock) |
 | R6 | Supplier update: matching, cost changes with price rules, and conflicts. | 0174 (supplier cost, changes) |
-| R7 | Services and billing: the Add tab rebuilt, the new package line-up, Customer Return from quote to draft to approved to running, Coming soon with "Tell me when", and the free basics' live use. | 0175 or later (packages, Tell me when) |
+| R7a | Services and billing part one: the Add tab rebuilt around the job, the new package line-up with Protect My Business, Coming soon with "Tell me when", and the free basics' live use. | 0175 (Tell me when, Protect My Business) |
+| R7b | Customer Return: from quote to paid to a draft win-back workflow to the owner's approval to running, with stop. | 0176 (the package, its workflow) |
 | Later | The AI parts: AI Bulk Setup from photos and PDFs, Get ready to sell online, "Ask about this report", and One business question a day. Also the phone versions of Products and setup. | |
 
 ## Decisions for Collins
@@ -404,4 +405,53 @@ Result screen checked at 1440px and 375px: nothing scrolls sideways, every contr
 5. **Conflicts** (SKU and barcode pointing at different products, the same SKU with a different barcode, a barcode on an archived product, a name match with no code in common, a carton cost with no pack size) wait for the owner and change nothing.
 6. **One update per file.** Bring the next price list in as a new file.
 7. **Nothing is deleted or archived** because a file leaves a product out.
+
+## R7a results
+
+R7 was split so each migration can be tested on its own: R7a here (0175), Customer Return in R7b (0176).
+
+Built:
+- `0175_services_catalogue.sql`:
+  - `service_interest`, one row per business and service; `register_service_interest(p)` for whoever manages the business's settings, audited once;
+  - Protect My Business: product set, capability and `protect_30d` at GHS 60 for 30 days, with its free way;
+  - report summaries take the new kind.
+- `lib/reports/build.ts`: the Protect review, built by the relay into Your summaries, from the records themselves. It covers:
+  - refunds against the week before, and who made them;
+  - sales reversed or cancelled;
+  - stock written off or counted down, valued at cost;
+  - cash short or over at each close, with the note.
+  - What stands out is worked out by plain rules, with no AI, and the review says what it could not see.
+- `/billing/add` rebuilt:
+  - five job tiles and a search box;
+  - at most two suggestions with Not now (moved here from What you have);
+  - every service folded under its job, each opening a side panel with its options, price, how you pay, the free way and what it opens;
+  - Coming soon folded, with Tell me when.
+  - Every price is read from the price book, and it all works by links, with no script needed.
+- `lib/billing/services.ts`: the services by job, and what each one opens.
+- Outcome packages: Stock Across My Places left the line-up; Protect My Business joined it.
+- What you have: the free basics as drawn, each with its live use (phones, products and services live, people and locations, customers).
+- `/api/billing` notify_me.
+
+Local test on PGlite: 9/9. Live test before 0175: 18/18. Screens checked at 1440px and 375px: nothing scrolls sideways, every control 44px or more, the panel is full width on a phone.
+
+Live test after 0175 (Collins ran it on 6 December): 33/33. It covered:
+- Tell me when: noted once, asking again changes nothing, one audit row, a cashier refused;
+- the Protect panel and its GHS 60 quote;
+- Protect bought from the Balance and running for 30 days;
+- the review built when the summaries page opens: 3 refunds for GHS 180 against 1 the week before, the reversed sale, 4 units written off worth GHS 120 at average cost, short at 2 closes for GHS 45, over at 1;
+- the flags in plain sentences, Protect listed as paid, and Add showing "You have this".
+- One run before that had a single failure on "asking again changes nothing" that did not come back in direct calls or on the clean rerun.
+
+The Protect summary and panel were checked at 1440px and 375px: nothing scrolls sideways, every control 44px or more.
+
+### Choices made while building
+
+1. **Stock Across My Places** left the packages page, as the design shows. Multi-location inventory is still bought on its own in Add to your business, under Run your team.
+2. **Protect My Business** contains:
+   - a weekly review of refunds, reversed and cancelled sales, stock written off or counted down, and cash differences at each close;
+   - what stands out, written as plain sentences.
+   - Needs attention on Home, approvals and security alerts stay free.
+3. **Customer messages** shows in Sell more and offers Tell me when until Customer Return arrives in R7b.
+4. **One business question a day** is left out until the AI decision.
+5. **Prices are the approved price list's,** not the design's planning numbers (for example Done-for-you setup is around GHS 500, not 250).
 

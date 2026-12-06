@@ -7,11 +7,12 @@ import { MODULES, reportsTabs } from "@/lib/nav/modules";
 import { currentWorkspace } from "@/lib/nav/workspace";
 import { checkPageAccess } from "@/lib/authority/page";
 import { supabaseServer } from "@/lib/supabase";
-import { buildDueReports, type PulseFigures, type StockWatchFigures } from "@/lib/reports/build";
+import { buildDueReports, type ProtectFigures, type PulseFigures, type StockWatchFigures } from "@/lib/reports/build";
 
 export const dynamic = "force-dynamic";
 
-// Your summaries (round 5, K6; under Reports since round 8, R1): the Stock Watch and Business Pulse summaries a
+// Your summaries (round 5, K6; under Reports since round 8, R1; Protect My
+// Business since R7a): the Stock Watch, Business Pulse and Protect summaries a
 // business bought, newest first. Each says its week, when it was worked out
 // and what it could not see. Opening the page marks them read. The free
 // pages they draw on are linked from each one.
@@ -89,6 +90,55 @@ function Pulse({ f }: { f: PulseFigures }) {
   );
 }
 
+function Protect({ f }: { f: ProtectFigures }) {
+  const r = f.refunds;
+  return (
+    <div className="flex flex-col gap-4">
+      {f.flags.length > 0 ? (
+        <div className="rounded-[12px] bg-gold-100 px-3 py-2.5">
+          <span className="text-[11px] font-bold uppercase tracking-eyebrow text-gold-700">Worth a look</span>
+          <ul className="mt-1 flex flex-col gap-0.5 text-[13px] text-gold-700">
+            {f.flags.map((x, i) => <li key={i}>{x}</li>)}
+          </ul>
+        </div>
+      ) : (
+        <p className="rounded-[12px] bg-success-tint px-3 py-2 text-[13px] text-success-ink">Nothing unusual stood out this week.</p>
+      )}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div>
+          <h4 className="text-[13.5px] font-bold text-ink">{r.count === 0 ? "No refunds" : `${r.count} refund${r.count === 1 ? "" : "s"}, ${ghsExact(r.amount)}`}</h4>
+          <p className="text-[12.5px] text-neutral-600">The week before: {r.countBefore === 0 ? "none" : `${r.countBefore}, ${ghsExact(r.amountBefore)}`}.</p>
+          <List rows={r.byPerson.map((p) => `${p.who}: ${p.count}, ${ghsExact(p.amount)}`)} />
+        </div>
+        <div>
+          <h4 className="text-[13.5px] font-bold text-ink">{f.reversed.count === 0 ? "No sales reversed or cancelled" : `${f.reversed.count} sale${f.reversed.count === 1 ? "" : "s"} reversed or cancelled, ${ghsExact(f.reversed.amount)}`}</h4>
+          <List rows={f.reversed.list.map((x) => `${x.receipt}, ${ghsExact(x.amount)}, ${x.status} by ${x.who}, ${x.when}`)} />
+        </div>
+        <div>
+          <h4 className="text-[13.5px] font-bold text-ink">{f.losses.count === 0 ? "No stock written off or counted down" : `${f.losses.units} unit${f.losses.units === 1 ? "" : "s"} written off or counted down, ${ghsExact(f.losses.value)}`}</h4>
+          <List rows={f.losses.list.map((x) => `${x.item}: ${x.units}${x.value === null ? "" : `, ${ghsExact(x.value)}`}, ${x.kind.toLowerCase()} by ${x.who}`)} />
+        </div>
+        <div>
+          <h4 className="text-[13.5px] font-bold text-ink">{f.cash.closes === 0 ? "No shifts closed" : `${f.cash.closes} shift${f.cash.closes === 1 ? "" : "s"} closed`}</h4>
+          {f.cash.closes > 0 && (
+            <p className="text-[12.5px] text-neutral-600">
+              Short at {f.cash.shortCount} ({ghsExact(f.cash.short)}), over at {f.cash.overCount} ({ghsExact(f.cash.over)}).
+            </p>
+          )}
+          <List rows={f.cash.list.map((x) => `${x.who}${x.place ? `, ${x.place}` : ""}: ${x.difference < 0 ? "short" : "over"} ${ghsExact(Math.abs(x.difference))}, ${x.when}${x.note ? `. "${x.note}"` : ""}`)} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const TITLE: Record<string, string> = { stock_watch: "Stock Watch", business_pulse: "Business Pulse", protect: "Protect My Business" };
+const LINK: Record<string, [string, string]> = {
+  stock_watch: ["/inventory", "See your stock now"],
+  business_pulse: ["/dashboard", "See today on Home"],
+  protect: ["/sales", "See your sales and refunds"],
+};
+
 export default async function ReportsPage() {
   await checkPageAccess("/reports/summaries");
   const workspace = await currentWorkspace().catch(() => null);
@@ -117,26 +167,26 @@ export default async function ReportsPage() {
     <ModulePage identity={MODULES.reports} tabs={reportsTabs("/reports/summaries")}>
       <div className="flex max-w-[860px] flex-col gap-4">
         <p className="text-[13.5px] leading-relaxed text-neutral-600">
-          Summaries from Stock Watch and Business Pulse, one a week while they run. Each one says its week and what it could not see. Your stock pages and Today on Home stay free.
+          Summaries from Stock Watch, Business Pulse and Protect My Business, one a week while they run. Each one says its week and what it could not see. Your stock pages, Needs attention and Today on Home stay free.
         </p>
         {error || reports.length === 0 ? (
           <EmptyState
             title="No summaries yet."
-            detail="With Stock Watch or Business Pulse running, your first summary arrives within a few minutes, then one each week."
+            detail="With Stock Watch, Business Pulse or Protect My Business running, your first summary arrives within a few minutes, then one each week."
           />
         ) : (
           reports.map((r) => (
             <Card key={r.id} className="flex flex-col gap-3">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <h2 className="font-heading text-[17px] font-bold text-ink-heading">
-                  {r.kind === "stock_watch" ? "Stock Watch" : "Business Pulse"}
+                  {TITLE[r.kind] ?? "Summary"}
                   {!r.read_at && <span className="ml-2 inline-flex h-[20px] items-center rounded-full bg-teal-50 px-2 align-middle text-[11px] font-bold text-teal-800">New</span>}
                 </h2>
                 <span className="text-[12.5px] text-neutral-500">
                   {day(r.period_start)} to {day(r.period_end)} · worked out {when(r.as_of)}
                 </span>
               </div>
-              {r.kind === "stock_watch" ? <StockWatch f={r.figures as StockWatchFigures} /> : <Pulse f={r.figures as PulseFigures} />}
+              {r.kind === "stock_watch" ? <StockWatch f={r.figures as StockWatchFigures} /> : r.kind === "protect" ? <Protect f={r.figures as ProtectFigures} /> : <Pulse f={r.figures as PulseFigures} />}
               {(r.coverage?.notes ?? []).length > 0 && (
                 <div className="rounded-[12px] bg-neutral-50 px-3 py-2">
                   <span className="text-[11px] font-bold uppercase tracking-eyebrow text-neutral-500">What this could not see</span>
@@ -145,8 +195,8 @@ export default async function ReportsPage() {
                   </ul>
                 </div>
               )}
-              <Link href={r.kind === "stock_watch" ? "/inventory" : "/dashboard"} className="tap inline-flex min-h-[44px] items-center self-start text-[13.5px] font-bold text-teal-700 hover:text-teal-800">
-                {r.kind === "stock_watch" ? "See your stock now" : "See today on Home"}
+              <Link href={(LINK[r.kind] ?? LINK.business_pulse)[0]} className="tap inline-flex min-h-[44px] items-center self-start text-[13.5px] font-bold text-teal-700 hover:text-teal-800">
+                {(LINK[r.kind] ?? LINK.business_pulse)[1]}
               </Link>
             </Card>
           ))
