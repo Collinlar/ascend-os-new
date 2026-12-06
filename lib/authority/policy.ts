@@ -196,6 +196,8 @@ export const ROUTE_POLICY: Record<string, Partial<Record<Method, Policy>>> = {
   // Round 6, S4: importing from a spreadsheet. Saving stock needs
   // inventory.manage too; the database checks that (0162).
   "catalogue/import": { POST: member("body", { permission: ["catalogue.manage"], capability: ["catalogue.core"] }) },
+  // Round 8, R4: Bulk Setup jobs (analyse, remap, cancel).
+  setup: { POST: member("body", { permission: ["catalogue.manage"], capability: ["catalogue.core"] }) },
   "catalogue/photo": { POST: member("body", { permission: ["catalogue.manage"], capability: ["catalogue.core"] }) },
   // Stock is kept by POS (inventory.basic) or read by Shop (inventory.connection).
   "catalogue/stock": { POST: member("body", { permission: ["inventory.manage"], capability: ["inventory.basic", "inventory.connection"], location: "body" }) },
@@ -378,6 +380,7 @@ export const PAGE_POLICY: Record<string, MemberRule> = {
   "/products": { permission: ["catalogue.manage"], capability: ["catalogue.core"] },
   "/products/add": { permission: ["catalogue.manage"], capability: ["catalogue.core"] },
   "/products/import": { permission: ["catalogue.manage"], capability: ["catalogue.core"] },
+  "/products/setup": { permission: ["catalogue.manage"], capability: ["catalogue.core"] },
   "/inventory/count": { capability: ["inventory.basic", "inventory.connection"] },
   "/inventory/arrivals": { capability: ["inventory.transfers"] },
   "/inventory": { permission: ["inventory.manage"], capability: ["inventory.basic", "inventory.connection"] },

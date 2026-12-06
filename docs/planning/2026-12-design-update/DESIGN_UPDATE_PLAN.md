@@ -1,6 +1,6 @@
 # Round 8: the December design update
 
-Status: approved 5 December 2026 (Reports first; prices loaded as drawn). R1 and R2 done; R3 done; R4 next.
+Status: approved 5 December 2026 (Reports first; prices loaded as drawn). R1 and R2 done; R3 done; R4 done; R5 next.
 The Advanced Reporting addendum Collins attached is kept beside this plan:
 [Ascend_Advanced_Reporting_and_Decision_Intelligence_Addendum_v1.0.md](Ascend_Advanced_Reporting_and_Decision_Intelligence_Addendum_v1.0.md).
 
@@ -287,4 +287,46 @@ To carry into 0172: two wording slips in the review's stored text when a count i
 5. **Money reads "partly included" and customers "left out"** in the review until Gross margin and Customer repeat analysis exist; the review says so.
 6. **Products added in the last 60 days are "too new to judge"** in Stock efficiency and are not counted as slow.
 7. **Restock pace is the last 30 days of sales**, with no forecasting; the suggestion fills 30 days after stock on order, or uses the product's own reorder quantity.
+
+## R4 results
+
+Built:
+- `0172_bulk_setup.sql`:
+  - the four Bulk Setup packs as drawn (250 for GHS 25, 1,000 for GHS 75, 2,500 for GHS 150, 5,000 for GHS 250), price tests, kept out of Add to your business;
+  - Bulk Setup capacity as a usage pack that lasts 90 days (`settle_ascend_order` copied whole from 0171);
+  - `setup_job` and `mapping_profile`, with `save_setup_job(p)` and `cancel_setup_job(p)`;
+  - `decision_review_figures` copied whole from 0171 with the two wording fixes for a count of one.
+- `lib/setup/bulk.ts`: column guessing (with unit and pack size), the free analysis, the recommended pack.
+- `/products/setup`: Add products your way, with five routes (free first), the drop zone, recent setup jobs, the packs and what you have.
+- `/products/setup/[id]`: the free analysis, the column mapping you can correct, capacity and a held quote.
+- `/api/setup`: analyse, remap, cancel. The standard template at `/ascend-product-template.csv`.
+- Products links to the new page; an empty catalogue offers "Bring a spreadsheet or POS export".
+
+Local test on PGlite: 23/23. Live test before 0172: 9/9.
+
+Live test after 0172 (Collins ran it on 6 December): 27/27. It covered:
+- the five routes, the template and the packs;
+- a cashier refused;
+- the free count of a sample export (duplicates, missing price, carton, leading zeros);
+- the GHS 25 quote, and GHS 75 when 1,000 is chosen;
+- the manager asked to get the owner to buy;
+- the same file reopening its job;
+- correcting a column, and the saved columns reused by a second file;
+- removing a job;
+- paying from the Balance, a 90-day pack, and the job then covered;
+- nothing created in the catalogue.
+
+Screens checked at 1440px and 375px: nothing scrolls sideways; the only control under 44px is the app's place switcher.
+
+### Choices made while building
+
+1. **The free import stays free and unchanged.** It is the design's "Import my spreadsheet" route: the template, and you match the columns yourself, up to 2,000 rows. Bulk Setup is the paid route for any export, up to 10,000 rows.
+2. **CSV only for now.** An Excel file gets "Save as CSV" help, until you decide on xlsx.
+3. **AI Bulk Setup** points to products from photos (Smart Setup), which works today; price lists and PDFs wait for the AI decision.
+4. **What uses capacity:** only products that would come in. Duplicates (same barcode, same SKU, or the same name when a row has neither), products already in the catalogue by SKU or barcode, rows with problems and rows with no name never do.
+5. **The analysis is free and kept as a job,** with the file's cells, so a column can be corrected without bringing the file in again. The same file again reopens its job. Removing a job deletes its rows and keeps its counts.
+6. **Saved columns** are found by the file's exact headers and used for the next file with the same headers.
+7. **The recommended pack** is the smallest that covers what the file needs beyond capacity you already have; past 5,000 it is a quote.
+8. **Who does what:** bringing a file in needs the product permission (owner, manager); buying capacity needs the owner.
+9. **The stock place** is chosen when the file is dropped, when a business has more than one place.
 

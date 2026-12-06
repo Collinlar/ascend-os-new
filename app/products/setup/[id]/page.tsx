@@ -1,0 +1,296 @@
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+import { ModulePage } from "@/components/shell/Module";
+import { EmptyState } from "@/components/shell/Page";
+import { Icon } from "@/components/shell/icons";
+import { BalanceCard } from "@/components/commercial/Kit";
+import { QuoteSheet } from "@/components/commercial/QuoteSheet";
+import { CancelOrder, PayOnline } from "@/components/billing/BillingActions";
+import { MappingEditor, RemoveJob } from "@/components/setup/BulkSetup";
+import { MODULES, inventoryTabs } from "@/lib/nav/modules";
+import { currentWorkspace, earns } from "@/lib/nav/workspace";
+import { checkPageAccess } from "@/lib/authority/page";
+import { resolveAuthority } from "@/lib/authority/context";
+import { activeMembership } from "@/lib/auth/active-business";
+import { bankDetails, ghs, loadBilling } from "@/lib/billing/load";
+import { openQuote, type QuoteResult } from "@/lib/billing/quote";
+import { confirmOnlinePayment, onlinePaymentsReady } from "@/lib/billing/pay-online";
+import { BULK_LABEL, PACKS, recommendPack } from "@/lib/setup/bulk";
+import { loadJob, loadSetupAccess } from "@/lib/setup/load";
+
+export const dynamic = "force-dynamic";
+
+// A Bulk Setup job: the free analysis (round 8, R4), from the December
+// design (Ascend Products and Setup, screen 22). What the file holds,
+// counted; how its columns map, saved for next time; the capacity it needs
+// and the pack that covers it, with a held quote. Prices are never guessed,
+// duplicates never use capacity, and nothing is created here. Review and
+// the import itself come in R5.
+
+const card = "flex flex-col gap-3 rounded-[16px] border border-line-brand bg-white px-5 py-[18px]";
+const n = (v: number) => v.toLocaleString("en-GB");
+const s = (v: number, one: string, many = `${one}s`) => `${n(v)} ${v === 1 ? one : many}`;
+
+export default async function SetupJobPage({ params, searchParams }: { params: { id: string }; searchParams: { pack?: string; paid?: string } }) {
+  await checkPageAccess("/products/setup");
+  const workspace = await currentWorkspace().catch(() => null);
+  if (!workspace) redirect("/signin");
+  const ctx = await resolveAuthority(workspace.personId, workspace.businessId).catch(() => null);
+  if (!ctx || !ctx.permissions.has("catalogue.manage")) {
+    return (
+      <ModulePage identity={MODULES.products} title="Bulk Setup">
+        <EmptyState title="Bulk Setup is for whoever manages your products." detail="Ask the owner if you need to see it." />
+      </ModulePage>
+    );
+  }
+  const job = await loadJob(workspace.businessId, params.id);
+  if (!job || job.status === "cancelled") notFound();
+  const a = job.analysis;
+
+  const online = onlinePaymentsReady();
+  let came: Awaited<ReturnType<typeof confirmOnlinePayment>> | null = null;
+  if (online && searchParams.paid) came = await confirmOnlinePayment(searchParams.paid);
+
+  const [access, billing] = await Promise.all([loadSetupAccess(workspace.businessId), loadBilling(workspace.businessId)]);
+  const needed = job.capacityNeeded;
+  const covered = needed <= access.bulkLeft;
+  const rec = recommendPack(needed, access.bulkLeft);
+  const tooBig = !covered && rec === null;
+  const choices = access.packs.filter((p) => p.price !== null && p.units >= needed - access.bulkLeft);
+  const chosen = choices.find((p) => p.sku === searchParams.pack) ?? choices.find((p) => p.sku === rec?.sku) ?? null;
+  const waiting = billing.orders.find((o) => o.status === "waiting" && o.sku !== null && PACKS.some((p) => p.sku === o.sku));
+  const canBuy = ctx.permissions.has("business.settings");
+  const open = job.status === "analysed";
+  const returnPath = `/products/setup/${job.id}`;
+
+  let quoted: QuoteResult | null = null;
+  if (open && access.ready && !covered && chosen && !waiting && canBuy) {
+    const m = await activeMembership<{ id: string; business_id: string }>(workspace.personId, "id, business_id");
+    quoted = m && m.business_id === workspace.businessId ? await openQuote(workspace.businessId, m.id, chosen.sku) : null;
+  }
+  const quote = quoted && quoted.ok ? quoted.quote : null;
+  const bank = bankDetails();
+  const inInventory = earns(workspace.capabilities, "/inventory");
+  const placeName = job.locationId ? workspace.places.find((p) => p.id === job.locationId)?.name ?? null : null;
+  const unused = job.headers.map((h, i) => [h, i] as const).filter(([, i]) => !Object.values(job.mapping).includes(i)).map(([h, i]) => h || `Column ${i + 1}`);
+  const brought = new Date(job.createdAt);
+  const broughtLabel = `${brought.toLocaleDateString("en-GB", { timeZone: "Africa/Accra", day: "numeric", month: "short" })}, ${brought.toLocaleTimeString("en-GB", { timeZone: "Africa/Accra", hour: "2-digit", minute: "2-digit" })}`;
+
+  return (
+    <ModulePage identity={inInventory ? MODULES.inventory : MODULES.products} title="Bulk Setup" tabs={inInventory ? inventoryTabs(workspace.capabilities, "products") : []}>
+      <Link href="/products/setup" className="tap mb-3 inline-flex min-h-[44px] items-center gap-1.5 text-[13.5px] font-semibold text-teal-700 hover:text-teal-800">
+        <Icon name="back" size={16} />
+        Products and setup
+      </Link>
+      <div className="flex flex-col gap-4">
+        <section className="flex flex-col gap-2 rounded-[16px] border border-neutral-200 bg-white px-5 py-4 sm:flex-row sm:items-center sm:gap-4">
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <strong className="truncate text-[15px] text-ink">{job.fileName ?? "Your file"}</strong>
+            <span className="text-[12.5px] text-neutral-600">
+              {job.reference} · {job.fileBytes > 0 ? `${Math.max(1, Math.round(job.fileBytes / 1024))} KB · ` : ""}brought in {broughtLabel}
+              {placeName ? ` · stock at ${placeName}` : ""}
+            </span>
+          </span>
+          <span className="self-start rounded-full bg-success-tint px-2.5 py-0.5 text-[12px] font-bold text-success-ink sm:self-auto">Free count done</span>
+        </section>
+
+        {came && came !== "paid" && (
+          <p role="status" className="rounded-[12px] bg-gold-100 px-3.5 py-2.5 text-[13.5px] text-gold-700">
+            {came === "failed" ? "That payment did not go through. Nothing was charged. Try again, or pay by transfer." : "If you approved it on your phone, your capacity is ready as soon as Paystack confirms. Refresh in a minute."}
+          </p>
+        )}
+
+        {!a ? (
+          <EmptyState title="We could not read the count for this file." detail="Remove it and drop the file again." />
+        ) : (
+          <>
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              {(
+                [
+                  ["Products found", n(a.products), `In ${s(a.columns, "column")}${a.noName > 0 ? `, ${n(a.noName)} rows with no name` : ""}`, false],
+                  ["Categories found", n(a.categories), a.topCategory ? `${a.topCategory} is the largest` : "No category column", false],
+                  ["Possible duplicates", n(a.duplicates), a.duplicates === 0 ? "None found" : [a.duplicateBy.barcode && "same barcode", a.duplicateBy.sku && "same SKU", a.duplicateBy.name && "same name"].filter(Boolean).join(", ") + " twice", a.duplicates > 0],
+                  ["Missing selling prices", n(a.missingPrices), a.missingPrices > 0 ? "You set these, we never guess" : "Every product has a price", a.missingPrices > 0],
+                ] as Array<[string, string, string, boolean]>
+              ).map(([k, v, sub, warn]) => (
+                <div key={k} className="flex flex-col gap-1 rounded-[16px] border border-line-brand bg-white px-4 py-3">
+                  <span className="text-[12.5px] text-neutral-600">{k}</span>
+                  <span className="num font-heading text-[24px] font-bold leading-tight text-ink-heading">{v}</span>
+                  <span className={`text-[12px] ${warn ? "text-gold-700" : "text-neutral-600"}`}>{sub}</span>
+                </div>
+              ))}
+            </div>
+            {(a.alreadyHere > 0 || a.problems > 0 || a.packsNeeded > 0) && (
+              <ul className="flex flex-col gap-1 rounded-[12px] bg-neutral-50 px-4 py-3 text-[13px] text-neutral-700">
+                {a.alreadyHere > 0 && <li>{s(a.alreadyHere, "product is", "products are")} already in your catalogue by SKU or barcode. They are left as they are and never use capacity.</li>}
+                {a.problems > 0 && <li>{s(a.problems, "row has", "rows have")} a number we cannot read or a cell that starts like a formula. You can fix them at review; they never use capacity.</li>}
+                {a.packsNeeded > 0 && <li>{s(a.packsNeeded, "carton needs", "cartons need")} a pack size before it can be sold by the piece.</li>}
+              </ul>
+            )}
+
+            <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_400px]">
+              <div className="flex min-w-0 flex-col gap-4">
+                <section className={card} aria-labelledby="columns">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <h3 id="columns" className="font-heading text-[16px] font-bold text-ink-heading">How your columns map</h3>
+                    <span className="text-[12.5px] text-neutral-600">Saved for the next file with the same columns</span>
+                  </div>
+                  {a.fields.length === 0 ? (
+                    <p className="text-[13.5px] text-gold-700">We could not tell which column holds the product name. Choose it below.</p>
+                  ) : (
+                    <ul className="flex flex-col divide-y divide-neutral-100">
+                      {a.fields.map((f) => (
+                        <li key={f.field} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-2.5 text-[13.5px] sm:grid-cols-[minmax(0,1fr)_16px_minmax(0,1fr)_minmax(0,1.4fr)]">
+                          <span className="justify-self-start truncate rounded-[7px] bg-neutral-100 px-2 py-0.5 text-[12.5px] font-semibold text-neutral-700">{f.column || "Unnamed column"}</span>
+                          <span aria-hidden className="hidden text-neutral-500 sm:inline">→</span>
+                          <strong className="text-ink">{BULK_LABEL[f.field]}</strong>
+                          <span className={`col-span-2 text-[12.5px] sm:col-span-1 ${f.warn ? "text-gold-700" : "text-success-ink"}`}>{f.note}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {unused.length > 0 && <p className="text-[12.5px] text-neutral-600">Not used: {unused.join(", ")}.</p>}
+                  <MappingEditor businessId={workspace.businessId} jobId={job.id} headers={job.headers} mapping={job.mapping} open={open} />
+                </section>
+
+                <section className={card} aria-labelledby="does">
+                  <h3 id="does" className="font-heading text-[16px] font-bold text-ink-heading">What Bulk Setup does with your file</h3>
+                  <ul className="grid grid-cols-1 gap-2 text-[13.5px] text-ink sm:grid-cols-2">
+                    {[
+                      "Maps every column and saves the mapping",
+                      "Groups duplicates for you to keep or merge",
+                      a.categories > 0 ? `Organises your ${s(a.categories, "category", "categories")}` : "Keeps your categories as you name them",
+                      "Records opening stock as a dated movement",
+                      "Imports safely in batches, picks up if cut off",
+                      "Gives you a report that matches what went in",
+                    ].map((t) => (
+                      <li key={t} className="flex items-start gap-2">
+                        <span className="text-teal-700"><Icon name="check" size={16} /></span>
+                        {t}
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="text-[12.5px] text-neutral-600">No AI is used for a clean spreadsheet. Your catalogue then works in the Counter, Mobile POS, Shop and Discover without paying again.</p>
+                </section>
+              </div>
+
+              <div className="flex flex-col gap-4">
+                <section className={card} aria-labelledby="capacity">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <h3 id="capacity" className="font-heading text-[16px] font-bold text-ink-heading">Capacity</h3>
+                    <span className="text-[12.5px] text-neutral-600">{s(needed, "product", "products")} to bring in</span>
+                  </div>
+                  <p className="text-[13px] text-neutral-700">Only products that come in use capacity. Duplicates, products already here and rows with problems never do.</p>
+                  {covered ? (
+                    <div className="flex flex-col gap-1 rounded-[12px] bg-teal-50 px-3.5 py-3">
+                      <strong className="text-[14px] text-ink">{needed === 0 ? "Nothing in this file needs capacity" : "Your capacity covers this file"}</strong>
+                      <span className="text-[13px] text-neutral-700">
+                        {needed === 0 ? "Every row is a duplicate, already here, or has a problem." : `You have ${n(access.bulkLeft)}. Bringing these in uses ${n(needed)}.`} Review and the import open in the next update; your file and its columns are kept here.
+                      </span>
+                    </div>
+                  ) : tooBig ? (
+                    <div className="flex flex-col gap-2 rounded-[12px] bg-gold-100 px-3.5 py-3 text-[13px] text-gold-700">
+                      <span>This file needs more than 5,000. Larger catalogues are by quote, or split the file in two.</span>
+                      {canBuy && (
+                        <Link href="/billing/ask/setup_migration?from=T02" className="tap inline-flex min-h-[44px] items-center self-start font-bold text-teal-700">
+                          Ask Ascend for a quote
+                        </Link>
+                      )}
+                    </div>
+                  ) : !access.ready ? (
+                    <p className="text-[13.5px] text-neutral-700">Buying capacity switches on after this week&apos;s update.</p>
+                  ) : (
+                    <div className="flex flex-col gap-2" role="list">
+                      {choices.map((p) => {
+                        const on = chosen?.sku === p.sku;
+                        return (
+                          <Link
+                            key={p.sku}
+                            role="listitem"
+                            href={`?pack=${p.sku}`}
+                            scroll={false}
+                            aria-current={on ? "true" : undefined}
+                            className={`tap flex min-h-[56px] items-center gap-3 rounded-[14px] border-[1.5px] px-3.5 py-2.5 ${on ? "border-teal-700 bg-teal-50" : "border-neutral-200 bg-white hover:border-teal-brand"}`}
+                          >
+                            <span aria-hidden className={`flex h-[18px] w-[18px] flex-none items-center justify-center rounded-full border-2 ${on ? "border-teal-700" : "border-neutral-300"}`}>
+                              {on && <span className="h-2 w-2 rounded-full bg-teal-700" />}
+                            </span>
+                            <span className="flex flex-1 flex-col">
+                              <strong className="text-[13.5px] text-ink">{n(p.units)} products</strong>
+                              <span className="text-[12px] text-neutral-600">{n(p.units - (needed - access.bulkLeft))} left over after this file</span>
+                            </span>
+                            {p.sku === rec?.sku && <span className="rounded-full bg-white px-2 py-0.5 text-[11.5px] font-bold text-teal-800">Recommended</span>}
+                            <strong className="num text-[13.5px] text-ink">{ghs(p.price as number)}</strong>
+                          </Link>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
+
+                {!covered && !tooBig && access.ready && open && (
+                  waiting ? (
+                    <section className={card}>
+                      <h3 className="font-heading text-[16px] font-bold text-ink-heading">Waiting for your payment</h3>
+                      {online && waiting.onlineStatus !== "needs_a_person" && (
+                        <PayOnline businessId={workspace.businessId} orderId={waiting.id} returnPath={returnPath} label={`Pay ${ghs(waiting.amount)} by MoMo or card`} />
+                      )}
+                      <div>
+                        <span className="text-[11px] font-bold uppercase tracking-eyebrow text-neutral-500">Your reference</span>
+                        <p className="num font-mono text-[22px] font-bold text-ink-heading">{waiting.reference}</p>
+                      </div>
+                      <p className="text-[13.5px] text-ink">
+                        Pay <strong>{ghs(waiting.amount)}</strong> to Ascend with <strong>{waiting.reference}</strong> as the reference. Your capacity is ready as soon as Ascend records the money.
+                      </p>
+                      {bank && <p className="whitespace-pre-line rounded-[12px] bg-neutral-50 px-3 py-2 text-[13px] text-ink">{bank}</p>}
+                      <CancelOrder businessId={workspace.businessId} orderId={waiting.id} />
+                    </section>
+                  ) : !canBuy ? (
+                    <section className={card}>
+                      <h3 className="font-heading text-[16px] font-bold text-ink-heading">Ask the owner to get capacity</h3>
+                      <p className="text-[13.5px] text-neutral-700">The count, the columns and the file are kept here for them.</p>
+                    </section>
+                  ) : quote && chosen ? (
+                    <>
+                      <QuoteSheet
+                        businessId={workspace.businessId}
+                        quote={{
+                          id: quote.id,
+                          reference: quote.reference,
+                          title: "Bulk Setup quote",
+                          lines: [{ label: `Bulk Setup, ${n(chosen.units)} products`, amount: quote.amount, detail: "Capacity for 90 days" }],
+                          amount: quote.amount,
+                          heldUntil: quote.heldUntil,
+                          terms: quote.terms,
+                          freeAlternative: quote.freeAlternative,
+                          freeAlternativeHref: quote.freeAlternativeHref,
+                        }}
+                        ownAvailable={billing.balance.ownAvailable}
+                        sponsored={billing.balance.sponsored}
+                        online={online}
+                        returnPath={returnPath}
+                      />
+                      <BalanceCard
+                        b={{ available: billing.balance.available, own: billing.balance.own, sponsored: billing.balance.sponsored, reserved: billing.balance.reserved, sponsorUntil: billing.balance.sponsor?.until ?? null }}
+                        compact
+                      />
+                    </>
+                  ) : (
+                    <section className={card}>
+                      <h3 className="font-heading text-[16px] font-bold text-ink-heading">We could not hold a price just now</h3>
+                      <p className="text-[13.5px] text-neutral-700">Refresh in a moment. Your count is kept.</p>
+                    </section>
+                  )
+                )}
+
+                {open && <RemoveJob businessId={workspace.businessId} jobId={job.id} />}
+              </div>
+            </div>
+          </>
+        )}
+
+        <p className="rounded-[12px] bg-gold-100 px-3.5 py-2.5 text-[12.5px] font-semibold text-gold-700">Pack prices are Ghana price tests, not approved prices. Live prices always come from the approved price list.</p>
+      </div>
+    </ModulePage>
+  );
+}

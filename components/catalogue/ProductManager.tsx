@@ -303,9 +303,9 @@ export default function ProductManager({
             >
               Add my first products
             </Link>
-            {/* Round 6, S4: a list in Excel comes in free, checked first. */}
-            <Link href="/products/import" className="tap flex min-h-[44px] items-center px-2 font-semibold text-teal-700">
-              Import a spreadsheet
+            {/* Round 8, R4: every way in, free first, from one page. */}
+            <Link href="/products/setup" className="tap flex min-h-[44px] items-center px-2 font-semibold text-teal-700">
+              Bring a spreadsheet or POS export
             </Link>
           </span>
         }
