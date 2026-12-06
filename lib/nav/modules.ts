@@ -72,6 +72,13 @@ export const MODULES = {
     icon: "tag",
     tagline: "One list for your till and your shop: prices, barcodes and counts.",
   },
+  // Products and setup (round 8): its own module in the December design.
+  setup: {
+    kicker: "Ascend Setup",
+    title: "Products and setup",
+    icon: "clipboard",
+    tagline: "Add products your way. Hand over as much of the work as you want, from nothing to everything.",
+  },
   sales: {
     kicker: "Ascend Sales",
     title: "Sales",
@@ -180,6 +187,19 @@ export function inventoryTabs(
       href: key === "products" ? "/products" : key === "stock" ? "/inventory" : `/inventory?tab=${key}`,
       current: key === current,
     }));
+}
+
+export type SetupView = "add" | "counter";
+
+/** Products and setup (round 8): the design's own module tabs. Add products
+ *  is the five routes; a Bulk Setup job, its review, report and supplier
+ *  update open from there; Counter setup is the Devices page. */
+export function setupTabs(capabilities: Set<string>, current: SetupView | null): ModuleTab[] {
+  const tabs: Array<[SetupView, string, string, boolean]> = [
+    ["add", "Add products", "/products/setup", true],
+    ["counter", "Counter setup", "/devices", earns(capabilities, "/devices")],
+  ];
+  return tabs.filter(([, , , shown]) => shown).map(([key, label, href]) => ({ label, href, current: key === current }));
 }
 
 /** Shop (Modules M6a): the overview, its orders, and the products on it. */

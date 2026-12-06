@@ -128,8 +128,13 @@ export default function NavBar({
     .slice(0, PHONE_TABS);
   const behindMore = [...main.filter((i) => !tabs.includes(i)), ...more];
 
+  // The longest matching item wins, so /products/setup lights Products and
+  // setup, not Products as well.
+  const allHrefs = [...main, ...more].map((i) => i.href);
   const isActive = (href: string) =>
-    href === "/dashboard" ? pathname === "/dashboard" : pathname.startsWith(href);
+    href === "/dashboard"
+      ? pathname === "/dashboard"
+      : pathname.startsWith(href) && !allHrefs.some((h) => h.length > href.length && h.startsWith(href) && pathname.startsWith(h));
   const activeBehindMore = behindMore.some((i) => isActive(i.href));
 
   const badgeFor = (href: string) =>

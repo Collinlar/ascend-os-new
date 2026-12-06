@@ -17,6 +17,8 @@ interface CreateItemBody {
   media?: string[];
   photoUrl?: string | null;
   aiSuggestion?: Record<string, unknown>; // original suggestion, kept for provenance (API-012)
+  /** False keeps it off the Shop until the owner chooses (added by hand, round 8). */
+  shopVisible?: boolean;
 }
 
 async function handlePOST(request: NextRequest) {
@@ -113,6 +115,15 @@ async function handlePOST(request: NextRequest) {
     await db.rpc("use_pack_unit", {
       p: { business_id: body.businessId, capability: "smart_setup", entity_type: "catalogue_item", entity_id: data.item_id },
     });
+  }
+
+  // Added by hand from Products and setup: on the till now, off the Shop
+  // until the owner chooses (the design's "Hidden until you choose").
+  if (body.shopVisible === false) {
+    const { error: hideError } = await db.rpc("set_channel_listing", {
+      p: { business_id: body.businessId, item_id: data.item_id, actor_membership_id: membership.id, channel: "shop", visible: false },
+    });
+    if (hideError) console.error("set_channel_listing (hide) failed:", hideError.message);
   }
 
   return NextResponse.json({ itemId: data.item_id });

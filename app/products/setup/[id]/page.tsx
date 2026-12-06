@@ -8,7 +8,7 @@ import { QuoteSheet } from "@/components/commercial/QuoteSheet";
 import { CancelOrder, PayOnline } from "@/components/billing/BillingActions";
 import { MappingEditor, RemoveJob } from "@/components/setup/BulkSetup";
 import { ImportRunner } from "@/components/setup/BulkReview";
-import { MODULES, inventoryTabs } from "@/lib/nav/modules";
+import { MODULES, setupTabs } from "@/lib/nav/modules";
 import { currentWorkspace, earns } from "@/lib/nav/workspace";
 import { checkPageAccess } from "@/lib/authority/page";
 import { resolveAuthority } from "@/lib/authority/context";
@@ -39,7 +39,7 @@ export default async function SetupJobPage({ params, searchParams }: { params: {
   const ctx = await resolveAuthority(workspace.personId, workspace.businessId).catch(() => null);
   if (!ctx || !ctx.permissions.has("catalogue.manage")) {
     return (
-      <ModulePage identity={MODULES.products} title="Bulk Setup">
+      <ModulePage identity={MODULES.setup} title="Bulk Setup">
         <EmptyState title="Bulk Setup is for whoever manages your products." detail="Ask the owner if you need to see it." />
       </ModulePage>
     );
@@ -75,14 +75,13 @@ export default async function SetupJobPage({ params, searchParams }: { params: {
   }
   const quote = quoted && quoted.ok ? quoted.quote : null;
   const bank = bankDetails();
-  const inInventory = earns(workspace.capabilities, "/inventory");
   const placeName = job.locationId ? workspace.places.find((p) => p.id === job.locationId)?.name ?? null : null;
   const unused = job.headers.map((h, i) => [h, i] as const).filter(([, i]) => !Object.values(job.mapping).includes(i)).map(([h, i]) => h || `Column ${i + 1}`);
   const brought = new Date(job.createdAt);
   const broughtLabel = `${brought.toLocaleDateString("en-GB", { timeZone: "Africa/Accra", day: "numeric", month: "short" })}, ${brought.toLocaleTimeString("en-GB", { timeZone: "Africa/Accra", hour: "2-digit", minute: "2-digit" })}`;
 
   return (
-    <ModulePage identity={inInventory ? MODULES.inventory : MODULES.products} title="Bulk Setup" tabs={inInventory ? inventoryTabs(workspace.capabilities, "products") : []}>
+    <ModulePage identity={MODULES.setup} title="Bulk Setup" tabs={setupTabs(workspace.capabilities, null)}>
       <Link href="/products/setup" className="tap mb-3 inline-flex min-h-[44px] items-center gap-1.5 text-[13.5px] font-semibold text-teal-700 hover:text-teal-800">
         <Icon name="back" size={16} />
         Products and setup

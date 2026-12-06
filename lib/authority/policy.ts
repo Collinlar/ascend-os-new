@@ -220,14 +220,16 @@ export const ROUTE_POLICY: Record<string, Partial<Record<Method, Policy>>> = {
   "inventory/transfer": { POST: member("body", { permission: ["inventory.manage"], capability: ["inventory.transfers"], location: "body" }) },
   "inventory/transfer/arrived": { POST: member("body", { capability: ["inventory.transfers"], location: "body" }) },
   "inventory/transfer/cancel": { POST: member("body", { permission: ["inventory.manage"], capability: ["inventory.transfers"] }) },
+  // Adding a product is for every business that sells, not only a Shop
+  // (round 8): a POS-only business adds by hand or from photos too.
   "shop/catalogue": {
-    POST: member("body", { permission: ["catalogue.manage"], capability: ["shop.storefront"] }),
+    POST: member("body", { permission: ["catalogue.manage"], capability: ["catalogue.core"] }),
   },
   "shop/settings": {
     POST: member("body", { permission: ["business.settings"], capability: ["shop.storefront"] }),
   },
   "shop/catalogue-suggest": {
-    POST: member("active", { permission: ["catalogue.manage"], capability: ["shop.storefront"] }),
+    POST: member("active", { permission: ["catalogue.manage"], capability: ["catalogue.core"] }),
   },
 
   // ----- customers -----

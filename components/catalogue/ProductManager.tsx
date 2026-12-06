@@ -297,15 +297,12 @@ export default function ProductManager({
         detail="Add what you sell, then set your prices and counts here."
         action={
           <span className="flex flex-wrap items-center gap-3">
+            {/* Round 8: every way in, free first, from one page. */}
             <Link
-              href="/products/add"
+              href="/products/setup"
               className="tap flex items-center rounded-[13px] bg-teal px-[22px] font-bold text-white shadow-action hover:bg-teal-hover"
             >
               Add my first products
-            </Link>
-            {/* Round 8, R4: every way in, free first, from one page. */}
-            <Link href="/products/setup" className="tap flex min-h-[44px] items-center px-2 font-semibold text-teal-700">
-              Bring a spreadsheet or POS export
             </Link>
           </span>
         }

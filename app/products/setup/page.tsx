@@ -2,8 +2,8 @@ import Link from "next/link";
 import { ModulePage } from "@/components/shell/Module";
 import { EmptyState } from "@/components/shell/Page";
 import { SetupDrop } from "@/components/setup/BulkSetup";
-import { MODULES, inventoryTabs } from "@/lib/nav/modules";
-import { currentWorkspace, earns } from "@/lib/nav/workspace";
+import { MODULES, setupTabs } from "@/lib/nav/modules";
+import { currentWorkspace } from "@/lib/nav/workspace";
 import { checkPageAccess } from "@/lib/authority/page";
 import { resolveAuthority } from "@/lib/authority/context";
 import { ghs } from "@/lib/billing/load";
@@ -34,7 +34,7 @@ export default async function SetupPage() {
   const workspace = await currentWorkspace().catch(() => null);
   if (!workspace) {
     return (
-      <ModulePage identity={MODULES.products} title="Products and setup">
+      <ModulePage identity={MODULES.setup}>
         <EmptyState title="Sign in to add your products." detail="We send a code to the WhatsApp number your business is set up with." />
       </ModulePage>
     );
@@ -43,11 +43,10 @@ export default async function SetupPage() {
   const canSetUp = !!ctx?.permissions.has("catalogue.manage");
   const canAsk = !!ctx?.permissions.has("business.settings");
   const [access, jobs] = await Promise.all([loadSetupAccess(workspace.businessId), loadRecentJobs(workspace.businessId).catch(() => [])]);
-  const inInventory = earns(workspace.capabilities, "/inventory");
   const from = access.packs.find((p) => p.price !== null)?.price ?? null;
 
   const routes: Array<{ title: string; detail: string; price: string; action: React.ReactNode; best?: boolean }> = [
-    { title: "Add products myself", detail: "Create products one at a time on the phone, the web or the counter.", price: "Free", action: <Link href="/products/add" className={btn2}>Add a product</Link> },
+    { title: "Add products myself", detail: "Create products one at a time on the phone, the web or the counter.", price: "Free", action: <Link href="/products/add?way=hand" className={btn2}>Add a product</Link> },
     {
       title: "Import my spreadsheet",
       detail: "Paste your products into the standard template and upload it. You match the columns yourself.",
@@ -81,7 +80,7 @@ export default async function SetupPage() {
   ];
 
   return (
-    <ModulePage identity={inInventory ? MODULES.inventory : MODULES.products} title="Products and setup" tabs={inInventory ? inventoryTabs(workspace.capabilities, "products") : []}>
+    <ModulePage identity={MODULES.setup} tabs={setupTabs(workspace.capabilities, "add")}>
       <Link href="/products" className="tap mb-3 inline-flex min-h-[44px] items-center text-[13.5px] font-semibold text-teal-700 hover:text-teal-800">
         Back to products
       </Link>

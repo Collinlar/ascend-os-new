@@ -6,8 +6,8 @@ import { Icon } from "@/components/shell/icons";
 import { QuoteSheet } from "@/components/commercial/QuoteSheet";
 import { CancelOrder, PayOnline } from "@/components/billing/BillingActions";
 import { CostChanges } from "@/components/setup/SupplierUpdate";
-import { MODULES, inventoryTabs } from "@/lib/nav/modules";
-import { currentWorkspace, earns } from "@/lib/nav/workspace";
+import { MODULES, setupTabs } from "@/lib/nav/modules";
+import { currentWorkspace } from "@/lib/nav/workspace";
 import { checkPageAccess } from "@/lib/authority/page";
 import { resolveAuthority } from "@/lib/authority/context";
 import { activeMembership } from "@/lib/auth/active-business";
@@ -51,15 +51,14 @@ export default async function SupplierUpdatePage({ params, searchParams }: { par
   const ctx = await resolveAuthority(workspace.personId, workspace.businessId).catch(() => null);
   if (!ctx || !ctx.permissions.has("catalogue.manage")) {
     return (
-      <ModulePage identity={MODULES.products} title="Supplier update">
+      <ModulePage identity={MODULES.setup} title="Supplier update">
         <EmptyState title="Supplier updates are for whoever manages your products." detail="Ask the owner if you need to see it." />
       </ModulePage>
     );
   }
   const job = await loadJob(workspace.businessId, params.id);
   if (!job || job.status === "cancelled") notFound();
-  const inInventory = earns(workspace.capabilities, "/inventory");
-  const shell = { identity: inInventory ? MODULES.inventory : MODULES.products, tabs: inInventory ? inventoryTabs(workspace.capabilities, "products") : [] };
+  const shell = { identity: MODULES.setup, tabs: setupTabs(workspace.capabilities, null) };
   const back = (
     <Link href={`/products/setup/${job.id}`} className="tap mb-3 inline-flex min-h-[44px] items-center gap-1.5 text-[13.5px] font-semibold text-teal-700 hover:text-teal-800">
       <Icon name="back" size={16} />

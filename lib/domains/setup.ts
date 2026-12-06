@@ -148,9 +148,9 @@ export async function setupPath(
       {
         id: "products",
         label: "Add what you sell",
-        detail: "Take a photo of each product and we help name it.",
+        detail: "One at a time, from a spreadsheet or from photos. The free ways come first.",
         done: itemCount > 0,
-        href: "/products/add",
+        href: "/products/setup",
         cta: "Add products",
       },
       {

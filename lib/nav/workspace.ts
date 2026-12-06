@@ -114,6 +114,10 @@ const DESTINATIONS: Array<NavItem & { requires: string | string[] }> = [
   // The staff directory. Inside Office as its People tab whenever Office is
   // there; on its own only for a business that has staff but no Office.
   { href: "/team", label: "Team", short: "Team", icon: "team", group: "run", rank: 11, requires: ["people.cashiers", "people.core"] },
+  // Products and setup (round 8; the design's menu under Run the business,
+  // before Inventory): every way to add products, free first, Bulk Setup
+  // and supplier updates. Not folded: it is its own module in the design.
+  { href: "/products/setup", label: "Products and setup", short: "Setup", icon: "clipboard", group: "run", rank: 7.5, requires: "catalogue.core" },
   {
     href: "/inventory",
     label: "Inventory",

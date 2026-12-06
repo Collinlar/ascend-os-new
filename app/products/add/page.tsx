@@ -5,6 +5,10 @@ import { checkPageAccess } from "@/lib/authority/page";
 import { smartSetupLeft } from "@/lib/billing/packs";
 import { currentPersonId } from "@/lib/auth/session";
 import { resolveAuthority } from "@/lib/authority/context";
+import { ModulePage } from "@/components/shell/Module";
+import { AddOneProduct } from "@/components/catalogue/AddOneProduct";
+import { MODULES, setupTabs } from "@/lib/nav/modules";
+import { supabaseServer } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
 
@@ -12,7 +16,7 @@ export const dynamic = "force-dynamic";
 // merchant started, so it asks the workspace what they actually have rather
 // than assuming a Shop.
 
-export default async function AddProductsPage() {
+export default async function AddProductsPage({ searchParams }: { searchParams?: { way?: string } }) {
   // Phase 1 authority check: records what it decides here, and acts on it
   // only once this page's group is enforced (lib/authority/enforce.ts).
   await checkPageAccess("/products/add");
@@ -36,6 +40,18 @@ export default async function AddProductsPage() {
           </Link>
         </div>
       </main>
+    );
+  }
+
+  // Add products myself (round 8): one at a time, by hand, free, inside
+  // Products and setup. The photo route stays the default here.
+  if (searchParams?.way === "hand") {
+    const { data } = await supabaseServer().from("catalogue_item").select("category").eq("business_id", workspace.businessId).not("category", "is", null).limit(2000);
+    const categories = Array.from(new Set(((data ?? []) as Array<{ category: string | null }>).map((r) => (r.category ?? "").trim()).filter(Boolean))).sort().slice(0, 100);
+    return (
+      <ModulePage identity={MODULES.setup} title="Add a product" tabs={setupTabs(workspace.capabilities, "add")}>
+        <AddOneProduct businessId={workspace.businessId} categories={categories} />
+      </ModulePage>
     );
   }
 

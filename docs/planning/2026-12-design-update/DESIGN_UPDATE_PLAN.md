@@ -514,3 +514,15 @@ Collins asked for Bulk Setup to accept Excel. No migration: the server already t
 - The file hash is of the file's bytes. .xls, .xlsm, .xlsb, .numbers and .ods get one message to save as .xlsx or CSV; a password-locked or old-format file and a damaged file each get their own.
 - Tested: 5,000 rows read in under half a second in Node; on live a ZZ business dropped a two-sheet workbook and got 5 products, 1 duplicate by barcode, 1 missing price, SKU leading zeros kept, and the stored cells equal the reader's output; the three problem files show their messages; 375px and 1440px clean. Cleaned up.
 - The free "Import my spreadsheet" path reads .xlsx too, with the same reader and messages (tested on live: 4 new products, SKU 00123 kept, barcode intact, the missing price left empty, the duplicate SKU flagged; 375px clean).
+
+## Products and setup made the way in (after R7b)
+
+Collins saw the old photo page when adding products: the new Products and setup page (R4 to R6) was built but reachable only from one small link on Products.
+
+- **Menu:** "Products and setup" under Run the business, before Inventory, as the design draws it (Office, Products and setup, Inventory, Reports). The longest matching menu item lights up, so a setup page does not light Products too.
+- **Its own header and tabs:** "Ascend Setup · Products and setup" with the design's line, and tabs Add products and Counter setup (Devices), on the setup page, a Bulk Setup job, its review and the supplier update.
+- **Every Add products button leads there:** Home's quick action, Products' main button, the empty Products and Inventory screens, and the setup checklist. Shop's own Add products and Add from photos keep the photo page.
+- **Add products myself:** a form for one product at a time, by hand, free, no photo needed (`/products/add?way=hand`): name, selling price (left empty if unsure, never guessed), group kept for the next product, a list of what was just added. On the till at once, off the Shop until the owner chooses (set_channel_listing, no migration). Never uses a Smart Setup unit.
+- **A bug fixed on the way:** saving a product and asking for photo suggestions required the Shop (`shop.storefront`), so a POS-only business could not add a product from the photo page either. Both now need `catalogue.core`, which every selling business holds.
+- Tested on live with a POS-only ZZ business: the menu, Home's buttons, the form refusing "abc" as a price, two products saved (GHS 45.50 and no price), both in Products, both hidden from the Shop; 375px and 1440px clean. Cleaned up.
+- Still not built, as planned: the phone versions of Products and setup (screens 28 to 32) and the AI parts (AI Bulk Setup from photos and PDFs, Get ready to sell online).

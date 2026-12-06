@@ -165,12 +165,9 @@ export default async function Products() {
               )}
               {/* Round 6, S5: with products already here, the import is also a
                   catalogue refresh (T24). */}
-              <Link href="/products/setup" className={secondaryAction}>
-                Add products your way
-              </Link>
-              <Link href="/products/add" className={primaryAction}>
+              <Link href="/products/setup" className={primaryAction}>
                 <Icon name="plus" size={16} />
-                Add a product
+                Add products
               </Link>
             </>
           ) : null}

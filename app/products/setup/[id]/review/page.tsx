@@ -4,8 +4,8 @@ import { ModulePage } from "@/components/shell/Module";
 import { EmptyState } from "@/components/shell/Page";
 import { Icon } from "@/components/shell/icons";
 import { ReviewForm } from "@/components/setup/BulkReview";
-import { MODULES, inventoryTabs } from "@/lib/nav/modules";
-import { currentWorkspace, earns } from "@/lib/nav/workspace";
+import { MODULES, setupTabs } from "@/lib/nav/modules";
+import { currentWorkspace } from "@/lib/nav/workspace";
 import { checkPageAccess } from "@/lib/authority/page";
 import { resolveAuthority } from "@/lib/authority/context";
 import { catalogueOf, loadJob, loadJobCells, loadSetupAccess } from "@/lib/setup/load";
@@ -27,7 +27,7 @@ export default async function SetupReviewPage({ params }: { params: { id: string
   const ctx = await resolveAuthority(workspace.personId, workspace.businessId).catch(() => null);
   if (!ctx || !ctx.permissions.has("catalogue.manage")) {
     return (
-      <ModulePage identity={MODULES.products} title="Review your import">
+      <ModulePage identity={MODULES.setup} title="Review your import">
         <EmptyState title="Bulk Setup is for whoever manages your products." detail="Ask the owner if you need to see it." />
       </ModulePage>
     );
@@ -36,8 +36,7 @@ export default async function SetupReviewPage({ params }: { params: { id: string
   if (!job || job.status === "cancelled") notFound();
   if (job.status !== "analysed") redirect(`/products/setup/${job.id}`);
   const [cells, catalogue, access] = await Promise.all([loadJobCells(workspace.businessId, job.id), catalogueOf(workspace.businessId), loadSetupAccess(workspace.businessId)]);
-  const inInventory = earns(workspace.capabilities, "/inventory");
-  const shell = { identity: inInventory ? MODULES.inventory : MODULES.products, tabs: inInventory ? inventoryTabs(workspace.capabilities, "products") : [] };
+  const shell = { identity: MODULES.setup, tabs: setupTabs(workspace.capabilities, null) };
 
   const back = (
     <Link href={`/products/setup/${job.id}`} className="tap mb-3 inline-flex min-h-[44px] items-center gap-1.5 text-[13.5px] font-semibold text-teal-700 hover:text-teal-800">
