@@ -76,6 +76,7 @@ export default function ProductManager({
       "Low stock": rows.filter(isLow),
       "No barcode": rows.filter((r) => !r.barcode),
       "Not counted": rows.filter((r) => !r.trackStock),
+      "No photo": rows.filter((r) => !r.photoUrl),
     } as Record<string, StockRow[]>;
   }, [rows]);
 
@@ -349,6 +350,31 @@ export default function ProductManager({
         />
       )}
 
+      {/* Canvas screen 9: missing photos flagged, with the way to fix them. */}
+      {faults["No photo"].length > 0 && filter !== "No photo" && (
+        <div className="flex flex-col gap-2 rounded-[16px] border border-line-brand bg-white px-[18px] py-3.5 sm:flex-row sm:items-center sm:justify-between">
+          <span className="flex min-w-0 flex-col gap-0.5">
+            <span className="font-heading text-[15px] font-bold text-ink-heading">
+              {faults["No photo"].length === rows.length
+                ? "None of your products has a photo yet"
+                : `${faults["No photo"].length} ${faults["No photo"].length === 1 ? "product has" : "products have"} no photo`}
+            </span>
+            <span className="text-[13px] text-neutral-600">
+              {sellsOnline
+                ? "A photo makes a product easier to find at the till, and it is what your Shop customers see."
+                : "A photo makes a product easier to find at the till, and ready for a Shop when you want one."}
+            </span>
+          </span>
+          <button
+            type="button"
+            onClick={() => setFilter("No photo")}
+            className="tap inline-flex min-h-[44px] flex-none items-center justify-center rounded-control border-[1.5px] border-teal-700 px-4 text-[13.5px] font-bold text-teal-700 hover:bg-teal-50"
+          >
+            Show me which
+          </button>
+        </div>
+      )}
+
       <Pills
         pills={[
           { label: "Everything" },
@@ -356,6 +382,7 @@ export default function ProductManager({
           { label: "Low stock", count: faults["Low stock"].length },
           { label: "No barcode", count: faults["No barcode"].length },
           { label: "Not counted", count: faults["Not counted"].length },
+          { label: "No photo", count: faults["No photo"].length },
         ]}
         active={filter}
         onPick={setFilter}
@@ -375,7 +402,7 @@ export default function ProductManager({
 
       {shown.length === 0 ? (
         <EmptyState
-          title={`Nothing is ${filter.toLowerCase()}.`}
+          title={filter === "No photo" ? "Every product has a photo." : `Nothing is ${filter.toLowerCase()}.`}
           detail="That part of your catalogue is in order."
         />
       ) : (

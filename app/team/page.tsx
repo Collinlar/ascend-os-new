@@ -16,6 +16,7 @@ import { OfferSlot } from "@/components/commercial/OfferSlot";
 import { OperatorAccess } from "@/components/billing/OperatorAccess";
 import { loadAssignments, type Assignment } from "@/lib/billing/setup";
 import { OPERATOR_ROLE } from "@/lib/authority/operator";
+import { loadActivity, type ActivityRow } from "@/lib/team/activity";
 
 export const dynamic = "force-dynamic";
 
@@ -210,6 +211,8 @@ export default async function Team({ searchParams }: { searchParams: { add?: str
 
   const data = await load();
   const caps = await currentCapabilities();
+  // Canvas screen 16: the owner sees who did what that matters.
+  const activity = data?.isOwner ? await loadActivity(data.businessId).catch(() => null) : undefined;
   const active = data ? data.team.filter((m) => m.status === "active") : [];
   const placesOpen = data ? data.locations.filter((l) => l.active).length : 0;
   const lacksTeamPass = Boolean(data?.isOwner) && !caps.has("office.work");
@@ -265,6 +268,7 @@ export default async function Team({ searchParams }: { searchParams: { add?: str
                 startAdding={searchParams.add === "1"}
               />
               <Locations locations={data.locations} canManage={data.canManageLocations} />
+              {activity !== undefined && <ActivityLog rows={activity} />}
               {data.operators.length > 0 && (
                 <section className="flex flex-col gap-3" aria-label="Ascend access">
                   <h2 className="text-lg font-extrabold tracking-[-0.02em] text-ink">Ascend access</h2>
@@ -335,4 +339,50 @@ function Figure({ label, value, sub, href }: { label: string; value: string; sub
   ) : (
     <div className="flex flex-col gap-1 rounded-[18px] border border-line-brand bg-white px-4 py-3.5">{body}</div>
   );
+}
+
+// Who approved, refunded, changed a role or shared the records. The owner's
+// view of audit_log, newest first (lib/team/activity.ts).
+function ActivityLog({ rows }: { rows: ActivityRow[] | null }) {
+  return (
+    <section className="flex flex-col gap-2 rounded-[20px] border border-line-brand bg-white px-[18px] py-4" aria-labelledby="activity-log">
+      <div className="flex flex-col gap-0.5">
+        <h2 id="activity-log" className="font-heading text-base font-bold text-ink-heading">
+          Activity log
+        </h2>
+        <p className="text-[13px] text-neutral-600">Refunds, discounts, roles, tills, prices and shared records. Only you see this.</p>
+      </div>
+      {rows === null ? (
+        <p className="text-[13.5px] text-neutral-600">We could not load the log just now. Refresh in a moment.</p>
+      ) : rows.length === 0 ? (
+        <p className="text-[13.5px] text-neutral-600">Nothing yet. When someone approves a refund, changes a role or adds a till, it shows here.</p>
+      ) : (
+        <ul className="flex flex-col divide-y divide-neutral-100">
+          {rows.map((r) => (
+            <li key={r.id} className="flex flex-col gap-0.5 py-2.5 sm:flex-row sm:items-baseline sm:gap-4">
+              <span className="num w-[150px] flex-none text-[12.5px] text-neutral-500">{whenAccra(r.at)}</span>
+              <span className="min-w-0 flex-1 text-[13.5px] text-ink">
+                <span className="font-semibold">{r.who}</span>
+                <span className="text-neutral-700">{" "}{lower(r.what)}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function lower(s: string): string {
+  return s.charAt(0).toLowerCase() + s.slice(1);
+}
+
+function whenAccra(iso: string): string {
+  const d = new Date(iso);
+  const day = (x: Date) => x.toLocaleDateString("en-GB", { timeZone: "Africa/Accra" });
+  const time = d.toLocaleTimeString("en-GB", { timeZone: "Africa/Accra", hour: "2-digit", minute: "2-digit" });
+  const now = new Date();
+  if (day(d) === day(now)) return `Today ${time}`;
+  if (day(d) === day(new Date(now.getTime() - 864e5))) return `Yesterday ${time}`;
+  return `${d.toLocaleDateString("en-GB", { timeZone: "Africa/Accra", day: "numeric", month: "short" })} ${time}`;
 }

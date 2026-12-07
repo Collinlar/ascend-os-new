@@ -122,6 +122,29 @@ in D3. What clearly differs from the app:
 I do not have the earlier version of the canvas to compare against. Apart from the menu, I'll check each of
 its 20 screens against the app while building, and list anything else that differs in each step's results.
 
+#### Canvas check, 7 December 2026
+
+Each of the 20 screens against the app:
+
+| # | Screen | In the app |
+|---|--------|------------|
+| 1 to 3 | Home for Mobile POS, Smart POS, several places | Matches: next steps instead of empty charts, the chart once there is history, recent sales, needs attention, quick actions, devices, the place switcher. |
+| 4 | Services firm | Matches by capability: no Sell or Inventory without them. The design calls the menu items "Clients and CRM" and "Services and bookings"; the app says Customers and Bookings. |
+| 5 | External accountant | The accountant role reads and changes nothing. Outside accountants get records through Sharing, not a login. |
+| 6 | First sign-in on the web | Matches: four starting points, only that one set up. |
+| 7, 8 | Money before Payments, Activate Payments | **Not built.** Money shows hand-recorded MoMo apart from confirmed payments, but there is no Payments activation (Ghana Card, business evidence, settlement account, partner review). Needs a decision on the payment partner. |
+| 9 | Products from the phone | **Fixed:** products without a photo are flagged, with a No photo filter. The design's paid "Smart Setup photos" offer is not built; the free per-product photo is the fix offered. |
+| 10 | Second till, from evidence | **Not built:** no Counter suggestion from the peak hour. |
+| 11 | Sell, every till and channel | Sales has every channel and Shifts; approvals are in Office, orders in Shop, bookings in Bookings. No separate POS rules tab. |
+| 12 | Inventory across shops | Matches: stock by place, transfers, suppliers. No highlighted imbalance line. |
+| 13 | Activate CRM | **Not built:** there is no CRM product (pipeline, segments, campaigns). Customer Return covers win-back. |
+| 14 | Money | Matches in substance: money in and out, owed to you, you owe, expenses. Settlements and reconciliation are inside those, not tabs. |
+| 15 | Locations and devices | Partly: label, status, last sync. No assigned user, app version or Assurance (Assurance is not a product yet). |
+| 16 | Team, roles and audit | **Fixed:** the owner's Activity log on Team. The roles grid (who can discount, refund, close shifts) is not drawn as a table. |
+| 17, 18 | Plan and billing, Reports | Built in R1 to R7b. |
+| 19 | Pipeline | **Not built:** needs CRM. |
+| 20 | Documents with a nudge | **Not built:** there is no Advanced Documents product (recurring invoices, automatic reminders). |
+
 ## Proposed steps (round 8)
 
 Each step follows the usual loop:
