@@ -9,7 +9,7 @@
 import { apiUrl } from "@/lib/http";
 import { newClientRef } from "@/lib/ids";
 import { get, getAll, getMeta, put, setMeta, STORE, type LocalSale, type OutboxItem, type ReturnCondition } from "@/lib/pos/db";
-import { getDeviceToken } from "@/lib/pos/registration";
+import { getDeviceToken, noteTillAnswer } from "@/lib/pos/registration";
 import { addRefundPaid, getActiveShift } from "@/lib/pos/shift";
 import type { ReceiptDoc } from "@/lib/pos/receipt";
 import { MOMO_NETWORKS } from "@/lib/pos/sale";
@@ -27,6 +27,9 @@ export async function recentSales(limit = 80): Promise<LocalSale[]> {
 /** Whether a sale has reached the office yet. */
 export async function sentToOffice(sale: LocalSale): Promise<boolean> {
   if (sale.synced) return true;
+  // Set aside when a stopped till was set up again: out of the queue, and
+  // never sent either.
+  if (sale.notSent) return false;
   return !(await get<OutboxItem>(STORE.outbox, sale.clientRef));
 }
 
@@ -79,6 +82,9 @@ export async function askForRefund(
   const why = reason.trim();
   if (why.length < 3) return { ok: false, error: "Say why. The owner reads this when they decide." };
   if (sale.refund) return { ok: false, error: "A refund is already asked for on this sale." };
+  if (sale.notSent) {
+    return { ok: false, error: "This sale never reached the office, so the owner cannot refund it from here. Show them the receipt." };
+  }
   const now = new Date().toISOString();
   const clientRef = newClientRef("refund");
   const item: OutboxItem = {
@@ -143,6 +149,7 @@ export async function pullDecisions(): Promise<boolean> {
   if (!token) return false;
   try {
     const response = await fetch(apiUrl("/api/pos/refunds"), { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
+    await noteTillAnswer(response);
     if (!response.ok) return false;
     const data = (await response.json()) as { refunds: RefundDecision[] };
     // A payout this till has queued but not yet sent still counts as paid.

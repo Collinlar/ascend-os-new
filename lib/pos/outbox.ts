@@ -13,7 +13,7 @@ import {
   type LocalSale,
   type OutboxItem,
 } from "./db";
-import { getDeviceToken } from "./registration";
+import { getDeviceToken, markStopped, noteTillAnswer } from "./registration";
 
 // 1, 4, 9, 16... minutes, capped at 15. A shop that reconnects after a long
 // outage should not wait an hour for its sales to land.
@@ -61,7 +61,7 @@ async function reportWatermark(token: string): Promise<void> {
   try {
     const receiptSeqHigh = (await getMeta<number>("receiptSeq")) ?? 0;
     if (receiptSeqHigh === 0) return;
-    await fetch(apiUrl("/api/pos/sync"), {
+    const response = await fetch(apiUrl("/api/pos/sync"), {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -72,6 +72,9 @@ async function reportWatermark(token: string): Promise<void> {
         watermark: { receiptSeqHigh, pendingCount: await pendingCount() },
       }),
     });
+    // With nothing queued this is the only call a drain makes, so it is
+    // also how a quiet till learns it was stopped.
+    await noteTillAnswer(response);
   } catch {
     // A health report is never worth failing a sync over.
   }
@@ -139,6 +142,7 @@ export async function drainOutbox(force = false): Promise<SyncOutcome> {
         // The till was revoked or its lease lapsed. Stop trying, keep the
         // sales, and tell the merchant to get the owner (OFL-013).
         await markTemporary(item, "till not active");
+        await markStopped();
         revoked = true;
         break;
       }

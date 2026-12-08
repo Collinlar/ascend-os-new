@@ -34,7 +34,9 @@ import {
 import {
   getDeviceContext,
   isRegistered,
+  isStopped,
   leaseExpired,
+  TILL_STATUS_EVENT,
   pullCatalogue,
   startCatalogueRefresh,
   type DeviceContext,
@@ -50,7 +52,7 @@ import { discardHeld, holdSale, listHeld, resumeHeld, type HeldSale } from "@/li
 import { buildSale, cartTotal, cents, type CartLine, type TillDiscount, type TillPayment } from "@/lib/pos/sale";
 import { acknowledge, askForRefund, handedBack, openDecisions, pullDecisions, type RefundDecision } from "@/lib/pos/refunds";
 import type { LocalSale } from "@/lib/pos/db";
-import { addCustomerHere, forSale, forgetCustomers, getCustomers, pullCustomers, type TillCustomer } from "@/lib/pos/customers";
+import { addCustomerHere, forSale, getCustomers, pullCustomers, type TillCustomer } from "@/lib/pos/customers";
 
 export type { CartLine } from "@/lib/pos/sale";
 
@@ -127,6 +129,8 @@ export function useTill() {
     setShift(await getActiveShift());
     setHeld(await listHeld());
     setCashier(await activeCashier());
+    // Remembered on disk, so a reload does not put a stopped till back to selling.
+    setRevoked(paired && (await isStopped()));
     if (paired) {
       setDevice(await getDeviceContext());
       // Refresh prices and stock when there is network; the till keeps its
@@ -216,10 +220,23 @@ export function useTill() {
         .catch(() => {});
     }, 120_000);
 
+    // Any till route answering 401 marks the till stopped (and any answer it
+    // accepts marks it working again), wherever in the till that call was.
+    const followStatus = async () => {
+      const stopped = await isStopped();
+      setRevoked(stopped);
+      if (stopped) {
+        setCustomers([]);
+        setCashier(undefined);
+      }
+    };
+    window.addEventListener(TILL_STATUS_EVENT, followStatus);
+
     return () => {
       stopSync?.();
       stopCatalogue?.();
       clearInterval(decisionTimer);
+      window.removeEventListener(TILL_STATUS_EVENT, followStatus);
     };
   }, [refreshStatus, boot]);
 
@@ -383,15 +400,17 @@ export function useTill() {
 
   async function syncNow() {
     setError(null);
+    // An empty queue sends nothing, so ask the catalogue too: that is what
+    // tells a quiet till it was stopped, or that it is fine after all.
+    pullCatalogue().catch(() => {});
     const outcome = await drainOutbox(true);
     refreshStatus();
     pullDecisions()
       .then(async () => setDecisions(await openDecisions()))
       .catch(() => {});
     if (outcome.revoked) {
+      // markStopped has already forgotten the customers and the roster.
       setRevoked(true);
-      // A stopped till keeps nobody's phone number.
-      await forgetCustomers();
       setCustomers([]);
     } else if (outcome.blocked) {
       setError("Some sales could not be sent. Call support with your till number.");

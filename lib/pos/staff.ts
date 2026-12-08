@@ -11,7 +11,7 @@
 
 import { apiUrl } from "@/lib/http";
 import { getMeta, setMeta } from "./db";
-import { getDeviceToken } from "./registration";
+import { getDeviceToken, noteTillAnswer } from "./registration";
 
 const ROSTER_KEY = "staffRoster";
 const ACTIVE_KEY = "activeCashier";
@@ -75,6 +75,7 @@ export async function pullRoster(): Promise<boolean> {
       headers: { Authorization: `Bearer ${token}` },
       cache: "no-store",
     });
+    await noteTillAnswer(response);
     if (!response.ok) return false;
     const data = (await response.json()) as { staff: StaffMember[] };
     await setMeta(ROSTER_KEY, data.staff);

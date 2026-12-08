@@ -49,7 +49,8 @@ export interface DeviceContext {
 
 // Resolves the Bearer token to a live device, renewing its lease. Returns
 // null for missing, unknown, revoked or retired devices — callers must
-// treat null as "stop", not "continue unauthenticated" (OFL-013).
+// treat null as "stop", not "continue unauthenticated" (OFL-013). Throws
+// when the database cannot be asked, so the route answers 500, not 401.
 export async function authenticateDevice(
   request: NextRequest
 ): Promise<DeviceContext | null> {
@@ -65,7 +66,11 @@ export async function authenticateDevice(
     p_lease_days: LEASE_DAYS,
   });
 
-  if (error || !data) return null;
+  // A database that could not answer is not a stopped till. A till treats a
+  // 401 as "the owner stopped me" and locks itself, so a hiccup here must
+  // reach it as a server error, which it simply retries.
+  if (error) throw new Error(`device_auth_unavailable: ${error.message}`);
+  if (!data) return null;
 
   return {
     deviceId: data.device_id,

@@ -6,10 +6,13 @@ import { apiUrl } from "@/lib/http";
 import {
   getAll,
   getMeta,
+  put,
+  remove,
   replaceCatalogue,
   setMeta,
   STORE,
   type LocalItem,
+  type LocalSale,
   type OutboxItem,
 } from "./db";
 import { secureGet, secureRemove, secureSet } from "./durable";
@@ -104,6 +107,7 @@ export async function pullCatalogue(): Promise<{ ok: boolean; count: number }> {
       // The till is asking precisely because it wants to know what changed.
       cache: "no-store",
     });
+    await noteTillAnswer(response);
     if (!response.ok) return { ok: false, count: 0 };
 
     const data = (await response.json()) as {
@@ -154,16 +158,114 @@ export async function pullCatalogue(): Promise<{ ok: boolean; count: number }> {
   }
 }
 
-// Clears device credentials after revocation. Completed sales stay on the
-// device as the merchant's record; only the ability to sync is removed.
+// Clears device credentials, to set the device up as another till. Completed
+// sales stay on the device as the merchant's record.
 export async function clearRegistration(): Promise<void> {
   await secureRemove(TOKEN_KEY);
   await setMeta(DEVICE_KEY, undefined);
-  // The customers belong to the till this device was. Kept here as a plain
-  // key rather than through lib/pos/customers, which imports this file.
+  await setMeta(STOPPED_KEY, undefined);
+  // Everything below belongs to the till this device was. Kept here as plain
+  // keys rather than through lib/pos/customers and lib/pos/staff, which
+  // import this file.
   await setMeta("customers", undefined);
   await setMeta("refundDecisions", undefined);
+  await setMeta("staffRoster", undefined);
 }
+
+// A stopped till.
+//
+// The owner stops a till from Devices, and from then on every till route
+// answers 401. The till used to notice only when somebody tapped the sync
+// pill with sales waiting, and forgot again on a reload, so a stopped till
+// went on selling for up to its whole 14 day lease. Now any 401 from any
+// till route marks it stopped, on disk, and the till locks.
+//
+// It is undone by any call the server accepts, so a 401 that was not really
+// a stop (an edge or a deploy answering oddly) costs one "Check again".
+const STOPPED_KEY = "tillStopped";
+export const TILL_STATUS_EVENT = "pos:till-status";
+
+export async function isStopped(): Promise<boolean> {
+  return Boolean(await getMeta<string>(STOPPED_KEY));
+}
+
+export async function markStopped(): Promise<void> {
+  const already = await isStopped();
+  if (!already) await setMeta(STOPPED_KEY, new Date().toISOString());
+  // Nothing personal stays on a device the owner no longer trusts: not the
+  // customers' numbers, not the staff PIN hashes, not who was signed in.
+  await setMeta("customers", undefined);
+  await setMeta("staffRoster", undefined);
+  await setMeta("activeCashier", undefined);
+  if (!already) announce();
+}
+
+export async function markActive(): Promise<void> {
+  if (!(await isStopped())) return;
+  await setMeta(STOPPED_KEY, undefined);
+  announce();
+}
+
+function announce() {
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(TILL_STATUS_EVENT));
+}
+
+/** Reads a till route's answer for what it says about the till itself. */
+export async function noteTillAnswer(response: Response): Promise<void> {
+  if (response.status === 401) await markStopped();
+  else if (response.ok) await markActive();
+}
+
+export interface UnsentFromStoppedTill {
+  clientRef: string;
+  kind: OutboxItem["kind"];
+  receiptNumber?: string;
+  total?: number;
+  createdAt: string;
+  payload: unknown;
+}
+
+/** What a stopped till still holds that never reached the office. */
+export async function unsentHere(): Promise<Array<{ receiptNumber: string; total: number }>> {
+  const queued = (await getAll<OutboxItem>(STORE.outbox)).filter((i) => i.state !== "synced");
+  const sales = new Map((await getAll<LocalSale>(STORE.sales)).map((s) => [s.clientRef, s]));
+  return queued
+    .filter((i) => i.kind === "sale.completed")
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+    .map((i) => {
+      const sale = sales.get(i.clientRef);
+      return { receiptNumber: sale?.receiptNumber ?? i.clientRef, total: sale?.total ?? 0 };
+    });
+}
+
+// Setting a stopped till up again. What it never sent cannot go now: the
+// server refuses this device, and sending it under the next till's token
+// could put it in a different business. So it leaves the queue, is kept on
+// the device under its own key with the sales marked "not sent", and the
+// shift, the cashier and the parked baskets of the stopped till go with it.
+export async function setAsideForNewTill(): Promise<void> {
+  const queued = (await getAll<OutboxItem>(STORE.outbox)).filter((i) => i.state !== "synced");
+  const sales = new Map((await getAll<LocalSale>(STORE.sales)).map((s) => [s.clientRef, s]));
+  const kept = (await getMeta<UnsentFromStoppedTill[]>(UNSENT_KEY)) ?? [];
+  for (const item of queued) {
+    const sale = item.kind === "sale.completed" ? sales.get(item.clientRef) : undefined;
+    kept.push({
+      clientRef: item.clientRef,
+      kind: item.kind,
+      receiptNumber: sale?.receiptNumber,
+      total: sale?.total,
+      createdAt: item.createdAt,
+      payload: item.payload,
+    });
+    if (sale) await put(STORE.sales, { ...sale, notSent: true });
+    await remove(STORE.outbox, item.clientRef);
+  }
+  await setMeta(UNSENT_KEY, kept);
+  // The shift store holds the open shift and the parked baskets (lib/pos/held).
+  for (const row of await getAll<{ id: string }>(STORE.shift)) await remove(STORE.shift, row.id);
+  await setMeta("activeCashier", undefined);
+}
+const UNSENT_KEY = "unsentFromStoppedTill";
 
 async function deviceFingerprint(): Promise<string> {
   const existing = await getMeta<string>("deviceFingerprint");

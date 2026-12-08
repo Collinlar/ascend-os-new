@@ -13,7 +13,7 @@
 
 import { apiUrl } from "@/lib/http";
 import { getMeta, setMeta } from "@/lib/pos/db";
-import { getDeviceToken } from "@/lib/pos/registration";
+import { getDeviceToken, noteTillAnswer } from "@/lib/pos/registration";
 import { normalizePhone } from "@/lib/auth/phone";
 
 const KEY = "customers";
@@ -53,11 +53,8 @@ export async function pullCustomers(): Promise<boolean> {
       headers: { Authorization: `Bearer ${token}` },
       cache: "no-store",
     });
-    if (response.status === 401) {
-      // A stopped till keeps nobody's phone number.
-      await forgetCustomers();
-      return false;
-    }
+    // A stopped till keeps nobody's phone number: noteTillAnswer forgets them.
+    await noteTillAnswer(response);
     if (!response.ok) return false;
     const data = (await response.json()) as { customers: TillCustomer[] };
     const fromServer = data.customers ?? [];

@@ -17,6 +17,7 @@ import ShiftClose from "@/components/pos/ShiftClose";
 import StaffPin from "@/components/pos/StaffPin";
 import CounterLayout from "@/components/pos/CounterLayout";
 import TerminalLayout from "@/components/pos/TerminalLayout";
+import TillStopped from "@/components/pos/TillStopped";
 import { Eyebrow } from "@/components/brand/Mark";
 import { useTill } from "@/lib/pos/useTill";
 
@@ -76,6 +77,13 @@ export default function PosTerminal() {
         }}
       />
     );
+  }
+
+  // Stopped by the owner. Ahead of everything else, including a pairing code
+  // in the address: its unsent sales can never go, so the swap below (which
+  // waits for them) would never let this device be set up again.
+  if (ready && registered && revoked) {
+    return <TillStopped label={device?.label} codeInLink={codeInLink} />;
   }
 
   // Arrived with a pairing code on a till that is already set up. Offer the
@@ -166,27 +174,21 @@ export default function PosTerminal() {
     return (
       <main className="flex min-h-screen items-center justify-center bg-navy px-5 text-white">
         <div className="max-w-sm text-center">
-          <h1 className="text-xl font-semibold">
-            {revoked ? "This till has been stopped." : "This till needs to check in."}
-          </h1>
+          <h1 className="text-xl font-semibold">This till needs to check in.</h1>
           <p className="mt-3 text-white/70">
-            {revoked
-              ? "The owner stopped this till. Your saved sales are safe on this device. Call the owner to set it up again."
-              : "It has been selling offline for a while. Connect to network once and it will keep going."}
+            It has been selling offline for a while. Connect to network once and it will keep going.
           </p>
           {status.pending > 0 && (
             <p className="mt-3 text-gold">
               {status.pending} sale{status.pending === 1 ? "" : "s"} still saved here.
             </p>
           )}
-          {!revoked && (
-            <button
-              onClick={syncNow}
-              className="tap mt-6 w-full bg-teal py-3.5 font-semibold"
-            >
-              Check in now
-            </button>
-          )}
+          <button
+            onClick={syncNow}
+            className="tap mt-6 w-full bg-teal py-3.5 font-semibold"
+          >
+            Check in now
+          </button>
         </div>
       </main>
     );

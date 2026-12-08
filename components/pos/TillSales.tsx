@@ -223,7 +223,7 @@ export default function TillSales({ till, onClose }: { till: Till; onClose: () =
                   sale.refund ? "bg-gold-100 text-gold-700" : sent ? "bg-success-tint text-success-ink" : "bg-neutral-100 text-neutral-700"
                 }`}
               >
-                {sale.refund ? "Refund asked" : sent ? "Sent" : "Waiting to send"}
+                {sale.refund ? "Refund asked" : sent ? "Sent" : sale.notSent ? "Not sent, till stopped" : "Waiting to send"}
               </span>
             </span>
           </button>

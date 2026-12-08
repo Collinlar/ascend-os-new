@@ -239,7 +239,10 @@ export default function DeviceManager({
                 </div>
                 {!stopped && confirming === device.id && (
                   <div className="flex flex-wrap items-center justify-end gap-2 px-5 pb-3">
-                    <span className="text-[13px] text-neutral-600">Stop {device.label}? It cannot sell after this.</span>
+                    <span className="text-[13px] text-neutral-600">
+                      Stop {device.label}? It locks the next time it reaches the network, and cannot be switched back on.
+                      {device.pendingCount > 0 ? ` It last said ${device.pendingCount} sale${device.pendingCount === 1 ? " was" : "s were"} waiting to send; those will not arrive.` : ""}
+                    </span>
                     <button
                       onClick={() => stopDevice(device.id)}
                       disabled={busy}
@@ -278,7 +281,15 @@ function timeAgo(iso: string): string {
 const COLS = "lg:grid lg:grid-cols-[minmax(0,1fr)_80px_120px_120px_150px_140px] lg:items-center lg:gap-4";
 
 function statusChip(device: DeviceRow, stopped: boolean): { text: string; cls: string } {
-  if (stopped) return { text: STATUS_LABEL[device.status] ?? "Stopped", cls: "bg-danger-tint text-danger-ink" };
+  if (stopped) {
+    // What it last said it still held. A stopped till can never send it, so
+    // the owner needs to know how many sales to ask the cashier about.
+    const label = STATUS_LABEL[device.status] ?? "Stopped";
+    return {
+      text: device.pendingCount > 0 ? `${label}, ${device.pendingCount} unsent` : label,
+      cls: "bg-danger-tint text-danger-ink",
+    };
+  }
   if (device.pendingCount > 0) return { text: `${device.pendingCount} unsent`, cls: "bg-gold-100 text-gold-700" };
   if (device.selling) return { text: "Selling now", cls: "bg-success-tint text-success-ink" };
   if (device.status === "registered") return { text: "Waiting for first sale", cls: "bg-info-light text-info-ink" };

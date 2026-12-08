@@ -77,6 +77,9 @@ export interface LocalSale {
   shiftId?: string;
   synced: boolean;
   serverId?: string;
+  /** Made on a till that was stopped and then set up again before this
+      reached the office. It will not be sent (lib/pos/registration). */
+  notSent?: boolean;
 }
 
 /** What came back with a refund (Inventory Core I3, 0128). */
