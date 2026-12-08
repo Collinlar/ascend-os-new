@@ -42,6 +42,7 @@ import {
   type DeviceContext,
 } from "@/lib/pos/registration";
 import { getActiveShift, type LocalShift } from "@/lib/pos/shift";
+import { loadShelf } from "@/lib/pos/shelf";
 import { syncCatalogueImages } from "@/lib/pos/images";
 import { countIn, openIncoming, type IncomingTransfer } from "@/lib/pos/incoming";
 import { attachBarcodeLocally } from "@/lib/pos/barcode";
@@ -140,7 +141,7 @@ export function useTill() {
       pullCatalogue()
         .then(async ({ ok }) => {
           if (!ok) return;
-          const items = await getAll<LocalItem>(STORE.catalogue);
+          const items = await loadShelf();
           setCatalogue(items);
           setIncoming(await openIncoming());
           // Photos come after the catalogue, in the background. A cashier
@@ -170,7 +171,8 @@ export function useTill() {
       await replaceCatalogue(SEED_CATALOGUE);
       setCatalogue(SEED_CATALOGUE);
     } else {
-      setCatalogue(existing);
+      // The office's last counts less what this till has sold since.
+      setCatalogue(await loadShelf());
       // Reconciled against what the till already holds, not against what a
       // pull returned. A till that is offline, or whose lease has lapsed,
       // never completes a pull, and would otherwise keep the photos of
@@ -196,10 +198,12 @@ export function useTill() {
         stopSync = startAutoSync(refreshStatus);
         // The shelf follows the owner's phone, without anyone reloading.
         stopCatalogue = startCatalogueRefresh(async () => {
+          // Fresh counts from the office, less the sales it has not counted
+          // yet. Reading the catalogue alone used to put sold items back.
           // Coming back to the till, or online, is when the owner has most
           // likely just changed who may sell.
           refreshRoster().catch(() => {});
-          const items = await getAll<LocalItem>(STORE.catalogue);
+          const items = await loadShelf();
           setCatalogue(items);
           setIncoming(await openIncoming());
           syncCatalogueImages(items).catch(() => {});
@@ -396,15 +400,9 @@ export function useTill() {
       await commitSaleLocally(sale, outboxItem);
       await setMeta("receiptSeq", seq);
 
-      // Local stock reflects the sale immediately so the next customer sees
-      // truthful counts even offline.
-      setCatalogue((prev) =>
-        prev.map((item) => {
-          const line = sale.lines.find((l) => l.itemId === item.id);
-          if (!line || !item.trackStock || item.localStock === undefined) return item;
-          return { ...item, localStock: item.localStock - line.quantity };
-        })
-      );
+      // The shelf is worked out from what is saved, the sale included, so
+      // the count the next customer sees survives a reload (lib/pos/shelf).
+      setCatalogue(await loadShelf());
 
       setLastReceipt({ number: sale.receiptNumber, total: sale.total, doc });
       // Printing follows the sale, it never gates it: the money is taken
@@ -452,14 +450,15 @@ export function useTill() {
     // Written locally and queued, so the till recognises the product from
     // the very next scan even with no network.
     const updated = await attachBarcodeLocally(itemId, barcode, cashier?.membershipId);
-    if (updated) setCatalogue((prev) => prev.map((i) => (i.id === updated.id ? updated : i)));
+    // The saved item carries the office's count; keep the shelf's.
+    if (updated) setCatalogue((prev) => prev.map((i) => (i.id === updated.id ? { ...updated, localStock: i.localStock } : i)));
     refreshStatus();
     drainOutbox().then(refreshStatus).catch(() => {});
   }
 
   async function retryCatalogue() {
     const { ok } = await pullCatalogue();
-    if (ok) setCatalogue(await getAll<LocalItem>(STORE.catalogue));
+    if (ok) setCatalogue(await loadShelf());
   }
 
   // Locking is stepping away for a moment. The sale in progress stays, for

@@ -76,6 +76,8 @@ export interface LocalSale {
   businessDate: string;
   shiftId?: string;
   synced: boolean;
+  /** When the office accepted it, by this device's clock (lib/pos/shelf). */
+  syncedAt?: string;
   serverId?: string;
   /** Made on a till that was stopped and then set up again before this
       reached the office. It will not be sent (lib/pos/registration). */

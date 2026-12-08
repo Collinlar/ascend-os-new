@@ -16,6 +16,7 @@ import {
   type OutboxItem,
 } from "./db";
 import { secureGet, secureRemove, secureSet } from "./durable";
+import { noteCataloguePulled } from "./shelf";
 
 const TOKEN_KEY = "deviceToken";
 const DEVICE_KEY = "deviceContext";
@@ -101,6 +102,9 @@ export async function pullCatalogue(): Promise<{ ok: boolean; count: number }> {
   const token = await getDeviceToken();
   if (!token) return { ok: false, count: 0 };
 
+  // Taken before asking: a sale the office accepts after this moment may not
+  // be in the counts that come back, so the shelf keeps taking it off.
+  const askedAt = new Date().toISOString();
   try {
     const response = await fetch(apiUrl("/api/pos/catalogue"), {
       headers: { Authorization: `Bearer ${token}` },
@@ -126,6 +130,7 @@ export async function pullCatalogue(): Promise<{ ok: boolean; count: number }> {
     // pulls a few minutes later, and the till stops recognising the product
     // again until the queue happens to drain.
     await replaceCatalogue(applyPendingBarcodes(data.items, await pendingBarcodes()));
+    await noteCataloguePulled(askedAt);
     // Goods on the way here (0131). Older servers send nothing; keep what
     // the till already knew rather than forgetting it.
     if (Array.isArray(data.incoming)) await setMeta("incoming", data.incoming);

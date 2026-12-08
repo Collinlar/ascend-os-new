@@ -216,7 +216,7 @@ async function markSynced(item: OutboxItem, serverId?: string): Promise<void> {
   // The local sale stays on the device as the cashier's record and keeps the
   // server id for support lookups; only the queue entry is retired.
   const sale = await getSale(item.clientRef);
-  if (sale) await put(STORE.sales, { ...sale, synced: true, serverId });
+  if (sale) await put(STORE.sales, { ...sale, synced: true, syncedAt: new Date().toISOString(), serverId });
   await remove(STORE.outbox, item.clientRef);
 }
 
