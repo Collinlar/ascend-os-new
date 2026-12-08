@@ -5,6 +5,7 @@ import DeviceManager, { type DeviceRow } from "@/components/pos/DeviceManager";
 import StaffPinManager, { type StaffRow } from "@/components/pos/StaffPinManager";
 import { EmptyState, PageHeader, PageShell } from "@/components/shell/Page";
 import { checkPageAccess } from "@/lib/authority/page";
+import { resolveAuthority } from "@/lib/authority/context";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +15,8 @@ export const dynamic = "force-dynamic";
 
 interface PageData {
   businessId: string;
-  locationId: string | null;
+  /** The places a till can be set up for, oldest first. */
+  locations: Array<{ id: string; name: string }>;
   devices: DeviceRow[];
   staff: StaffRow[];
 }
@@ -28,17 +30,27 @@ async function load(): Promise<PageData | null> {
     const membership = await activeMembership<{ business_id: string }>(personId);
     if (!membership) return null;
 
-    const { data: location } = await db
+    // Every place a till can sell from. It used to be the first one only, so
+    // a business with a second shop could not give that shop a till: every
+    // till sold the first shop's stock and its sales landed there.
+    const { data: places } = await db
       .from("location")
-      .select("id")
+      .select("id, name")
       .eq("business_id", membership.business_id)
       .eq("active", true)
-      .limit(1)
-      .maybeSingle();
+      .order("created_at");
+    // A manager limited to some places sets tills up for those only.
+    const scope = await resolveAuthority(personId, membership.business_id)
+      .then((a) => (a.locationScope?.length ? a.locationScope : null))
+      .catch(() => null);
+    const locations = (places ?? [])
+      .filter((p) => !scope || scope.includes(p.id as string))
+      .map((p) => ({ id: p.id as string, name: (p.name as string) ?? "Your shop" }));
+    const placeName = new Map((places ?? []).map((p) => [p.id as string, p.name as string]));
 
     const { data: devices } = await db
       .from("device_registration")
-      .select("id, label, status, mode, model, serial_number, last_sync_at, pending_transaction_count, offline_lease_expires_at, paired_at")
+      .select("id, label, status, mode, model, serial_number, last_sync_at, pending_transaction_count, offline_lease_expires_at, paired_at, location_id")
       .eq("business_id", membership.business_id)
       .order("paired_at", { ascending: false, nullsFirst: false });
 
@@ -92,11 +104,12 @@ async function load(): Promise<PageData | null> {
 
     return {
       businessId: membership.business_id,
-      locationId: location?.id ?? null,
+      locations,
       staff,
       devices: (devices ?? []).map((d) => ({
         id: d.id,
         label: d.label ?? "Till",
+        place: d.location_id ? placeName.get(d.location_id as string) ?? null : null,
         status: d.status,
         mode: String(d.mode ?? ""),
         model: d.model,
@@ -136,7 +149,7 @@ export default async function Devices() {
         <div className="flex flex-col gap-6">
           <DeviceManager
             businessId={data.businessId}
-            locationId={data.locationId}
+            locations={data.locations}
             devices={data.devices}
           />
           <StaffPinManager businessId={data.businessId} staff={data.staff} />

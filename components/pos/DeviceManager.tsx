@@ -10,6 +10,8 @@ import { Icon } from "@/components/shell/icons";
 export interface DeviceRow {
   id: string;
   label: string;
+  /** The place this till sells from. */
+  place: string | null;
   status: string;
   /** terminal (a dedicated till) or business_mobile (a phone). */
   mode: string;
@@ -33,15 +35,23 @@ const STATUS_LABEL: Record<string, string> = {
 
 export default function DeviceManager({
   businessId,
-  locationId,
+  locations,
   devices,
 }: {
   businessId: string;
-  locationId: string | null;
+  /** The places a till can be set up for. */
+  locations: Array<{ id: string; name: string }>;
   devices: DeviceRow[];
 }) {
   const router = useRouter();
   const [code, setCode] = useState<string | null>(null);
+  // With more than one place, which one the new till is for. Asked before
+  // the code is made, because the till is bound to its place for good.
+  const [choosingPlace, setChoosingPlace] = useState(false);
+  const [codePlace, setCodePlace] = useState<string | null>(null);
+  const manyPlaces = locations.length > 1;
+  // Name each till's place whenever there is more than one to tell apart.
+  const showPlace = manyPlaces || new Set(devices.map((d) => d.place)).size > 1;
   const [copied, setCopied] = useState(false);
 
   // The address the new device has to open. Built from wherever this
@@ -55,23 +65,31 @@ export default function DeviceManager({
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
 
-  async function generateCode() {
-    if (!locationId) {
-      setError("Add a location to your business first.");
+  function startSetup() {
+    if (locations.length === 0) {
+      setError("Add a place to your business first, then set up its till.");
       return;
     }
+    setError(null);
+    if (manyPlaces) setChoosingPlace(true);
+    else generateCode(locations[0]);
+  }
+
+  async function generateCode(place: { id: string; name: string }) {
     setBusy(true);
     setError(null);
     try {
       const result = await callApi<{ code: string }>("/api/devices/pairing-code", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ businessId, locationId, label: `Till ${devices.length + 1}` }),
+        body: JSON.stringify({ businessId, locationId: place.id, label: `Till ${devices.length + 1}` }),
       });
       if (!result.ok) {
         setError(result.error);
         return;
       }
+      setChoosingPlace(false);
+      setCodePlace(place.name);
       setCode(result.data.code);
     } finally {
       setBusy(false);
@@ -114,6 +132,11 @@ export default function DeviceManager({
           {/* A code alone is not instructions. The device that needs it has
               never been told to open the till, and its owner is standing in
               front of a marketing page wondering where to type. */}
+          {manyPlaces && codePlace && (
+            <p className="mb-3 text-sm text-teal-dark">
+              This till will sell at <span className="font-semibold">{codePlace}</span>, from its stock.
+            </p>
+          )}
           <p className="text-sm font-semibold text-teal-dark">
             On the other device, open this address
           </p>
@@ -149,6 +172,7 @@ export default function DeviceManager({
           <button
             onClick={() => {
               setCode(null);
+              setCodePlace(null);
               router.refresh();
             }}
             className="tap mt-4 text-sm font-semibold text-teal-dark underline"
@@ -156,9 +180,35 @@ export default function DeviceManager({
             The new till is set up
           </button>
         </div>
+      ) : choosingPlace ? (
+        <div className="rounded-[18px] border border-teal-pale bg-teal-light px-5 py-5">
+          <p className="text-sm font-semibold text-teal-dark">Which place is this till for?</p>
+          <p className="mt-1 text-sm text-teal-dark">
+            It sells that place&apos;s stock, and its sales count there. This cannot be changed later.
+          </p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            {locations.map((place) => (
+              <button
+                key={place.id}
+                onClick={() => generateCode(place)}
+                disabled={busy}
+                className="tap rounded-control border border-teal bg-white px-4 text-sm font-semibold text-teal-dark disabled:opacity-60"
+              >
+                {place.name}
+              </button>
+            ))}
+          </div>
+          <button
+            onClick={() => setChoosingPlace(false)}
+            disabled={busy}
+            className="tap mt-3 text-sm font-semibold text-teal-dark underline"
+          >
+            Not now
+          </button>
+        </div>
       ) : (
         <div className="flex justify-end">
-          <button onClick={generateCode} disabled={busy} className={`${primaryAction} w-full justify-center disabled:opacity-60 sm:w-auto`}>
+          <button onClick={startSetup} disabled={busy} className={`${primaryAction} w-full justify-center disabled:opacity-60 sm:w-auto`}>
             <Icon name="plus" size={16} />
             {busy ? "Creating your code..." : "Set up a new till"}
           </button>
@@ -200,7 +250,7 @@ export default function DeviceManager({
                     <span className="flex min-w-0 flex-col">
                       <span className="truncate text-[14px] font-semibold text-ink">{device.label}</span>
                       <span className="truncate text-xs text-neutral-500">
-                        {[shortModel(device.model), device.serial].filter(Boolean).join(" · ") || (phone ? "A phone" : "A till")}
+                        {[showPlace ? device.place : null, shortModel(device.model), device.serial].filter(Boolean).join(" · ") || (phone ? "A phone" : "A till")}
                         <span className="lg:hidden">
                           {" · "}
                           {device.lastSyncAt ? `last sent ${timeAgo(device.lastSyncAt)}` : "never sent a sale"}

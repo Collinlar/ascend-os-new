@@ -58,8 +58,25 @@ async function handlePOST(request: NextRequest) {
     );
   }
 
-  const code = newPairingCode();
   const db = supabaseServer();
+
+  // The place must be one of this business's own, still open. A till is
+  // bound to it for good: its stock, its sales and its receipts.
+  const { data: place } = await db
+    .from("location")
+    .select("id")
+    .eq("id", body.locationId)
+    .eq("business_id", body.businessId)
+    .eq("active", true)
+    .maybeSingle();
+  if (!place) {
+    return NextResponse.json(
+      { error: "That place is not one of your shops. Pick it again." },
+      { status: 422 }
+    );
+  }
+
+  const code = newPairingCode();
   const { error } = await db.from("device_pairing_code").insert({
     business_id: body.businessId,
     location_id: body.locationId,
