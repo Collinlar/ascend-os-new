@@ -160,6 +160,7 @@ export default function PosTerminal() {
     return (
       <StaffPin
         businessLabel={device?.label}
+        notice={till.signedOutNote}
         onSignedIn={(signedIn) => {
           till.signedIn(signedIn);
           boot();

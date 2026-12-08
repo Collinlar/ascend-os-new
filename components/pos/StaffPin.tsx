@@ -25,9 +25,12 @@ const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "back"];
 export default function StaffPin({
   onSignedIn,
   businessLabel,
+  notice,
 }: {
   onSignedIn: (cashier: ActiveCashier) => void;
   businessLabel?: string | null;
+  /** Why the till brought everyone back here, if it did it itself. */
+  notice?: string | null;
 }) {
   const [pin, setPin] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -232,6 +235,9 @@ export default function StaffPin({
         <p className="mt-2 text-sm text-on-dark">
           Enter your 4 digit PIN to start selling.
         </p>
+        {notice && (
+          <p className="mt-4 rounded-panel bg-gold-light px-4 py-3 text-sm text-gold-ink">{notice}</p>
+        )}
 
         {/* Filled dots, so the cashier can see progress without seeing digits */}
         <div className="mt-8 flex justify-center gap-4">

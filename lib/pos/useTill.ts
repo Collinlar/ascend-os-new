@@ -47,7 +47,7 @@ import { countIn, openIncoming, type IncomingTransfer } from "@/lib/pos/incoming
 import { attachBarcodeLocally } from "@/lib/pos/barcode";
 import { getPrinter } from "@/lib/pos/printer";
 import type { ReceiptDoc } from "@/lib/pos/receipt";
-import { activeCashier, pullRoster, signOutCashier, type ActiveCashier } from "@/lib/pos/staff";
+import { activeCashier, CASHIER_REMOVED_EVENT, refreshRoster, signOutCashier, type ActiveCashier } from "@/lib/pos/staff";
 import { discardHeld, holdSale, listHeld, resumeHeld, type HeldSale } from "@/lib/pos/held";
 import { buildSale, cartTotal, cents, type CartLine, type TillDiscount, type TillPayment } from "@/lib/pos/sale";
 import { acknowledge, askForRefund, handedBack, openDecisions, pullDecisions, type RefundDecision } from "@/lib/pos/refunds";
@@ -113,6 +113,8 @@ export function useTill() {
   const [decisions, setDecisions] = useState<RefundDecision[]>([]);
   // Goods from another place waiting to be counted in here (0131).
   const [incoming, setIncoming] = useState<IncomingTransfer[]>([]);
+  // Why the PIN pad is showing, when the till signed somebody out itself.
+  const [signedOutNote, setSignedOutNote] = useState<string | null>(null);
 
   const refreshStatus = useCallback(() => {
     currentStatus().then(setStatus).catch(() => {});
@@ -147,8 +149,9 @@ export function useTill() {
           syncCatalogueImages(items).catch(() => {});
         })
         .catch(() => {});
-      // The roster is what lets the till name its cashier with no network.
-      pullRoster().catch(() => {});
+      // The roster is what lets the till name its cashier with no network,
+      // and whoever is signed in is checked against it.
+      refreshRoster().catch(() => {});
       // Refunds decided while the till was away.
       setDecisions(await openDecisions());
       setIncoming(await openIncoming());
@@ -193,6 +196,9 @@ export function useTill() {
         stopSync = startAutoSync(refreshStatus);
         // The shelf follows the owner's phone, without anyone reloading.
         stopCatalogue = startCatalogueRefresh(async () => {
+          // Coming back to the till, or online, is when the owner has most
+          // likely just changed who may sell.
+          refreshRoster().catch(() => {});
           const items = await getAll<LocalItem>(STORE.catalogue);
           setCatalogue(items);
           setIncoming(await openIncoming());
@@ -213,8 +219,13 @@ export function useTill() {
 
     // A refund approved in Work should reach the counter while the customer
     // is still standing there, so the till asks every two minutes.
+    //
+    // The staff list rides on the same two minutes, so a person removed or
+    // whose PIN was cleared is signed out within two minutes of the owner
+    // doing it, wherever the till is.
     const decisionTimer = setInterval(() => {
       if (typeof navigator !== "undefined" && !navigator.onLine) return;
+      refreshRoster().catch(() => {});
       pullDecisions()
         .then(async () => setDecisions(await openDecisions()))
         .catch(() => {});
@@ -232,11 +243,25 @@ export function useTill() {
     };
     window.addEventListener(TILL_STATUS_EVENT, followStatus);
 
+    // Signed out because they may no longer sell. Their sale in progress is
+    // not handed to whoever signs in next.
+    const removed = (event: Event) => {
+      const name = (event as CustomEvent<{ name?: string }>).detail?.name;
+      setLockedFor(null);
+      resetSale();
+      setCashier(undefined);
+      setSignedOutNote(
+        `${name ?? "The last person"} was signed out. The owner changed or took away their PIN, or removed them from the team.`
+      );
+    };
+    window.addEventListener(CASHIER_REMOVED_EVENT, removed);
+
     return () => {
       stopSync?.();
       stopCatalogue?.();
       clearInterval(decisionTimer);
       window.removeEventListener(TILL_STATUS_EVENT, followStatus);
+      window.removeEventListener(CASHIER_REMOVED_EVENT, removed);
     };
   }, [refreshStatus, boot]);
 
@@ -448,6 +473,7 @@ export function useTill() {
   // Whoever signs in next. Someone other than the person who locked does not
   // inherit their sale, their customer or their discount.
   function signedIn(next: ActiveCashier) {
+    setSignedOutNote(null);
     if (lockedFor && lockedFor !== next.membershipId) resetSale();
     setLockedFor(null);
     setCashier(next);
@@ -565,6 +591,7 @@ export function useTill() {
     lock,
     signedIn,
     lockedFor,
+    signedOutNote,
     askRefund,
     decisions,
     incoming,

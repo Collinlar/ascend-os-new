@@ -154,8 +154,9 @@ export async function signInWithPin(pin: string): Promise<PinResult> {
   //
   // A shared PIN is refreshed too: the owner may have just given one of the
   // two people a new PIN.
+  let refreshed = false;
   if (matches.length !== 1 && typeof navigator !== "undefined" && navigator.onLine) {
-    const refreshed = await pullRoster();
+    refreshed = await pullRoster();
     if (refreshed) {
       roster = await getRoster();
       matches = await matchAgainst(roster, pin);
@@ -165,6 +166,16 @@ export async function signInWithPin(pin: string): Promise<PinResult> {
   if (matches.length === 1) {
     await setMeta(ATTEMPTS_KEY, { failed: 0, lockedUntil: null });
     await setMeta(ACTIVE_KEY, matches[0]);
+    // Signed in from what the till already held, so nobody waits on the
+    // network at the counter. Then checked against the office's list: a
+    // person removed, or whose PIN was cleared or changed, since this till
+    // last looked is signed straight back out.
+    if (!refreshed && typeof navigator !== "undefined" && navigator.onLine) {
+      const person = matches[0].membershipId;
+      void pullRoster()
+        .then((ok) => (ok ? confirmStillAllowed(person, pin) : undefined))
+        .catch(() => {});
+    }
     return { ok: true, cashier: matches[0] };
   }
 
@@ -188,6 +199,42 @@ export async function signInWithPin(pin: string): Promise<PinResult> {
 
 export async function activeCashier(): Promise<ActiveCashier | undefined> {
   return getMeta<ActiveCashier>(ACTIVE_KEY);
+}
+
+// Someone signed in at the till who may no longer open it.
+//
+// The till keeps its staff list so it can name a cashier with no network.
+// That list used to be refreshed only when the till started and when a PIN
+// failed, so a person the owner removed, or whose PIN was cleared, went on
+// signing in and selling for as long as the till stayed open, which on a
+// counter is days. Now the list is refreshed while the till runs and after
+// every sign-in, and whoever is signed in is checked against it.
+export const CASHIER_REMOVED_EVENT = "pos:cashier-removed";
+
+/**
+ * After a fresh roster: signs out the person at the till if they are no
+ * longer on it, or (when their PIN is given) if it is no longer theirs.
+ * Only ever acts on that one person, so a check that lands after the till
+ * has been handed to someone else changes nothing.
+ */
+export async function confirmStillAllowed(membershipId?: string, pin?: string): Promise<boolean> {
+  const active = await activeCashier();
+  if (!active) return true;
+  if (membershipId && active.membershipId !== membershipId) return true;
+  const member = (await getRoster()).find((m) => m.membershipId === active.membershipId);
+  let allowed = Boolean(member);
+  if (member && pin) allowed = (await matchAgainst([member], pin)).length === 1;
+  if (allowed) return true;
+  await signOutCashier();
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent(CASHIER_REMOVED_EVENT, { detail: { name: active.displayName } }));
+  }
+  return false;
+}
+
+/** Fetches the staff list and checks whoever is signed in against it. */
+export async function refreshRoster(): Promise<void> {
+  if (await pullRoster()) await confirmStillAllowed();
 }
 
 /** One of the people a shared PIN belongs to, after they said which. */
