@@ -326,6 +326,8 @@ export const ROUTE_POLICY: Record<string, Partial<Record<Method, Policy>>> = {
     DELETE: member("body", { permission: ["staff.manage"], target: MANAGED }),
   },
   "staff/pin": {
+    // The team's PIN salts, to check a new PIN is nobody else's (lib/team/pin-clash).
+    GET: member("query", { permission: ["staff.manage"] }),
     POST: member("body", { permission: ["staff.manage"], target: MANAGED }),
     DELETE: member("body", { permission: ["staff.manage"], target: MANAGED }),
   },

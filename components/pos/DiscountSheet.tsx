@@ -50,6 +50,8 @@ export default function DiscountSheet({ till, onClose }: { till: Till; onClose: 
     if (result.ok) return apply(result.approver);
     if (result.reason === "locked") {
       setNote(`Too many tries. Wait ${Math.ceil((result.waitMs ?? 60000) / 1000)} seconds.`);
+    } else if (result.reason === "shared") {
+      setNote("Two people share that PIN, so it cannot allow a discount. Ask the owner to give one of them a new PIN.");
     } else if (result.reason === "not_allowed") {
       setNote("That PIN cannot allow discounts. Ask the owner or a manager.");
     } else {

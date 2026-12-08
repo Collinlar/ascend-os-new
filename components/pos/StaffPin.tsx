@@ -10,6 +10,7 @@ import {
   lockRemainingMs,
   pullRoster,
   signInWithPin,
+  chooseSharedPin,
   type ActiveCashier,
 } from "@/lib/pos/staff";
 import TillNotReady from "./TillNotReady";
@@ -42,6 +43,8 @@ export default function StaffPin({
   const [switching, setSwitching] = useState(false);
   const [unsent, setUnsent] = useState<number | null>(null);
   const [leaving, setLeaving] = useState(false);
+  // The people a PIN belongs to, when it is more than one.
+  const [sharedBy, setSharedBy] = useState<ActiveCashier[] | null>(null);
   const [switchNote, setSwitchNote] = useState<string | null>(null);
 
   // Count a lockout down in front of the cashier rather than leaving them
@@ -93,6 +96,10 @@ export default function StaffPin({
         return;
       }
       setPin("");
+      if (result.reason === "shared") {
+        setSharedBy(result.people);
+        return;
+      }
       if (result.reason === "locked") {
         setLockedFor(result.waitMs ?? 60_000);
         setError("Too many wrong tries. Wait a moment, then try again.");
@@ -167,6 +174,42 @@ export default function StaffPin({
   }
 
   const locked = lockedFor > 0;
+
+  // A PIN two people share: they say which of them is here, so the sales
+  // carry the right name, and the owner is asked to separate them.
+  if (sharedBy) {
+    return (
+      <main className="flex min-h-screen flex-col items-center justify-center bg-navy px-6 text-white">
+        <div className="w-full max-w-[320px]">
+          <Eyebrow tone="mint">{businessLabel ?? "Ascend POS"}</Eyebrow>
+          <h1 className="mt-3 text-title font-extrabold">Which one are you?</h1>
+          <p className="mt-2 text-sm text-on-dark">
+            {sharedBy.length === 2 ? "Two people" : `${sharedBy.length} people`} have this PIN. Tap your name so your sales carry it.
+          </p>
+          <div className="mt-6 flex flex-col gap-3">
+            {sharedBy.map((person) => (
+              <button
+                key={person.membershipId}
+                onClick={async () => onSignedIn(await chooseSharedPin(person))}
+                className="tap w-full rounded-control bg-white/10 px-4 py-3.5 text-left font-semibold active:bg-teal"
+              >
+                {person.displayName}
+              </button>
+            ))}
+          </div>
+          <p className="mt-5 rounded-panel bg-gold-light px-4 py-3 text-sm text-gold-ink">
+            Ask the owner to give one of you a new PIN on the Ascend dashboard, under Devices.
+          </p>
+          <button
+            onClick={() => setSharedBy(null)}
+            className="tap mt-3 w-full rounded-control border border-white/25 py-3 text-sm font-bold"
+          >
+            That is not me, back to the PIN pad
+          </button>
+        </div>
+      </main>
+    );
+  }
 
   if (hasRoster === false) {
     return (

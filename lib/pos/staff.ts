@@ -102,28 +102,32 @@ export async function lockRemainingMs(): Promise<number> {
 
 export type PinResult =
   | { ok: true; cashier: ActiveCashier }
+  | { ok: false; reason: "shared"; people: ActiveCashier[] }
   | { ok: false; reason: "wrong" | "locked" | "no_roster"; triesLeft?: number; waitMs?: number };
 
-// Matches a PIN against one roster. Split out so the same comparison can
-// run twice: once against what the till has, and once against a freshly
-// pulled roster if that failed.
-async function matchAgainst(
-  roster: StaffMember[],
-  pin: string
-): Promise<ActiveCashier | null> {
+// Everyone on one roster whose PIN this is. Usually one person or nobody.
+// Two is a PIN two people share, which the dashboard now refuses to set but
+// which teams set up before that may still have. It used to sign in
+// whoever came first in the list, so the second person could never sign in
+// as themselves and their sales carried the other name.
+//
+// Split out so the same comparison can run twice: once against what the
+// till has, and once against a freshly pulled roster if that did not settle it.
+async function matchAgainst(roster: StaffMember[], pin: string): Promise<ActiveCashier[]> {
+  const found: ActiveCashier[] = [];
   for (const member of roster) {
     if (!member.pinSalt || !member.pinHash) continue;
     const derived = await derivePin(pin, member.pinSalt);
     if (timingSafeEqual(derived, member.pinHash)) {
-      return {
+      found.push({
         membershipId: member.membershipId,
         displayName: member.displayName,
         roleKey: member.roleKey,
         since: new Date().toISOString(),
-      };
+      });
     }
   }
-  return null;
+  return found;
 }
 
 // Verifies against every person on the roster: a cashier enters their PIN,
@@ -137,7 +141,7 @@ export async function signInWithPin(pin: string): Promise<PinResult> {
   let roster = await getRoster();
   if (roster.length === 0) return { ok: false, reason: "no_roster" };
 
-  let cashier = await matchAgainst(roster, pin);
+  let matches = await matchAgainst(roster, pin);
 
   // A PIN that should work and does not is the likeliest sign the till is
   // holding an old roster: the owner just set or changed it on their phone
@@ -147,18 +151,28 @@ export async function signInWithPin(pin: string): Promise<PinResult> {
   //
   // The retry runs before the attempt is counted. Being out of date is the
   // till's fault, and it must not cost the cashier their tries.
-  if (!cashier && typeof navigator !== "undefined" && navigator.onLine) {
+  //
+  // A shared PIN is refreshed too: the owner may have just given one of the
+  // two people a new PIN.
+  if (matches.length !== 1 && typeof navigator !== "undefined" && navigator.onLine) {
     const refreshed = await pullRoster();
     if (refreshed) {
       roster = await getRoster();
-      cashier = await matchAgainst(roster, pin);
+      matches = await matchAgainst(roster, pin);
     }
   }
 
-  if (cashier) {
+  if (matches.length === 1) {
     await setMeta(ATTEMPTS_KEY, { failed: 0, lockedUntil: null });
-    await setMeta(ACTIVE_KEY, cashier);
-    return { ok: true, cashier };
+    await setMeta(ACTIVE_KEY, matches[0]);
+    return { ok: true, cashier: matches[0] };
+  }
+
+  // A real PIN, but two people's. Not a wrong try: they say which of them
+  // they are (chooseSharedPin), and the owner is asked to separate them.
+  if (matches.length > 1) {
+    await setMeta(ATTEMPTS_KEY, { failed: 0, lockedUntil: null });
+    return { ok: false, reason: "shared", people: matches };
   }
 
   // Genuinely wrong. Ten thousand combinations is not many, so guessing is
@@ -174,6 +188,13 @@ export async function signInWithPin(pin: string): Promise<PinResult> {
 
 export async function activeCashier(): Promise<ActiveCashier | undefined> {
   return getMeta<ActiveCashier>(ACTIVE_KEY);
+}
+
+/** One of the people a shared PIN belongs to, after they said which. */
+export async function chooseSharedPin(person: ActiveCashier): Promise<ActiveCashier> {
+  const cashier = { ...person, since: new Date().toISOString() };
+  await setMeta(ACTIVE_KEY, cashier);
+  return cashier;
 }
 
 // Handing the till to the next person. The basket is the caller's to clear;
@@ -201,7 +222,7 @@ export function canApprove(person: { roleKey: string } | undefined): boolean {
 
 export type ApprovalResult =
   | { ok: true; approver: { membershipId: string; displayName: string } }
-  | { ok: false; reason: "wrong" | "locked" | "not_allowed"; triesLeft?: number; waitMs?: number };
+  | { ok: false; reason: "wrong" | "locked" | "not_allowed" | "shared"; triesLeft?: number; waitMs?: number };
 
 // A manager standing beside the cashier types their own PIN to allow a
 // discount. It counts against the same tries and lockout as signing in, so
@@ -212,7 +233,11 @@ export async function approveWithPin(pin: string): Promise<ApprovalResult> {
   if (state.lockedUntil && state.lockedUntil > Date.now()) {
     return { ok: false, reason: "locked", waitMs: state.lockedUntil - Date.now() };
   }
-  const person = await matchAgainst(await getRoster(), pin);
+  const matches = await matchAgainst(await getRoster(), pin);
+  // Two people's PIN cannot say who allowed a discount, and one of them may
+  // be a cashier. It is refused, and is not a wrong try.
+  if (matches.length > 1) return { ok: false, reason: "shared" };
+  const person = matches[0];
   if (person && canApprove(person)) {
     await setMeta(ATTEMPTS_KEY, { failed: 0, lockedUntil: null });
     return { ok: true, approver: { membershipId: person.membershipId, displayName: person.displayName } };

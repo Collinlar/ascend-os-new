@@ -9,6 +9,7 @@ import { currentPersonId } from "@/lib/auth/session";
 import { supabaseServer } from "@/lib/supabase";
 import { withAuthority } from "@/lib/authority/with-authority";
 import { deniedByDatabase } from "@/lib/authority/denied";
+import { checkPinClash, PIN_CLASH_MESSAGE, PIN_STALE_MESSAGE, type PinProof } from "@/lib/team/pin-clash";
 
 export const dynamic = "force-dynamic";
 
@@ -53,6 +54,8 @@ async function handlePOST(request: NextRequest) {
     roleKey?: string;
     pinHash?: string;
     pinSalt?: string;
+    /** The new PIN derived against each colleague's salt (lib/team/pin-clash). */
+    clashProof?: PinProof[];
   };
   try {
     body = await request.json();
@@ -73,6 +76,17 @@ async function handlePOST(request: NextRequest) {
       { error: "Only the owner or a manager can add people." },
       { status: 403 }
     );
+  }
+
+  // A PIN given on the way in may not be anybody else's already.
+  if (body.pinHash) {
+    const clash = await checkPinClash(body.businessId, null, body.clashProof);
+    if (clash !== "ok") {
+      return NextResponse.json(
+        { error: clash === "clash" ? PIN_CLASH_MESSAGE : PIN_STALE_MESSAGE, clash },
+        { status: 409 }
+      );
+    }
   }
 
   const { data, error } = await supabaseServer().rpc("add_team_member", {

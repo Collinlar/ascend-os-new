@@ -9,6 +9,7 @@ import { currentPersonId } from "@/lib/auth/session";
 import { supabaseServer } from "@/lib/supabase";
 import { withAuthority } from "@/lib/authority/with-authority";
 import { deniedByDatabase } from "@/lib/authority/denied";
+import { checkPinClash, PIN_CLASH_MESSAGE, PIN_STALE_MESSAGE, teamPinSalts, type PinProof } from "@/lib/team/pin-clash";
 
 // Handing someone a till PIN is granting access to the money drawer, so it
 // is an owner or manager action (IDN-016).
@@ -41,6 +42,8 @@ async function handlePOST(request: NextRequest) {
     membershipId?: string;
     pinHash?: string;
     pinSalt?: string;
+    /** The new PIN derived against each colleague's salt (lib/team/pin-clash). */
+    clashProof?: PinProof[];
   };
   try {
     body = await request.json();
@@ -79,6 +82,15 @@ async function handlePOST(request: NextRequest) {
     .maybeSingle();
   if (!target) {
     return NextResponse.json({ error: "We could not find that person." }, { status: 404 });
+  }
+
+  // Nobody else on the team may already have these four digits.
+  const clash = await checkPinClash(body.businessId, body.membershipId, body.clashProof);
+  if (clash !== "ok") {
+    return NextResponse.json(
+      { error: clash === "clash" ? PIN_CLASH_MESSAGE : PIN_STALE_MESSAGE, clash },
+      { status: 409 }
+    );
   }
 
   const { error } = await db.rpc("set_staff_pin", {
@@ -162,5 +174,33 @@ async function handleDELETE(request: NextRequest) {
   return NextResponse.json({ cleared: true });
 }
 
+// The salts a browser needs to check a new PIN against the team's. Salts are
+// not secret; hashes never leave. Owners and managers only, as setting one is.
+async function handleGET(request: NextRequest) {
+  const personId = await currentPersonId();
+  if (!personId) {
+    return NextResponse.json(
+      { error: "Your session timed out. Verify your WhatsApp number to continue." },
+      { status: 401 }
+    );
+  }
+  const businessId = request.nextUrl.searchParams.get("businessId");
+  if (!businessId) return NextResponse.json({ error: "Pick a business." }, { status: 422 });
+  const actor = await actorContext(personId, businessId);
+  if (!actor) {
+    return NextResponse.json({ error: "Only the owner or a manager can set a till PIN." }, { status: 403 });
+  }
+  try {
+    const team = await teamPinSalts(businessId, request.nextUrl.searchParams.get("except"));
+    return NextResponse.json(
+      { salts: team.map(({ membershipId, salt }) => ({ membershipId, salt })) },
+      { headers: { "Cache-Control": "no-store" } }
+    );
+  } catch {
+    return NextResponse.json({ error: "We could not check your team's PINs just now. Tap again." }, { status: 502 });
+  }
+}
+
+export const GET = withAuthority("staff/pin", "GET", handleGET);
 export const POST = withAuthority("staff/pin", "POST", handlePOST);
 export const DELETE = withAuthority("staff/pin", "DELETE", handleDELETE);

@@ -26,6 +26,29 @@ const ROLES: Array<{ key: "cashier" | "manager"; label: string; detail: string }
   },
 ];
 
+// Four identical digits, or four in a row either way, are the ones a cashier
+// standing behind someone guesses first.
+function tooEasy(pin: string): boolean {
+  return /^(\d)\1{3}$/.test(pin) || "0123456789".includes(pin) || "9876543210".includes(pin);
+}
+
+// The new PIN derived once against each colleague's salt, so the server can
+// tell whether anyone already has it without ever seeing the digits
+// (lib/team/pin-clash). Null when the team's salts did not load.
+async function proveAgainstTeam(
+  businessId: string,
+  pin: string,
+  except?: string
+): Promise<Array<{ membershipId: string; hash: string }> | null> {
+  const query = new URLSearchParams({ businessId, ...(except ? { except } : {}) });
+  const res = await fetch(`/api/staff/pin?${query}`, { cache: "no-store" });
+  if (!res.ok) return null;
+  const { salts } = (await res.json()) as { salts: Array<{ membershipId: string; salt: string }> };
+  return Promise.all(
+    salts.map(async ({ membershipId, salt }) => ({ membershipId, hash: await derivePin(pin, salt) }))
+  );
+}
+
 function randomSalt(): string {
   const bytes = new Uint8Array(16);
   crypto.getRandomValues(bytes);
@@ -58,9 +81,7 @@ export default function StaffPinManager({
       setError("A till PIN is 4 digits.");
       return;
     }
-    // Four identical or sequential digits are the ones a cashier standing
-    // behind someone guesses first.
-    if (/^(\d)\1{3}$/.test(pin) || "0123456789".includes(pin)) {
+    if (tooEasy(pin)) {
       setError("Pick something harder to guess than that.");
       return;
     }
@@ -68,12 +89,17 @@ export default function StaffPinManager({
     setBusy(true);
     setError(null);
     try {
+      const clashProof = await proveAgainstTeam(businessId, pin, membershipId);
+      if (!clashProof) {
+        setError("We could not check your team's PINs just now. Tap save again.");
+        return;
+      }
       const pinSalt = randomSalt();
       const pinHash = await derivePin(pin, pinSalt);
       const res = await fetch("/api/staff/pin", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ businessId, membershipId, pinHash, pinSalt }),
+        body: JSON.stringify({ businessId, membershipId, pinHash, pinSalt, clashProof }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -102,7 +128,7 @@ export default function StaffPinManager({
       setError("A till PIN is 4 digits, or leave it empty for now.");
       return;
     }
-    if (newPin && (/^(\d){3}$/.test(newPin) || "0123456789".includes(newPin))) {
+    if (newPin && tooEasy(newPin)) {
       setError("Pick something harder to guess than that.");
       return;
     }
@@ -113,7 +139,14 @@ export default function StaffPinManager({
       // The PIN is hashed here, so adding somebody never sends their digits.
       let pinHash: string | undefined;
       let pinSalt: string | undefined;
+      let clashProof: Array<{ membershipId: string; hash: string }> | undefined;
       if (newPin) {
+        const proof = await proveAgainstTeam(businessId, newPin);
+        if (!proof) {
+          setError("We could not check your team's PINs just now. Tap again.");
+          return;
+        }
+        clashProof = proof;
         pinSalt = randomSalt();
         pinHash = await derivePin(newPin, pinSalt);
       }
@@ -127,6 +160,7 @@ export default function StaffPinManager({
           roleKey: newRole,
           pinHash,
           pinSalt,
+          clashProof,
         }),
       });
       const data = await res.json().catch(() => null);
