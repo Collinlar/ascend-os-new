@@ -172,6 +172,44 @@ export async function clearRegistration(): Promise<void> {
   await setMeta("staffRoster", undefined);
 }
 
+export type LeaveResult = { ok: true } | { ok: false; reason: "shift_open" | "no_network" };
+
+// This device stops being the till it is, to be set up as another one (a
+// pairing link opened on a till already set up, or "Set up as a different
+// till" on the PIN screen). The caller has already made sure nothing is
+// waiting to send.
+//
+// The server is told first, so the old till is retired on Devices rather
+// than left "active" with no device behind it. That needs network, which
+// pairing the new till needs anyway. An open shift must be closed first:
+// the drawer is counted on the till it was opened on, and a shift left open
+// on the server would never close.
+export async function leaveThisTill(cashierMembershipId?: string): Promise<LeaveResult> {
+  const shift = await getAll<{ id: string; held?: unknown }>(STORE.shift);
+  if (shift.some((row) => row.id === "active")) return { ok: false, reason: "shift_open" };
+
+  const token = await getDeviceToken();
+  if (token) {
+    try {
+      const response = await fetch(apiUrl("/api/pos/retire"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ cashierMembershipId }),
+      });
+      // 401 is a till already stopped or retired: nothing left to set aside.
+      if (!response.ok && response.status !== 401) return { ok: false, reason: "no_network" };
+    } catch {
+      return { ok: false, reason: "no_network" };
+    }
+  }
+
+  // Parked baskets belong to the till this device was.
+  for (const row of shift) await remove(STORE.shift, row.id);
+  await setMeta("activeCashier", undefined);
+  await clearRegistration();
+  return { ok: true };
+}
+
 // A stopped till.
 //
 // The owner stops a till from Devices, and from then on every till route

@@ -10,7 +10,7 @@
 // the shift, a stopped till) and then hands over to the selling screen.
 import { useEffect, useState } from "react";
 import { pendingCount } from "@/lib/pos/outbox";
-import { clearRegistration } from "@/lib/pos/registration";
+import { leaveThisTill } from "@/lib/pos/registration";
 import TerminalSetup from "@/components/pos/TerminalSetup";
 import ShiftGate from "@/components/pos/ShiftGate";
 import ShiftClose from "@/components/pos/ShiftClose";
@@ -46,6 +46,8 @@ export default function PosTerminal() {
   // ignoring it silently is how an owner concludes the link is broken.
   const [codeInLink, setCodeInLink] = useState<string | null>(null);
   const [switchUnsent, setSwitchUnsent] = useState<number | null>(null);
+  const [switchNote, setSwitchNote] = useState<string | null>(null);
+  const [leaving, setLeaving] = useState(false);
 
   // Which layout: the handheld Terminal below 1024px, the big screen above.
   // By width, not by how the device was set up, because a till set up as a
@@ -98,8 +100,12 @@ export default function PosTerminal() {
           </h1>
           <p className="mt-2 text-sm text-on-dark">
             You opened a pairing code here. Setting this device up as the new
-            till stops it being {device?.label ?? "this one"}.
+            till stops it being {device?.label ?? "this one"}, which shows as
+            retired on Devices.
           </p>
+          {switchNote && (
+            <p className="mt-4 rounded-panel bg-gold-light px-4 py-3 text-sm text-gold-ink">{switchNote}</p>
+          )}
 
           {switchUnsent && switchUnsent > 0 ? (
             <p className="mt-4 rounded-panel bg-gold-light px-4 py-3 text-sm text-gold-ink">
@@ -114,12 +120,24 @@ export default function PosTerminal() {
                   setSwitchUnsent(waiting);
                   return;
                 }
-                await clearRegistration();
-                window.location.href = `/pos?code=${encodeURIComponent(codeInLink)}`;
+                setLeaving(true);
+                setSwitchNote(null);
+                const left = await leaveThisTill(cashier?.membershipId);
+                if (left.ok) {
+                  window.location.href = `/pos?code=${encodeURIComponent(codeInLink)}`;
+                  return;
+                }
+                setLeaving(false);
+                setSwitchNote(
+                  left.reason === "shift_open"
+                    ? `A shift is still open on ${device?.label ?? "this till"}. Keep selling as it, count the drawer and close the shift, then open the link again.`
+                    : "This needs network, the same as setting up the new till. Connect, then tap again."
+                );
               }}
-              className="tap mt-5 w-full rounded-control bg-teal py-3.5 font-semibold"
+              disabled={leaving}
+              className="tap mt-5 w-full rounded-control bg-teal py-3.5 font-semibold disabled:opacity-60"
             >
-              Set this device up as the new till
+              {leaving ? "Setting this till aside..." : "Set this device up as the new till"}
             </button>
           )}
 

@@ -13,7 +13,7 @@ import {
   type ActiveCashier,
 } from "@/lib/pos/staff";
 import TillNotReady from "./TillNotReady";
-import { clearRegistration } from "@/lib/pos/registration";
+import { leaveThisTill } from "@/lib/pos/registration";
 import { pendingCount } from "@/lib/pos/outbox";
 
 // Who is at the till. Four taps and they are selling — a cashier changing
@@ -41,6 +41,8 @@ export default function StaffPin({
   // only way out of a device paired to the wrong till.
   const [switching, setSwitching] = useState(false);
   const [unsent, setUnsent] = useState<number | null>(null);
+  const [leaving, setLeaving] = useState(false);
+  const [switchNote, setSwitchNote] = useState<string | null>(null);
 
   // Count a lockout down in front of the cashier rather than leaving them
   // tapping a dead pad.
@@ -144,12 +146,24 @@ export default function StaffPin({
     // till is holding some.
     const waiting = await pendingCount().catch(() => 0);
     setUnsent(waiting);
+    setSwitchNote(null);
     setSwitching(true);
   }
 
   async function confirmSwitch() {
-    await clearRegistration();
-    window.location.href = "/pos";
+    setLeaving(true);
+    setSwitchNote(null);
+    const left = await leaveThisTill();
+    if (left.ok) {
+      window.location.href = "/pos";
+      return;
+    }
+    setLeaving(false);
+    setSwitchNote(
+      left.reason === "shift_open"
+        ? "A shift is still open on this till. Sign in, count the drawer and close the shift first."
+        : "This needs network, the same as setting up the new till. Connect, then tap again."
+    );
   }
 
   const locked = lockedFor > 0;
@@ -238,14 +252,17 @@ export default function StaffPin({
                   Use this device as a different till?
                 </p>
                 <p className="mt-1 text-sm text-on-dark">
-                  It stops being {businessLabel ?? "this till"} and asks for a new
-                  pairing code. Nothing already sent is affected.
+                  It stops being {businessLabel ?? "this till"}, which shows as
+                  retired on Devices, and asks for a new pairing code. Nothing
+                  already sent is affected.
                 </p>
+                {switchNote && <p className="mt-2 text-sm text-gold">{switchNote}</p>}
                 <button
                   onClick={confirmSwitch}
-                  className="tap mt-3 w-full rounded-control bg-teal py-3 font-semibold"
+                  disabled={leaving}
+                  className="tap mt-3 w-full rounded-control bg-teal py-3 font-semibold disabled:opacity-60"
                 >
-                  Yes, set up a different till
+                  {leaving ? "Setting this till aside..." : "Yes, set up a different till"}
                 </button>
               </>
             )}
