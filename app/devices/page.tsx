@@ -4,6 +4,7 @@ import { activeMembership } from "@/lib/auth/active-business";
 import DeviceManager, { type DeviceRow } from "@/components/pos/DeviceManager";
 import StaffPinManager, { type StaffRow } from "@/components/pos/StaffPinManager";
 import { EmptyState, PageHeader, PageShell } from "@/components/shell/Page";
+import { OfferSlot } from "@/components/commercial/OfferSlot";
 import { checkPageAccess } from "@/lib/authority/page";
 import { resolveAuthority } from "@/lib/authority/context";
 import { cashExpected } from "@/lib/pos/shift-left-open";
@@ -178,6 +179,9 @@ export default async function Devices() {
           <StaffPinManager businessId={data.businessId} staff={data.staff} />
         </div>
       )}
+      {/* An offer, if the rules allow one: a checkout problem the team
+          reported (T07). After the work, never before it; owners only. */}
+      <OfferSlot surface="devices" className="mt-6" />
     </PageShell>
   );
 }

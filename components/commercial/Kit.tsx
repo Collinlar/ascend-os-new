@@ -191,8 +191,8 @@ export function BalanceCard({
 // free alternative and dismiss. Rules decide when one may show (K3).
 // ---------------------------------------------------------------------------
 export function OfferCard({
-  kicker,
   title,
+  line,
   evidence,
   what,
   price,
@@ -203,10 +203,14 @@ export function OfferCard({
   why,
   dismiss,
 }: {
-  kicker: string;
+  /** One benefit-led title (PRD 7.1). */
   title: string;
+  /** One short explanation. */
+  line: string;
+  /** From the business's own records; shown under "Why this?". */
   evidence?: string;
-  what: string;
+  /** What the service does, in full; shown under "Why this?". */
+  what?: string;
   price?: string;
   priceNote?: string;
   action?: { label: string; href: string };
@@ -217,21 +221,10 @@ export function OfferCard({
   dismiss?: ReactNode;
 }) {
   return (
-    <article className="flex flex-col gap-2 rounded-[20px] border border-line-brand bg-white px-[18px] py-4 sm:px-5">
-      <div className="flex items-start justify-between gap-3">
-        <span className="text-[11.5px] font-bold uppercase tracking-eyebrow text-teal-700">{kicker}</span>
-        {dismiss}
-      </div>
+    <article className="flex flex-col gap-2 rounded-[20px] border border-line-brand bg-white px-[18px] pb-1.5 pt-4 sm:px-5">
       <h3 className="font-heading text-[16px] font-bold leading-snug text-ink-heading">{title}</h3>
-      {evidence && <p className="text-[13px] text-neutral-700">{evidence}</p>}
-      <p className="text-[13.5px] text-ink">{what}</p>
-      <div className="mt-1 flex flex-wrap items-center justify-between gap-3">
-        {price && (
-          <span className="flex flex-col">
-            <span className="num font-heading text-[17px] font-extrabold text-ink-heading">{price}</span>
-            {priceNote && <span className="text-[12px] text-neutral-500">{priceNote}</span>}
-          </span>
-        )}
+      <p className="text-[13.5px] leading-relaxed text-neutral-700">{line}</p>
+      <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-2">
         {action ? (
           <Link href={action.href} className="tap inline-flex min-h-[44px] items-center rounded-[11px] bg-teal-700 px-4 text-[13.5px] font-bold text-white hover:bg-teal-800">
             {action.label}
@@ -239,13 +232,34 @@ export function OfferCard({
         ) : (
           actionSlot
         )}
+        {price && (
+          <span className="text-[13px] text-neutral-600">
+            <span className="num font-bold text-ink">{price}</span>
+            {priceNote ? ` ${priceNote}` : ""}
+          </span>
+        )}
+        {free && (
+          <Link href={free.href} className="tap inline-flex min-h-[44px] items-center text-[13px] font-semibold text-teal-700 hover:text-teal-800">
+            {free.label}
+          </Link>
+        )}
       </div>
-      {free && (
-        <Link href={free.href} className="tap inline-flex min-h-[44px] items-center text-[13.5px] font-semibold text-teal-700 hover:text-teal-800">
-          {free.label}
-        </Link>
-      )}
-      <p className="text-[12px] text-neutral-500">Why you see this: {why}</p>
+      <div className="flex items-start justify-between gap-3 border-t border-neutral-100">
+        <details className="group min-w-0 flex-1">
+          <summary className="tap flex min-h-[44px] cursor-pointer list-none items-center gap-1 text-[13px] font-semibold text-neutral-600 hover:text-ink">
+            Why this?
+            <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="transition-transform group-open:rotate-90 motion-reduce:transition-none">
+              <path d="m9 18 6-6-6-6" />
+            </svg>
+          </summary>
+          <div className="flex flex-col gap-1.5 pb-3 text-[13px] leading-relaxed text-neutral-700">
+            {evidence && <p>{evidence}</p>}
+            {what && <p>{what}</p>}
+            <p className="text-[12.5px] text-neutral-500">From {why}</p>
+          </div>
+        </details>
+        {dismiss}
+      </div>
     </article>
   );
 }

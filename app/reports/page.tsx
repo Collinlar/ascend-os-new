@@ -10,6 +10,7 @@ import { checkPageAccess } from "@/lib/authority/page";
 import { resolveAuthority } from "@/lib/authority/context";
 import { METHOD_LABEL } from "@/lib/reporting/home";
 import { ReportsInvite } from "@/components/reports/AdvancedActions";
+import { OfferSlot } from "@/components/commercial/OfferSlot";
 import { loadCoverage, reportDef, statusOf } from "@/lib/reports/advanced";
 import {
   busiest,
@@ -170,6 +171,9 @@ export default async function ReportsPage({ searchParams }: { searchParams: Sear
             detail={`Your last 90 days at ${inviteName} have ${invite.lines.toLocaleString("en-GB")} sales lines and ${invite.movements.toLocaleString("en-GB")} stock movements, enough for Sales & Stock Intelligence.`}
           />
         )}
+        {/* One offer at most: the reports invite speaks when the records can
+            support it; otherwise the rules may suggest a summary (T16). */}
+        {!invite && <OfferSlot surface="reports" />}
       </div>
     </ModulePage>
   );

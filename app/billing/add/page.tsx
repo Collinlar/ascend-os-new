@@ -4,7 +4,6 @@ import { EmptyState } from "@/components/shell/Page";
 import { Pill } from "@/components/billing/Parts";
 import { Icon } from "@/components/shell/icons";
 import { NotifyMe, ReportCheckout } from "@/components/billing/BillingActions";
-import { OfferSlot } from "@/components/commercial/OfferSlot";
 import { MODULES, billingTabs } from "@/lib/nav/modules";
 import { currentWorkspace } from "@/lib/nav/workspace";
 import { checkPageAccess } from "@/lib/authority/page";
@@ -171,18 +170,6 @@ export default async function AddPage({ searchParams }: { searchParams: { job?: 
               </nav>
             )}
 
-            {!q && !job && (
-              <OfferSlot
-                surface="billing"
-                max={2}
-                title={
-                  <div className="flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:justify-between">
-                    <h3 className="text-[15px] font-bold text-ink">Suggested for you</h3>
-                    <span className="text-[12.5px] text-neutral-500">Based on how your business runs. Never more than two.</span>
-                  </div>
-                }
-              />
-            )}
 
             <section className="flex flex-col gap-3" aria-labelledby="all-services">
               <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">

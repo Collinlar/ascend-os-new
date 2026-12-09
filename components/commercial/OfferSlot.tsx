@@ -1,6 +1,7 @@
-// Where an offer may appear in a workspace (round 5, K3). The engine
-// decides whether one shows at all; at most one per page. Owners only,
-// never on a till, a receipt or a customer page.
+// Where an offer may appear in a workspace (round 5, K3; one compact
+// component from Commercial Simplification, section 7.1). The engine
+// decides whether one shows at all; at most one per page, one per merchant
+// job. Owners only, never on a till, a receipt, a customer page or Billing.
 
 import { OfferCard } from "@/components/commercial/Kit";
 import { DismissSuggestion } from "@/components/billing/BillingActions";
@@ -15,8 +16,8 @@ export async function OfferSlot({ surface, max = 1, className = "", title }: { s
       {r.cards.map((c) => (
         <OfferCard
           key={c.rule}
-          kicker={c.kicker}
           title={c.title}
+          line={c.line}
           evidence={c.evidence}
           what={c.what}
           price={c.price}
