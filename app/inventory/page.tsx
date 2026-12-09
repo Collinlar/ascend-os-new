@@ -26,6 +26,7 @@ import WriteOffExpired from "@/components/inventory/WriteOffExpired";
 import { orderMessage, whatsappLink } from "@/lib/inventory/order-message";
 import { isBelowZero, isLow, isOut, KIND_LABEL, stockCounts, stockOrders, stockTransfers, suppliers as loadSuppliers, reorderGroups, expiryRows, expirySummary, stockValue, productMargins, type ExpiryRow, type ExpirySummary, type PlaceValue, type ProductMargin, type ReorderGroup, type StockCountView, type StockOrderView, type StockTransferView, type SupplierView, recentMovements, stockLevels, type Movement, type StockLine } from "@/lib/domains/inventory";
 import { OfferSlot } from "@/components/commercial/OfferSlot";
+import { stockInsight } from "@/lib/reports/attention";
 
 export const dynamic = "force-dynamic";
 
@@ -108,6 +109,7 @@ export default async function Inventory({ searchParams }: { searchParams: { tab?
   if ((tab === "orders" || tab === "suppliers") && !canBuy) tab = "stock";
   if (tab === "expiry" && !canExpiry) tab = "stock";
   if (tab === "value" && !canValue) tab = "stock";
+  const insight = tab === "stock" ? await stockInsight(personId, businessId).catch(() => null) : null;
   try {
     data = await stockLevels(businessId);
     counts = await stockCounts(businessId);
@@ -1019,6 +1021,16 @@ export default async function Inventory({ searchParams }: { searchParams: { tab?
             </>
           )}
         </>
+      )}
+      {/* Where Reports can say why stock moves (Reports amendment, section 7).
+          A quiet line, not an offer: the offer below stays the only card. */}
+      {tab === "stock" && insight && lines.length > 0 && (
+        <p className="mt-4 flex flex-wrap items-center gap-x-2 text-[13.5px] text-neutral-700">
+          <span>{insight.held ? "In your Ascend Intelligence: what to restock, what to stop buying and where your money is tied up." : "What should you restock, and what should you stop buying?"}</span>
+          <Link href="/reports/inventory" className="tap inline-flex min-h-[44px] items-center font-bold text-teal-700 hover:text-teal-800">
+            {insight.held ? "Open stock insights" : "See stock insights in Reports"}
+          </Link>
+        </p>
       )}
       {/* An offer, if the rules allow one (K3). After the work, never before it. */}
       <OfferSlot surface="inventory" className="mt-4" />

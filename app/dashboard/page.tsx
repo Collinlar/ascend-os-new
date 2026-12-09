@@ -23,6 +23,7 @@ import { expirySummary } from "@/lib/domains/inventory";
 import { checkPageAccess } from "@/lib/authority/page";
 import { HelpedBy } from "@/components/partners/HelpedBy";
 import { FieldLink } from "@/components/partners/FieldLink";
+import { reviewAttention, type ReviewAttention } from "@/lib/reports/attention";
 
 export const dynamic = "force-dynamic";
 
@@ -84,7 +85,7 @@ export default async function Dashboard() {
   const hasTill = caps.has("pos.sell");
   const day = accraDate();
 
-  const [notice, path, figures, devices, expiry] = await Promise.all([
+  const [notice, path, figures, devices, expiry, review] = await Promise.all([
     // Ascend limiting the business is the first thing its owner should read
     // (Risk and Trust R5). Nothing shows below "restricted".
     riskNotice(workspace.businessId).catch(() => null),
@@ -93,6 +94,9 @@ export default async function Dashboard() {
     caps.has("pos.tills") ? loadHomeDevices(workspace.businessId, workspace.placeFilter).catch(() => null) : Promise.resolve(null),
     // Expired stock still on the shelf (Advanced Inventory A5, 0137).
     caps.has("inventory.expiry") ? expirySummary(workspace.businessId).catch(() => null) : Promise.resolve(null),
+    // Only for a business that already holds the Business Decision Review:
+    // Home never sells (Reports amendment, section 7).
+    personId ? reviewAttention(personId, workspace.businessId, workspace.placeFilter).catch(() => null) : Promise.resolve(null),
   ]);
 
   const firstName = workspace.personName.split(/\s+/)[0] || workspace.personName;
@@ -262,6 +266,7 @@ export default async function Dashboard() {
             {/* What needs the owner. */}
             <div className={`min-w-0 gap-4 ${hasLeft ? "flex flex-col" : "grid items-start lg:grid-cols-2"}`}>
               <AttentionList rows={attention} quiet={quietLine} />
+              {review && <ReviewCard review={review} />}
 
               {quick.length > 0 && (
                 <section aria-labelledby="quick">
@@ -325,6 +330,50 @@ export default async function Dashboard() {
         </div>
       </div>
     </main>
+  );
+}
+
+/** "What needs my attention today?", from the latest Business Decision
+ *  Review. Its three priorities, each opening what deals with it. */
+function ReviewCard({ review }: { review: ReviewAttention }) {
+  const made = review.madeOn
+    ? new Date(`${review.madeOn}T00:00:00Z`).toLocaleDateString("en-GB", { timeZone: "UTC", day: "numeric", month: "short" })
+    : null;
+  return (
+    <section aria-labelledby="review-today" className="flex flex-col gap-2.5 rounded-[20px] border border-line-brand bg-white px-[18px] py-4">
+      <div className="flex flex-col gap-0.5">
+        <span className="text-[11px] font-semibold uppercase tracking-eyebrow text-teal-800">Business Review</span>
+        <h2 id="review-today" className="font-heading text-base font-bold text-ink-heading">
+          What needs my attention today?
+        </h2>
+        {made && <span className="text-[12.5px] text-neutral-600">From your review of {made}{review.stale ? ". Refresh it for this week." : ""}</span>}
+      </div>
+      {!made ? (
+        <p className="text-[13px] text-neutral-600">Your review picks the three things that need you first, each with the records behind it.</p>
+      ) : review.priorities.length === 0 ? (
+        <p className="text-[13px] text-neutral-600">Nothing needs you urgently. No product is running out, nothing is overdue, and no stock is expiring.</p>
+      ) : (
+        <ol className="flex flex-col divide-y divide-neutral-100">
+          {review.priorities.map((p, i) =>
+            p.href ? (
+              <li key={i}>
+                <Link href={p.href} className="tap flex min-h-[48px] flex-col justify-center gap-0.5 py-2">
+                  <span className="text-[13.5px] font-semibold text-ink">{p.title}</span>
+                  <span className="text-[12.5px] font-semibold text-teal-700">{p.action}</span>
+                </Link>
+              </li>
+            ) : (
+              <li key={i} className="py-2 text-[13.5px] font-semibold text-ink">
+                {p.title}
+              </li>
+            ),
+          )}
+        </ol>
+      )}
+      <Link href="/reports" className="tap inline-flex min-h-[44px] items-center self-start text-[13.5px] font-bold text-teal-700 hover:text-teal-800">
+        {!made ? "Make my review" : review.stale ? "Refresh my review" : "Open my review"}
+      </Link>
+    </section>
   );
 }
 
