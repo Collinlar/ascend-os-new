@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { currentAdmin } from "@/lib/auth/admin";
 import { supabaseServer } from "@/lib/supabase";
 import { EmptyState, PageHeader, PageShell, Panel } from "@/components/shell/Page";
-import { DeclineRequest, MarkReady, ProposeOperator, QuoteWriter, WithdrawOperator } from "@/components/admin/SetupDesk";
+import { DeclineRequest, MarkReady, ProposeOperator, QuoteWriter, ReopenQuote, WithdrawOperator } from "@/components/admin/SetupDesk";
 import { SetupChecklist } from "@/components/billing/SetupChecklist";
 import { PackageQuoter } from "@/components/admin/PackageDesk";
 import { toVersion, type Holding, type PackageVersion } from "@/lib/billing/packages";
@@ -328,6 +328,9 @@ export default async function AdminSetup() {
                       ? `Declined: ${r.declineReason ?? ""}`
                       : "Withdrawn by the owner"}
                 </span>
+                {canChange && r.status === "accepted" && r.order?.status === "waiting" && (
+                  <ReopenQuote requestId={r.id} quoteLabel={r.quote ? `Quote ${r.quote.reference} (${ghs(r.quote.amount)})` : "The accepted quote"} />
+                )}
               </div>
             ))
           )}

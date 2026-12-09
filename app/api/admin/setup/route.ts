@@ -14,7 +14,7 @@ import { withAuthority } from "@/lib/authority/with-authority";
 export const dynamic = "force-dynamic";
 
 interface Body {
-  action?: "write_quote" | "decline" | "propose_operator" | "withdraw_operator" | "mark_ready";
+  action?: "write_quote" | "decline" | "propose_operator" | "withdraw_operator" | "mark_ready" | "reopen";
   /** propose_operator and withdraw_operator (round 6, S2). */
   operatorPersonId?: string;
   days?: number;
@@ -133,6 +133,27 @@ async function handlePOST(request: NextRequest) {
       return NextResponse.json({ error: hit?.[1] ?? "That did not go through." }, { status: hit?.[2] ?? 500 });
     }
     return NextResponse.json({ quote: (data as { reference: string }).reference });
+  }
+
+  // Replacing an accepted quote that has not been paid (0187): its order and
+  // quote are cancelled with a reason, and the request is open for a new one.
+  if (body.action === "reopen") {
+    const { error } = await db.rpc("reopen_setup_quote", {
+      p: { admin_person_id: admin.personId, request_id: body.requestId, reason: (body.reason ?? "").trim().slice(0, 300) },
+    });
+    if (error) {
+      const said: Array<[RegExp, string, number]> = [
+        [/say_why/, "Tell the owner why in 10 to 300 letters. They read it.", 422],
+        [/payment_in_progress/, "The owner started paying in the app less than 30 minutes ago. Wait, then refresh.", 409],
+        [/order_not_waiting: paid/, "The owner has already paid this quote. It cannot be replaced.", 409],
+        [/order_not_waiting|request_not_accepted|quote_not_found/, "This request has moved on. Refresh the page.", 409],
+        [/admin_only/, "Only a platform admin can replace a quote.", 403],
+        [/function .* does not exist|Could not find the function/, "This needs this week's update (0187).", 503],
+      ];
+      const hit = said.find(([re]) => re.test(error.message));
+      return NextResponse.json({ error: hit?.[1] ?? "That did not go through." }, { status: hit?.[2] ?? 500 });
+    }
+    return NextResponse.json({ reopened: true });
   }
 
   if (body.action === "decline") {

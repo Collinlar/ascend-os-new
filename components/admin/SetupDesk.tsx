@@ -134,6 +134,55 @@ export function QuoteWriter({
   );
 }
 
+// Replacing an accepted quote the owner has not paid (0187). The owner reads
+// the reason on the cancelled order; the request opens for a new quote.
+export function ReopenQuote({ requestId, quoteLabel }: { requestId: string; quoteLabel: string }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (!open) {
+    return (
+      <button type="button" onClick={() => setOpen(true)} className="tap min-h-[44px] self-start text-[13px] font-semibold text-teal-700">
+        Replace this unpaid quote
+      </button>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-2 rounded-[14px] bg-neutral-50 p-3">
+      <p className="text-[12.5px] text-ink">
+        {quoteLabel} and its payment are cancelled. The request opens again for a new quote. Money that still arrives for the old one switches nothing on and comes to you to settle.
+      </p>
+      <label className="flex flex-col gap-1">
+        <span className="text-[13px] font-bold text-ink">Why, in words the owner reads</span>
+        <textarea value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} rows={2} placeholder="We are sending a package instead, so the Bulk Setup you need switches on when you pay." className={`${input} py-2`} />
+      </label>
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            setError(null);
+            const r = await post({ action: "reopen", requestId, reason });
+            setBusy(false);
+            if (!r.ok) return setError((r.data.error as string) ?? "That did not go through.");
+            router.refresh();
+          }}
+          className={button}
+        >
+          {busy ? "Cancelling the old quote" : "Cancel it and write a new quote"}
+        </button>
+        <button type="button" onClick={() => setOpen(false)} className="tap min-h-[44px] px-2 text-[13px] font-semibold text-neutral-600">
+          Keep the quote
+        </button>
+      </div>
+      {error && <p role="alert" className="text-[12.5px] text-danger-ink">{error}</p>}
+    </div>
+  );
+}
+
 export function DeclineRequest({ requestId }: { requestId: string }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
