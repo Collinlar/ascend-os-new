@@ -86,7 +86,7 @@ export default async function WorkflowsPage() {
   const held = "Until WhatsApp approves the message, WhatsApp reminders outside a customer conversation are held and not charged. Email still goes.";
 
   return (
-    <ModulePage identity={MODULES.billing} tabs={billingTabs("/billing/workflows")}>
+    <ModulePage identity={MODULES.billing} tabs={billingTabs("/billing/workflows")} title="Workflows">
       <div className="flex flex-col gap-4">
         <div className="max-w-[640px]">
           <h2 className="font-heading text-[20px] font-extrabold text-ink-heading">Workflows</h2>

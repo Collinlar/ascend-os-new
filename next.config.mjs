@@ -12,6 +12,11 @@ const nextConfig = {
         destination: "/documents/new?type=:kind",
         permanent: false,
       },
+      // Billing became two tabs (Commercial Simplification, section 5).
+      // Old links, in WhatsApp messages and bookmarks, still land somewhere
+      // that makes sense. Not permanent, so the routes can change again.
+      { source: "/billing/usage", destination: "/billing/payments", permanent: false },
+      { source: "/billing/bundles", destination: "/explore", permanent: false },
     ];
   },
   // A field partner's link (round 7, F2): /start?agent=AG-XXXXX remembers

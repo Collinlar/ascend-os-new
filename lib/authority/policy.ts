@@ -411,6 +411,9 @@ export const PAGE_POLICY: Record<string, MemberRule> = {
   "/readiness": { permission: ["reports.view"], capability: ["readiness.score"] },
   "/sharing": { permission: ["external_access.authorize"], capability: ["readiness.score"] },
   "/billing": { permission: ["business.settings"] },
+  // Explore services (Commercial Simplification, section 5.4): whoever may
+  // buy for the business, never a cashier.
+  "/explore": { permission: ["business.settings"] },
   // Reports (round 8, R1): owners, managers and accountants.
   "/reports": { permission: ["reports.view"] },
   "/reports/summaries": { permission: ["reports.view"] },

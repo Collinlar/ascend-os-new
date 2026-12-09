@@ -32,9 +32,9 @@ export const MODULES = {
   },
   billing: {
     kicker: "Ascend services",
-    title: "Services and billing",
+    title: "Billing",
     icon: "money",
-    tagline: "What you have and why, packages for the job you need done, and every payment to Ascend. Nothing renews by itself.",
+    tagline: "Manage your Ascend purchases and services.",
   },
   documents: {
     kicker: "Ascend Documents",
@@ -234,13 +234,14 @@ export function reportsTabs(current: "/reports" | "/reports/advanced" | "/report
   ].map((t) => ({ ...t, current: t.href === current }));
 }
 
-/** Plans and billing (round 3, P4). */
-export function billingTabs(current: "/billing" | "/billing/add" | "/billing/bundles" | "/billing/workflows" | "/billing/usage"): ModuleTab[] {
+/** Billing (Commercial Simplification PRD, section 5): two tabs. Billing
+ *  manages purchases; finding new services is Explore, and each service is
+ *  run from the product it belongs to. Pages reached from Billing that are
+ *  not tabs (a quote, a request, workflows) pass their own path and no tab
+ *  is underlined. */
+export function billingTabs(current: string): ModuleTab[] {
   return [
-    { label: "What you have", href: "/billing" },
-    { label: "Add to your business", href: "/billing/add" },
-    { label: "Outcome packages", href: "/billing/bundles" },
-    { label: "Workflows", href: "/billing/workflows" },
-    { label: "Balance and receipts", href: "/billing/usage" },
+    { label: "My Services", href: "/billing" },
+    { label: "Balance & Payments", href: "/billing/payments" },
   ].map((t) => ({ ...t, current: t.href === current }));
 }

@@ -101,8 +101,8 @@ export default async function AskPage({ params, searchParams }: { params: { sku:
 
   return (
     <ModulePage identity={MODULES.billing} title={name}>
-      <Link href="/billing/add" className="tap mb-3 inline-flex min-h-[44px] items-center text-[13.5px] font-semibold text-teal-700 hover:text-teal-800">
-        Back to everything Ascend offers
+      <Link href="/billing" className="tap mb-3 inline-flex min-h-[44px] items-center text-[13.5px] font-semibold text-teal-700 hover:text-teal-800">
+        Back to Billing
       </Link>
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
         <div className="flex min-w-0 flex-col gap-4">

@@ -12,7 +12,9 @@ import { onlinePaymentsReady } from "@/lib/billing/pay-online";
 
 export const dynamic = "force-dynamic";
 
-// Balance and receipts (round 5, K2), from the redrawn page: the Balance,
+// Balance & Payments (Commercial Simplification PRD, section 5.3; first
+// drawn as Balance and receipts in round 5, K2): your payments to Ascend.
+// Merchant sales and settlements stay in Money, never here. The Balance,
 // how it is used (your money and sponsored credit in their own columns,
 // sponsored credit used first for promotion), what live campaigns hold,
 // and every purchase with payment and delivery shown apart. A receipt
@@ -31,7 +33,7 @@ function signed(n: number): string {
   return `${n > 0 ? "+" : "-"}${ghsExact(Math.abs(n))}`;
 }
 
-export default async function BalanceAndReceiptsPage() {
+export default async function BalanceAndPaymentsPage() {
   await checkPageAccess("/billing");
   const workspace = await currentWorkspace().catch(() => null);
   if (!workspace) {
@@ -49,7 +51,8 @@ export default async function BalanceAndReceiptsPage() {
     db.from("document_branding").select("trading_name, tin, email").eq("business_id", workspace.businessId).maybeSingle(),
   ]);
   const rows = (spend.data ?? []) as Array<{ amount: number; service_key: string | null }>;
-  const sum = (re: RegExp) => -rows.filter((r) => re.test(r.service_key ?? "")).reduce((n, r) => n + Number(r.amount), 0);
+  // "|| 0" turns minus zero (nothing spent) into 0, so it never reads "GHS -0".
+  const sum = (re: RegExp) => -rows.filter((r) => re.test(r.service_key ?? "")).reduce((n, r) => n + Number(r.amount), 0) || 0;
   const promotion = sum(/^discover\./);
   const messages = sum(/^messaging\./);
   const services = sum(/^billing\./);
@@ -59,7 +62,17 @@ export default async function BalanceAndReceiptsPage() {
   const online = onlinePaymentsReady();
 
   return (
-    <ModulePage identity={MODULES.billing} tabs={billingTabs("/billing/usage")}>
+    <ModulePage identity={MODULES.billing} tabs={billingTabs("/billing/payments")}>
+      <div className="mb-4 flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h2 className="font-heading text-[20px] font-extrabold text-ink-heading">Your payments to Ascend.</h2>
+          <p className="mt-1 text-[13.5px] text-neutral-600">Your sales money and settlements are in Money, never here.</p>
+        </div>
+        <div className="flex flex-col sm:items-end">
+          <span className="text-[12px] text-neutral-500">Paid to Ascend this year</span>
+          <span className="num font-heading text-[22px] font-extrabold text-ink-heading">{ghs(d.paidThisYear)}</span>
+        </div>
+      </div>
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="flex min-w-0 flex-col gap-4">
           <Card className="!px-0 !py-0 overflow-hidden">
@@ -148,7 +161,7 @@ export default async function BalanceAndReceiptsPage() {
         <div className="flex min-w-0 flex-col gap-4">
           <BalanceCard
             b={{ available: d.balance.available, own: d.balance.own, sponsored: d.balance.sponsored, reserved: d.balance.reserved, sponsorUntil: d.balance.sponsor?.until ?? null }}
-            historyHref="/billing/usage"
+            historyHref="/billing/payments"
             showHistory={false}
           />
 

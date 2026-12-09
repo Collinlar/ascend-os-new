@@ -79,7 +79,7 @@ export function PayOnline({ businessId, orderId, label, returnPath }: { business
   );
 }
 
-export function AskForIt({ businessId, sku, label, topUp, online, returnPath = "/billing/usage" }: { businessId: string; sku?: string; label: string; topUp?: number; online?: boolean; returnPath?: string }) {
+export function AskForIt({ businessId, sku, label, topUp, online, returnPath = "/billing/payments" }: { businessId: string; sku?: string; label: string; topUp?: number; online?: boolean; returnPath?: string }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

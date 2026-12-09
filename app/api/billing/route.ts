@@ -159,7 +159,7 @@ async function handlePOST(request: NextRequest) {
       const said: Array<[RegExp, string, number]> = [
         [/say_what_you_want_ready/, "Pick at least one thing you want ready.", 422],
         [/_check/, "One of the answers was not one we know. Pick from the list.", 422],
-        [/not_by_quote/, "This one is bought straight away. Open it from Add to your business.", 409],
+        [/not_by_quote/, "This one is bought straight away, from its own page. No quote is needed.", 409],
         [/not_in_the_price_book/, "That is not offered for your country right now.", 404],
         [/function .* does not exist|Could not find the function|relation .* does not exist/, "Asking for a quote switches on after this week's update.", 503],
       ];
@@ -274,7 +274,7 @@ async function handlePOST(request: NextRequest) {
 
   if (body.action === "pay_online") {
     if (!body.orderId) return NextResponse.json({ error: "We could not tell which order." }, { status: 422 });
-    const returnPath = /^\/(billing\/get|reports\/advanced|products\/setup)\/[a-z0-9_-]{2,60}(\/update)?$/.test(body.returnPath ?? "") ? (body.returnPath as string) : "/billing/usage";
+    const returnPath = /^\/(billing\/get|reports\/advanced|products\/setup)\/[a-z0-9_-]{2,60}(\/update)?$/.test(body.returnPath ?? "") ? (body.returnPath as string) : "/billing/payments";
     const r = await startOnlinePayment({ orderId: body.orderId, businessId: business, membershipId: membership.id, origin: originFromRequest(), returnPath });
     if (!r.ok) return NextResponse.json({ error: r.error }, { status: r.status });
     return NextResponse.json({ checkoutUrl: r.checkoutUrl });

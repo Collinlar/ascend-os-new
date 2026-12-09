@@ -129,7 +129,7 @@ function dayShort(iso: string): string {
 export function BalanceCard({
   b,
   topUpHref = "/billing/get/top-up",
-  historyHref = "/billing/usage",
+  historyHref = "/billing/payments",
   compact = false,
   showHistory = true,
 }: {

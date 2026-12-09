@@ -120,7 +120,7 @@ export default async function AddPage({ searchParams }: { searchParams: { job?: 
   };
 
   return (
-    <ModulePage identity={MODULES.billing} tabs={billingTabs("/billing/add")}>
+    <ModulePage identity={MODULES.billing} tabs={billingTabs("/billing/add")} title="Find a specific service">
       <div className="flex flex-col gap-6">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
           <div className="flex flex-col gap-1">
@@ -201,9 +201,6 @@ export default async function AddPage({ searchParams }: { searchParams: { job?: 
                     )}
                   </span>
                 </div>
-                <Link href="/billing/bundles" className="tap inline-flex min-h-[44px] items-center text-[13px] font-bold text-teal-700 hover:text-teal-800">
-                  Need several? See outcome packages
-                </Link>
               </div>
 
               {JOBS.map((j) => {
@@ -339,7 +336,7 @@ function ServicePanel({
 
   let cta: React.ReactNode;
   if (have) {
-    cta = <Link href="/billing" className={btn}>Manage in What you have</Link>;
+    cta = <Link href="/billing" className={btn}>Manage in My Services</Link>;
   } else if (s.cta.kind === "quote" && chosen) {
     cta = <Link href={`/billing/get/${chosen.sku}`} className={btn}>{s.ctaLabel}</Link>;
   } else if (s.cta.kind === "ask" && chosen) {

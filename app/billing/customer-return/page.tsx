@@ -46,11 +46,11 @@ export default async function CustomerReturnPage() {
   });
 
   return (
-    <ModulePage identity={MODULES.billing} tabs={billingTabs("/billing/bundles")}>
+    <ModulePage identity={MODULES.billing} tabs={billingTabs("/billing")}>
       <div className="flex flex-col gap-5">
         <div className="flex flex-col gap-1">
-          <Link href="/billing/bundles" className="tap inline-flex min-h-[44px] items-center self-start text-[13px] font-semibold text-teal-700 hover:text-teal-800">
-            Outcome packages
+          <Link href="/billing" className="tap inline-flex min-h-[44px] items-center self-start text-[13px] font-semibold text-teal-700 hover:text-teal-800">
+            My Services
           </Link>
           <h2 className="font-heading text-[22px] font-extrabold leading-tight text-ink-heading sm:text-[26px]">Customer Return</h2>
           <p className="max-w-[640px] text-[14px] text-neutral-600">Bring regulars back with follow-ups you approve. Only customers who agreed to hear from you, and nothing is sent until you say so.</p>
