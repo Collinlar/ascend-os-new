@@ -25,6 +25,7 @@ import {
   newPairingCode,
   LEASE_DAYS,
 } from "@/lib/pos/device-auth";
+import { releaseFingerprint } from "@/lib/pos/pairing";
 
 // The code is spent in the same request. It only needs to outlive that.
 const CODE_TTL_MINUTES = 2;
@@ -94,6 +95,18 @@ async function handlePOST(request: NextRequest) {
     expires_at: new Date(Date.now() + CODE_TTL_MINUTES * 60_000).toISOString(),
   });
   if (codeError) {
+    return NextResponse.json(
+      { error: "We could not set up this phone just now. Tap again in a moment." },
+      { status: 500 }
+    );
+  }
+
+  // This phone was a till before: that till lets go of the fingerprint, or
+  // the database refuses the new one (lib/pos/pairing). The code above was
+  // just made, so it is good.
+  try {
+    await releaseFingerprint(db, body.deviceFingerprint);
+  } catch {
     return NextResponse.json(
       { error: "We could not set up this phone just now. Tap again in a moment." },
       { status: 500 }

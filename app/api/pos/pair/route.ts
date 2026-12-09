@@ -11,6 +11,7 @@ import {
   newDeviceToken,
   LEASE_DAYS,
 } from "@/lib/pos/device-auth";
+import { codeIsGood, releaseFingerprint } from "@/lib/pos/pairing";
 
 async function handlePOST(request: NextRequest) {
   let body: { code?: string; deviceFingerprint?: string; model?: string };
@@ -33,6 +34,20 @@ async function handlePOST(request: NextRequest) {
 
   const token = newDeviceToken();
   const db = supabaseServer();
+
+  // The same phone set up again: its old till lets go of the fingerprint
+  // first, or the database refuses the new one (lib/pos/pairing). Only once
+  // the code has proved good, so a mistyped code changes nothing.
+  if (body.deviceFingerprint && (await codeIsGood(db, code))) {
+    try {
+      await releaseFingerprint(db, body.deviceFingerprint);
+    } catch {
+      return NextResponse.json(
+        { error: "We could not set up this till just now. Tap again in a moment." },
+        { status: 500 }
+      );
+    }
+  }
 
   const { data, error } = await db.rpc("register_device", {
     p: {
