@@ -1,4 +1,5 @@
 import NavBar, { type NavBadge } from "./NavBar";
+import { ALL_PLACES } from "@/lib/auth/current-place";
 import { currentWorkspace } from "@/lib/nav/workspace";
 import { supabaseServer } from "@/lib/supabase";
 
@@ -42,13 +43,15 @@ export default async function WorkspaceNav({ children }: { children: React.React
     <NavBar
       items={workspace.items}
       businessName={workspace.businessName}
-      locationName={workspace.locationName}
+      locationName={workspace.allPlaces ? "All places" : workspace.locationName}
       personName={workspace.personName}
       roleName={workspace.roleName}
       businessCount={workspace.businessCount}
       badges={badges}
-      places={workspace.places}
-      locationId={workspace.locationId}
+      // "All places" heads the switcher for whoever reaches every place
+      // (lib/nav/workspace placeFilter); picking it adds the places together.
+      places={workspace.canSeeAll ? [{ id: ALL_PLACES, name: "All places" }, ...workspace.places] : workspace.places}
+      locationId={workspace.allPlaces ? ALL_PLACES : workspace.locationId}
     >
       {children}
     </NavBar>

@@ -7,7 +7,7 @@
 import { cache } from "react";
 import { currentPersonId } from "@/lib/auth/session";
 import { currentBusinessChoice } from "@/lib/auth/current-business";
-import { currentPlaceChoice } from "@/lib/auth/current-place";
+import { ALL_PLACES, currentPlaceChoice } from "@/lib/auth/current-place";
 import { effectiveAccess } from "@/lib/domains/entitlements";
 import { supabaseServer } from "@/lib/supabase";
 import type { ProductSetKey, UUID } from "@/lib/domains/types";
@@ -26,9 +26,20 @@ export interface Workspace {
   businessName: string;
   /** How many businesses this person could be looking at instead. */
   businessCount: number;
-  /** The place being looked at: the one chosen in the top bar, else the first. */
+  /** The place being looked at: the one chosen in the top bar, else the first.
+   *  Always a real place, for screens that need one (a stock count is at a
+   *  place). With "All places" chosen it is the first place. */
   locationId: UUID | null;
   locationName: string | null;
+  /** What figures and lists are filtered to: a place, or null for the whole
+   *  business. Null with one place and nobody limited, or with "All places"
+   *  chosen. A member limited to some places is always filtered. */
+  placeFilter: UUID | null;
+  /** "All places" is chosen. */
+  allPlaces: boolean;
+  /** Whether "All places" may be offered: two or more places and a
+   *  membership that reaches every one of them. */
+  canSeeAll: boolean;
   /** Every active place this person's membership reaches, oldest first. */
   places: Array<{ id: UUID; name: string }>;
   productSets: ProductSetKey[];
@@ -282,7 +293,12 @@ async function resolveWorkspace(): Promise<Workspace | null> {
     .filter((p) => !scope || scope.length === 0 || scope.includes(p.id as string))
     .map((p) => ({ id: p.id as UUID, name: (p.name as string | null) ?? "Main place" }));
   const chosenPlace = currentPlaceChoice();
-  const location = places.find((p) => p.id === chosenPlace) ?? places[0] ?? null;
+  const limited = !!scope && scope.length > 0;
+  const canSeeAll = places.length > 1 && !limited;
+  // The owner of two shops opens on everything; the switcher narrows it.
+  const allPlaces = canSeeAll && (chosenPlace === ALL_PLACES || !places.some((p) => p.id === chosenPlace));
+  const location = (allPlaces ? null : places.find((p) => p.id === chosenPlace)) ?? places[0] ?? null;
+  const placeFilter: UUID | null = allPlaces || (!limited && places.length <= 1) ? null : location?.id ?? null;
 
   let productSets: ProductSetKey[] = [];
   let capabilities = new Set<string>();
@@ -346,6 +362,9 @@ async function resolveWorkspace(): Promise<Workspace | null> {
     businessCount: memberships.length,
     locationId: location?.id ?? null,
     locationName: location?.name ?? null,
+    placeFilter,
+    allPlaces,
+    canSeeAll,
     places,
     productSets,
     capabilities,

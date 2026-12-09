@@ -58,7 +58,11 @@ function today(): string {
 }
 
 export async function loadDashboard(
-  personId: UUID
+  personId: UUID,
+  /** The place chosen at the top, or null for every place. Sales, money
+   *  and tills follow it; orders waiting, the Ascend Balance and online
+   *  payouts belong to the whole business and do not. */
+  placeId: UUID | null = null
 ): Promise<DashboardData | null> {
   const db = supabaseServer();
 
@@ -71,13 +75,16 @@ export async function loadDashboard(
   const day = today();
 
   const [location, pendingOrders, balanceRows, devices, blockedMessages, core, settlement] = await Promise.all([
-    db
-      .from("location")
-      .select("name")
-      .eq("business_id", businessId)
-      .eq("active", true)
-      .limit(1)
-      .maybeSingle(),
+    placeId
+      ? db.from("location").select("name").eq("business_id", businessId).eq("id", placeId).maybeSingle()
+      : db
+          .from("location")
+          .select("name")
+          .eq("business_id", businessId)
+          .eq("active", true)
+          .order("created_at")
+          .limit(1)
+          .maybeSingle(),
     // Orders waiting to be accepted: an action for the owner, not a money
     // figure, so it is read from the orders themselves.
     db
@@ -86,11 +93,18 @@ export async function loadDashboard(
       .eq("business_id", businessId)
       .eq("status", "pending"),
     db.from("balance_entry").select("amount").eq("business_id", businessId),
-    db
-      .from("device_registration")
-      .select("label, last_sync_at, pending_transaction_count, status")
-      .eq("business_id", businessId)
-      .eq("status", "active"),
+    (placeId
+      ? db
+          .from("device_registration")
+          .select("label, last_sync_at, pending_transaction_count, status")
+          .eq("business_id", businessId)
+          .eq("status", "active")
+          .eq("location_id", placeId)
+      : db
+          .from("device_registration")
+          .select("label, last_sync_at, pending_transaction_count, status")
+          .eq("business_id", businessId)
+          .eq("status", "active")),
     db
       .from("message")
       .select("id")
@@ -101,7 +115,7 @@ export async function loadDashboard(
     // and 2d.5): sales earned today on every channel less what was given
     // back, money received less refunds, and what customers have committed
     // to and not paid (lib/reporting/core-readers.ts, 0087).
-    coreDashboardFigures(businessId, day),
+    coreDashboardFigures(businessId, day, placeId),
     // Where online payments have got to: still with the provider, or paid
     // out to the merchant today (0092).
     coreSettlementFigures(businessId, day),
@@ -134,11 +148,13 @@ export async function loadDashboard(
   // The design says "3 tills selling" and "opened 7:20am", and both are
   // real: an open shift is a person at a counter, not a paired device
   // sitting in a drawer.
-  const { data: openShifts } = await db
+  let shiftQuery = db
     .from("pos_shift")
     .select("device_id, opened_at")
     .eq("business_id", businessId)
     .eq("status", "open");
+  if (placeId) shiftQuery = shiftQuery.eq("location_id", placeId);
+  const { data: openShifts } = await shiftQuery;
 
   const tillsSelling = new Set(
     (openShifts ?? []).map((r) => r.device_id).filter(Boolean)

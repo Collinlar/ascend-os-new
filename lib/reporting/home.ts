@@ -44,12 +44,14 @@ export interface HomeDevice {
   unsent: number;
 }
 
-export async function loadHomeFigures(businessId: string, day: string): Promise<HomeFigures | null> {
-  const { data, error } = await supabaseServer().rpc("commerce_home_figures", {
-    p_business: businessId,
-    p_day: day,
-    p_days: 14,
-  });
+export async function loadHomeFigures(businessId: string, day: string, placeId: string | null = null): Promise<HomeFigures | null> {
+  // With a place, the place's own reader (0177); without, every place.
+  const { data, error } = await supabaseServer().rpc(
+    "commerce_home_figures",
+    placeId
+      ? { p_business: businessId, p_day: day, p_days: 14, p_location: placeId }
+      : { p_business: businessId, p_day: day, p_days: 14 }
+  );
   if (error || !data) return null;
   const h = data as {
     days: Array<{ day: string; sales: number | string; count: number }>;
@@ -69,15 +71,16 @@ export async function loadHomeFigures(businessId: string, day: string): Promise<
   };
 }
 
-export async function loadHomeDevices(businessId: string): Promise<HomeDevice[] | null> {
+export async function loadHomeDevices(businessId: string, placeId: string | null = null): Promise<HomeDevice[] | null> {
   const db = supabaseServer();
+  let deviceQuery = db
+    .from("device_registration")
+    .select("id, label, mode, last_sync_at, pending_transaction_count")
+    .eq("business_id", businessId)
+    .eq("status", "active");
+  if (placeId) deviceQuery = deviceQuery.eq("location_id", placeId);
   const [devices, shifts] = await Promise.all([
-    db
-      .from("device_registration")
-      .select("id, label, mode, last_sync_at, pending_transaction_count")
-      .eq("business_id", businessId)
-      .eq("status", "active")
-      .order("paired_at", { ascending: true }),
+    deviceQuery.order("paired_at", { ascending: true }),
     db.from("pos_shift").select("device_id").eq("business_id", businessId).eq("status", "open"),
   ]);
   if (devices.error) return null;

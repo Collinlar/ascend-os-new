@@ -6,7 +6,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { currentPersonId } from "@/lib/auth/session";
-import { choosePlace } from "@/lib/auth/current-place";
+import { ALL_PLACES, choosePlace } from "@/lib/auth/current-place";
 import { currentWorkspace } from "@/lib/nav/workspace";
 import { withAuthority } from "@/lib/authority/with-authority";
 
@@ -26,6 +26,15 @@ async function handlePOST(request: NextRequest) {
   const workspace = await currentWorkspace().catch(() => null);
   if (!workspace) {
     return NextResponse.json({ error: "You do not have access to a business yet." }, { status: 403 });
+  }
+  if (body.locationId === ALL_PLACES) {
+    // Only for someone who reaches every place; anyone else would see
+    // figures added up from places they cannot open.
+    if (!workspace.canSeeAll) {
+      return NextResponse.json({ error: "Pick one of your places from the list." }, { status: 422 });
+    }
+    choosePlace(ALL_PLACES);
+    return NextResponse.json({ locationId: ALL_PLACES, name: "All places" });
   }
   const place = workspace.places.find((p) => p.id === body.locationId);
   if (!place) {

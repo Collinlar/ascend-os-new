@@ -50,7 +50,8 @@ export function PlaceSwitcher({ places, current, compact = false }: { places: Pl
   const close = useCallback(() => setOpen(false), []);
   const ref = useDismiss(open, close);
 
-  if (places.length < 2) return null;
+  // "All places" counts as a choice only beside at least two real places.
+  if (places.filter((p) => p.id !== "all").length < 2) return null;
   const here = places.find((p) => p.id === current) ?? places[0];
 
   async function pick(id: string) {

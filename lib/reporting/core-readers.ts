@@ -22,13 +22,15 @@ export interface CoreDashboardFigures {
 
 export async function coreDashboardFigures(
   businessId: string,
-  day: string
+  day: string,
+  placeId: string | null = null
 ): Promise<CoreDashboardFigures | null> {
   try {
-    const { data, error } = await supabaseServer().rpc("commerce_dashboard_figures", {
-      p_business: businessId,
-      p_day: day,
-    });
+    // With a place, the place's own reader (0177); without, every place.
+    const { data, error } = await supabaseServer().rpc(
+      "commerce_dashboard_figures",
+      placeId ? { p_business: businessId, p_day: day, p_location: placeId } : { p_business: businessId, p_day: day }
+    );
     const row = Array.isArray(data) ? data[0] : null;
     if (error || !row) return null;
     return {

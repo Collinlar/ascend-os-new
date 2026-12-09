@@ -63,8 +63,10 @@ async function deviceLabels(db: Db, ids: string[]): Promise<Map<string, string>>
 
 const unique = <T,>(xs: Array<T | null | undefined>) => Array.from(new Set(xs.filter((x): x is T => x != null)));
 
-/** The latest sales, or null if the core could not be read. */
-export async function loadSales(businessId: string, channel: SalesChannel | null): Promise<SaleRow[] | null> {
+/** The latest sales, or null if the core could not be read. With a place,
+ *  only that place's sales: invoices carry no place, so they show only
+ *  under every place. */
+export async function loadSales(businessId: string, channel: SalesChannel | null, placeId: string | null = null): Promise<SaleRow[] | null> {
   const db = supabaseServer();
   let query = db
     .from("commercial_transaction")
@@ -75,6 +77,7 @@ export async function loadSales(businessId: string, channel: SalesChannel | null
     .order("earned_at", { ascending: false })
     .limit(SALES_LIMIT);
   if (channel) query = query.eq("channel", channel);
+  if (placeId) query = query.eq("location_id", placeId);
   const { data: txs, error } = await query;
   if (error) return null;
   const rows = txs ?? [];
@@ -159,13 +162,16 @@ export async function loadSales(businessId: string, channel: SalesChannel | null
   });
 }
 
-/** The till's shifts, newest first, or null if they could not be read. */
-export async function loadShifts(businessId: string): Promise<ShiftRow[] | null> {
+/** The till's shifts, newest first, or null if they could not be read. With
+ *  a place, only the shifts of that place's tills. */
+export async function loadShifts(businessId: string, placeId: string | null = null): Promise<ShiftRow[] | null> {
   const db = supabaseServer();
-  const { data, error } = await db
+  let query = db
     .from("pos_shift")
     .select("id, opened_at, closed_at, status, device_id, cashier_membership_id, expected_cash, declared_cash, cash_difference, difference_note")
-    .eq("business_id", businessId)
+    .eq("business_id", businessId);
+  if (placeId) query = query.eq("location_id", placeId);
+  const { data, error } = await query
     .order("opened_at", { ascending: false })
     .limit(60);
   if (error) return null;

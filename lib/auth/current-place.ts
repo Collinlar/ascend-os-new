@@ -8,6 +8,9 @@ import { cookies, headers } from "next/headers";
 // reaches. A forged or stale value is ignored and the first place is used.
 
 const COOKIE_NAME = "ascend_place";
+
+/** The choice that means every place the business has. */
+export const ALL_PLACES = "all";
 const DAYS = 30;
 
 // The Mobile App's equivalent of the cookie (see current-business.ts).

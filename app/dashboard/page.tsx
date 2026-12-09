@@ -46,8 +46,8 @@ export default async function Dashboard() {
   // business's own team the check records only.
   await checkPageAccess("/dashboard");
   const personId = await currentPersonId();
-  const data = personId ? await loadDashboard(personId) : null;
-  const workspace = data ? await currentWorkspace().catch(() => null) : null;
+  const workspace = personId ? await currentWorkspace().catch(() => null) : null;
+  const data = personId && workspace ? await loadDashboard(personId, workspace.placeFilter) : null;
 
   if (!data || !workspace) {
     // Round 7, F2: a field partner with no business of their own goes to
@@ -89,8 +89,8 @@ export default async function Dashboard() {
     // (Risk and Trust R5). Nothing shows below "restricted".
     riskNotice(workspace.businessId).catch(() => null),
     setupPath(workspace.businessId, workspace.locationId, caps).catch(() => null),
-    loadHomeFigures(workspace.businessId, day).catch(() => null),
-    caps.has("pos.tills") ? loadHomeDevices(workspace.businessId).catch(() => null) : Promise.resolve(null),
+    loadHomeFigures(workspace.businessId, day, workspace.placeFilter).catch(() => null),
+    caps.has("pos.tills") ? loadHomeDevices(workspace.businessId, workspace.placeFilter).catch(() => null) : Promise.resolve(null),
     // Expired stock still on the shelf (Advanced Inventory A5, 0137).
     caps.has("inventory.expiry") ? expirySummary(workspace.businessId).catch(() => null) : Promise.resolve(null),
   ]);
@@ -187,7 +187,7 @@ export default async function Dashboard() {
             <div className="flex flex-col gap-1">
               <p className="text-[13px] text-neutral-500">
                 {accraLongDate()}
-                {workspace.locationName ? ` · ${workspace.locationName}` : ""}
+                {workspace.allPlaces ? " · All places" : workspace.locationName ? ` · ${workspace.locationName}` : ""}
               </p>
               <h1 className="font-heading text-[28px] font-extrabold leading-[1.1] tracking-[-0.01em] text-ink-heading sm:text-[30px]">
                 {greeting()}, {firstName}

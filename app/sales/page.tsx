@@ -39,9 +39,9 @@ export default async function Sales({ searchParams }: { searchParams: { tab?: st
   const day = new Date().toLocaleDateString("en-CA", { timeZone: ACCRA });
 
   const [figures, sales, shifts] = await Promise.all([
-    loadHomeFigures(workspace.businessId, day).catch(() => null),
-    tab === "sales" ? loadSales(workspace.businessId, channel).catch(() => null) : Promise.resolve(null),
-    tab === "shifts" ? loadShifts(workspace.businessId).catch(() => null) : Promise.resolve(null),
+    loadHomeFigures(workspace.businessId, day, workspace.placeFilter).catch(() => null),
+    tab === "sales" ? loadSales(workspace.businessId, channel, workspace.placeFilter).catch(() => null) : Promise.resolve(null),
+    tab === "shifts" ? loadShifts(workspace.businessId, workspace.placeFilter).catch(() => null) : Promise.resolve(null),
   ]);
 
   // Today, the last seven days, and the average sale over them, all by the
@@ -90,6 +90,14 @@ export default async function Sales({ searchParams }: { searchParams: { tab?: st
             </Link>
           ))}
         </div>
+      )}
+
+      {/* Invoices carry no place, so a place's list leaves them out. Say
+          where they are rather than let them look lost. */}
+      {tab === "sales" && workspace.placeFilter && workspace.canSeeAll && caps.has("documents.issue") && (
+        <p className="mb-4 text-sm text-neutral-600">
+          Showing {workspace.locationName ?? "this place"} only. Invoices belong to no one place, so they show under All places.
+        </p>
       )}
 
       {tab === "sales" ? (

@@ -69,6 +69,17 @@ export default async function Money({ searchParams }: { searchParams: { tab?: st
 
   return (
     <ModulePage identity={MODULES.money}>
+      {/* Payouts, the Ascend Balance and invoices belong to no one place,
+          so Money stays whole when a place is chosen, and says so. */}
+      {workspace.placeFilter && workspace.canSeeAll && (
+        <p className="mb-4 rounded-2xl bg-[#E6F1FB] px-4 py-3 text-sm text-[#111827]">
+          Money covers all your places, because payouts, your Ascend Balance and invoices are not tied to one shop.{" "}
+          <Link href={`/reports?place=${workspace.placeFilter}`} className="font-semibold text-[#185FA5] underline">
+            See {workspace.locationName ?? "this place"} in Reports
+          </Link>
+          .
+        </p>
+      )}
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
         {months.map((m) => {

@@ -26,6 +26,8 @@ type LoadResult =
       kind: "ok";
       businessId: string;
       locationId: string;
+      /** Set when "All places" is chosen: whose stock this page shows. */
+      allPlacesShowing: string | null;
       items: StockRow[];
       sellsOnline: boolean;
     }
@@ -42,13 +44,26 @@ async function load(): Promise<LoadResult> {
     const membership = await activeMembership<{ business_id: string }>(personId);
     if (!membership) return { kind: "no_business" };
 
-    const { data: location } = await db
-      .from("location")
-      .select("id")
-      .eq("business_id", membership.business_id)
-      .eq("active", true)
-      .limit(1)
-      .maybeSingle();
+    // Stock is counted per place, so this shows and adjusts the place chosen
+    // at the top. With "All places" chosen it is the first place, and the
+    // page says so: one product's stock cannot be added up across shops
+    // here and then adjusted back into one of them.
+    const workspace = await currentWorkspace().catch(() => null);
+    let location: { id: string; name: string } | null =
+      workspace && workspace.businessId === membership.business_id && workspace.locationId
+        ? { id: workspace.locationId, name: workspace.locationName ?? "" }
+        : null;
+    if (!location) {
+      const { data: first } = await db
+        .from("location")
+        .select("id, name")
+        .eq("business_id", membership.business_id)
+        .eq("active", true)
+        .order("created_at")
+        .limit(1)
+        .maybeSingle();
+      location = first ? { id: first.id as string, name: (first.name as string) ?? "" } : null;
+    }
     if (!location) return { kind: "no_business" };
 
     const { data, error } = await db.rpc("business_stock_levels", {
@@ -59,7 +74,6 @@ async function load(): Promise<LoadResult> {
 
     // The editor shows Shop fields only to a business that has Shop, the
     // same way the navigation does. Minimal without hiding anything owned.
-    const workspace = await currentWorkspace().catch(() => null);
 
     // Sizes for each product (round 2, R4).
     const ids = (data ?? []).map((r: { item_id: string }) => r.item_id);
@@ -93,6 +107,7 @@ async function load(): Promise<LoadResult> {
       kind: "ok" as const,
       businessId: membership.business_id,
       locationId: location.id,
+      allPlacesShowing: workspace?.allPlaces ? location.name || "your first place" : null,
       sellsOnline: workspace?.capabilities.has("shop.storefront") ?? false,
       items: (data ?? []).map(
         (row: {
@@ -190,6 +205,16 @@ export default async function Products() {
           title="We could not load your products just now."
           detail="Refresh in a moment."
         />
+      )}
+      {data.kind === "ok" && data.allPlacesShowing && (
+        <p className="mb-4 rounded-2xl bg-[#E6F1FB] px-4 py-3 text-sm text-[#111827]">
+          Stock here is for {data.allPlacesShowing}. Pick a place at the top to
+          see and adjust its stock, or{" "}
+          <Link href="/inventory" className="font-semibold text-[#185FA5] underline">
+            open Inventory to see every place side by side
+          </Link>
+          .
+        </p>
       )}
       {data.kind === "ok" && (
         <ProductManager
