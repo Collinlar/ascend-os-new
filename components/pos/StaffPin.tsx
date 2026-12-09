@@ -15,7 +15,7 @@ import {
 } from "@/lib/pos/staff";
 import TillNotReady from "./TillNotReady";
 import { leaveThisTill } from "@/lib/pos/registration";
-import { pendingCount } from "@/lib/pos/outbox";
+import { describeWaiting, waitingCounts, waitingTotal, type WaitingCounts } from "@/lib/pos/outbox";
 
 // Who is at the till. Four taps and they are selling — a cashier changing
 // mid-rush should not be a workflow (POS-014).
@@ -44,7 +44,7 @@ export default function StaffPin({
   // Turning this device into a different till. Rare, consequential, and the
   // only way out of a device paired to the wrong till.
   const [switching, setSwitching] = useState(false);
-  const [unsent, setUnsent] = useState<number | null>(null);
+  const [unsent, setUnsent] = useState<WaitingCounts | null>(null);
   const [leaving, setLeaving] = useState(false);
   // The people a PIN belongs to, when it is more than one.
   const [sharedBy, setSharedBy] = useState<ActiveCashier[] | null>(null);
@@ -154,8 +154,7 @@ export default function StaffPin({
     // Unpairing throws away the device's local store, so anything still
     // queued is money that never reaches the business. Refuse while the
     // till is holding some.
-    const waiting = await pendingCount().catch(() => 0);
-    setUnsent(waiting);
+    setUnsent(await waitingCounts().catch(() => null));
     setSwitchNote(null);
     setSwitching(true);
   }
@@ -285,10 +284,10 @@ export default function StaffPin({
             quiet: a cashier mid-shift has no reason to be here. */}
         {switching ? (
           <div className="mt-4 rounded-panel bg-white/10 p-4 text-center">
-            {unsent && unsent > 0 ? (
+            {unsent && waitingTotal(unsent) > 0 ? (
               <>
                 <p className="text-sm font-bold">
-                  This till still has {unsent} sale{unsent === 1 ? "" : "s"} to send.
+                  This till still has {describeWaiting(unsent)} to send.
                 </p>
                 <p className="mt-1 text-sm text-on-dark">
                   Setting it up as a different till would lose them. Get back on

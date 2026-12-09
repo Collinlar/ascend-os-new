@@ -9,7 +9,7 @@
 // page decides which screen the till is on (setup, who is at the till,
 // the shift, a stopped till) and then hands over to the selling screen.
 import { useEffect, useState } from "react";
-import { pendingCount } from "@/lib/pos/outbox";
+import { describeWaiting, waitingCounts, waitingTotal, type WaitingCounts } from "@/lib/pos/outbox";
 import { leaveThisTill } from "@/lib/pos/registration";
 import TerminalSetup from "@/components/pos/TerminalSetup";
 import ShiftGate from "@/components/pos/ShiftGate";
@@ -45,7 +45,7 @@ export default function PosTerminal() {
   // Someone opened the link meaning "make this device that till", and
   // ignoring it silently is how an owner concludes the link is broken.
   const [codeInLink, setCodeInLink] = useState<string | null>(null);
-  const [switchUnsent, setSwitchUnsent] = useState<number | null>(null);
+  const [switchUnsent, setSwitchUnsent] = useState<WaitingCounts | null>(null);
   const [switchNote, setSwitchNote] = useState<string | null>(null);
   const [leaving, setLeaving] = useState(false);
 
@@ -118,16 +118,16 @@ export default function PosTerminal() {
             <p className="mt-4 rounded-panel bg-gold-light px-4 py-3 text-sm text-gold-ink">{switchNote}</p>
           )}
 
-          {switchUnsent && switchUnsent > 0 ? (
+          {switchUnsent && waitingTotal(switchUnsent) > 0 ? (
             <p className="mt-4 rounded-panel bg-gold-light px-4 py-3 text-sm text-gold-ink">
-              It still has {switchUnsent} sale{switchUnsent === 1 ? "" : "s"} to
+              It still has {describeWaiting(switchUnsent)} to
               send. Get back on network first, or those are lost.
             </p>
           ) : (
             <button
               onClick={async () => {
-                const waiting = await pendingCount().catch(() => 0);
-                if (waiting > 0) {
+                const waiting = await waitingCounts().catch(() => null);
+                if (waiting && waitingTotal(waiting) > 0) {
                   setSwitchUnsent(waiting);
                   return;
                 }
@@ -212,7 +212,7 @@ export default function PosTerminal() {
           </p>
           {status.pending > 0 && (
             <p className="mt-3 text-gold">
-              {status.pending} sale{status.pending === 1 ? "" : "s"} still saved here.
+              {describeWaiting(status.waiting)} still saved here.
             </p>
           )}
           <button

@@ -30,12 +30,60 @@ export interface SyncOutcome {
   revoked: boolean; // this till is no longer registered to the business
 }
 
+// What is queued, by what it is. The status line used to call every queued
+// item a sale, so a refund asked for, a shift opened or closed, a barcode or
+// a delivery counted in all read as sales: "3 sales waiting to send" on a
+// till that had made one.
+export interface WaitingCounts {
+  sales: number;
+  refunds: number;
+  /** Shifts opened and closed, barcodes, deliveries counted in. */
+  other: number;
+}
+
+interface StatusBase {
+  /** Everything queued, of any kind. */
+  pending: number;
+  waiting: WaitingCounts;
+}
+
 export type SyncStatus =
-  | { kind: "idle"; pending: number }
-  | { kind: "syncing"; pending: number }
-  | { kind: "offline"; pending: number }
-  | { kind: "unregistered"; pending: number }
-  | { kind: "needs_attention"; pending: number };
+  | ({ kind: "idle" } & StatusBase)
+  | ({ kind: "syncing" } & StatusBase)
+  | ({ kind: "offline" } & StatusBase)
+  | ({ kind: "unregistered" } & StatusBase)
+  | ({ kind: "needs_attention"; failed: WaitingCounts } & StatusBase);
+
+export function countWaiting(items: OutboxItem[]): WaitingCounts {
+  const counts: WaitingCounts = { sales: 0, refunds: 0, other: 0 };
+  for (const item of items) {
+    if (item.state === "synced") continue;
+    if (item.kind === "sale.completed") counts.sales += 1;
+    else if (item.kind === "refund.requested" || item.kind === "refund.paid") counts.refunds += 1;
+    else counts.other += 1;
+  }
+  return counts;
+}
+
+/** What this till still has to send, by kind. */
+export async function waitingCounts(): Promise<WaitingCounts> {
+  return countWaiting(await getAll<OutboxItem>(STORE.outbox));
+}
+
+export function waitingTotal(c: WaitingCounts): number {
+  return c.sales + c.refunds + c.other;
+}
+
+/** "2 sales and 1 refund", "1 sale, 1 refund and 2 other updates", "" for nothing. */
+export function describeWaiting(c: WaitingCounts): string {
+  const n = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+  const parts: string[] = [];
+  if (c.sales > 0) parts.push(n(c.sales, "sale", "sales"));
+  if (c.refunds > 0) parts.push(n(c.refunds, "refund", "refunds"));
+  if (c.other > 0) parts.push(parts.length > 0 ? n(c.other, "other update", "other updates") : n(c.other, "update", "updates"));
+  if (parts.length <= 1) return parts.join("");
+  return `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
+}
 
 const EMPTY_OUTCOME = { attempted: 0, accepted: 0, blocked: false, revoked: false };
 
@@ -252,34 +300,33 @@ async function getSale(clientRef: string): Promise<LocalSale | undefined> {
 
 export async function currentStatus(): Promise<SyncStatus> {
   const items = await getAll<OutboxItem>(STORE.outbox);
-  const pending = items.filter((i) => i.state !== "synced").length;
-  if (items.some((i) => i.state === "failed")) return { kind: "needs_attention", pending };
-  if (syncing) return { kind: "syncing", pending };
-  if (typeof navigator !== "undefined" && !navigator.onLine) return { kind: "offline", pending };
-  if (!(await getDeviceToken())) return { kind: "unregistered", pending };
-  return { kind: "idle", pending };
+  const waiting = countWaiting(items);
+  const base = { pending: waitingTotal(waiting), waiting };
+  const failed = items.filter((i) => i.state === "failed");
+  if (failed.length > 0) return { kind: "needs_attention", failed: countWaiting(failed), ...base };
+  if (syncing) return { kind: "syncing", ...base };
+  if (typeof navigator !== "undefined" && !navigator.onLine) return { kind: "offline", ...base };
+  if (!(await getDeviceToken())) return { kind: "unregistered", ...base };
+  return { kind: "idle", ...base };
 }
 
 // Plain language for the terminal strip. Cashiers are not engineers
 // (POS-OFF-005, MKT-003).
 export function statusText(status: SyncStatus): string {
+  const waiting = describeWaiting(status.waiting);
   switch (status.kind) {
-    case "needs_attention":
-      return `${status.pending} sale${status.pending === 1 ? "" : "s"} need attention`;
+    case "needs_attention": {
+      const failed = status.failed;
+      return `${describeWaiting(failed)} ${waitingTotal(failed) === 1 ? "needs" : "need"} attention`;
+    }
     case "syncing":
-      return "Sending your sales...";
+      return status.waiting.sales > 0 ? "Sending your sales..." : "Sending to the office...";
     case "offline":
-      return status.pending > 0
-        ? `No network. ${status.pending} sale${status.pending === 1 ? "" : "s"} saved on this till`
-        : "No network. You can still sell";
+      return status.pending > 0 ? `No network. ${waiting} saved on this till` : "No network. You can still sell";
     case "unregistered":
-      return status.pending > 0
-        ? `${status.pending} sale${status.pending === 1 ? "" : "s"} saved. Set up this till to send them`
-        : "This till is not set up yet";
+      return status.pending > 0 ? `${waiting} saved. Set up this till to send them` : "This till is not set up yet";
     default:
-      return status.pending > 0
-        ? `${status.pending} sale${status.pending === 1 ? "" : "s"} waiting to send`
-        : "All sales sent";
+      return status.pending > 0 ? `${waiting} waiting to send` : "All sales sent";
   }
 }
 

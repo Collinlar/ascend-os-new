@@ -104,7 +104,7 @@ export function useTill() {
   const [shift, setShift] = useState<LocalShift | undefined>();
   const [catalogue, setCatalogue] = useState<LocalItem[]>([]);
   const [cart, setCart] = useState<CartLine[]>([]);
-  const [status, setStatus] = useState<SyncStatus>({ kind: "idle", pending: 0 });
+  const [status, setStatus] = useState<SyncStatus>({ kind: "idle", pending: 0, waiting: { sales: 0, refunds: 0, other: 0 } });
   const [storage, setStorage] = useState<StorageHealth | null>(null);
   const [lastReceipt, setLastReceipt] = useState<LastReceipt | null>(null);
   const [printNote, setPrintNote] = useState<string | null>(null);
