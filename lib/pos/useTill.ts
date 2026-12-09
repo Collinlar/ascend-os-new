@@ -43,12 +43,27 @@ import {
 } from "@/lib/pos/registration";
 import { getActiveShift, type LocalShift } from "@/lib/pos/shift";
 import { loadShelf } from "@/lib/pos/shelf";
+import {
+  forgetAllLockedSales,
+  keepLockedSale,
+  keepOnlyFor,
+  keptNote,
+  lockedSales,
+  takeLockedSale,
+} from "@/lib/pos/locked-sale";
 import { syncCatalogueImages } from "@/lib/pos/images";
 import { countIn, openIncoming, type IncomingTransfer } from "@/lib/pos/incoming";
 import { attachBarcodeLocally } from "@/lib/pos/barcode";
 import { getPrinter } from "@/lib/pos/printer";
 import type { ReceiptDoc } from "@/lib/pos/receipt";
-import { activeCashier, CASHIER_REMOVED_EVENT, refreshRoster, signOutCashier, type ActiveCashier } from "@/lib/pos/staff";
+import {
+  activeCashier,
+  CASHIER_REMOVED_EVENT,
+  getRoster,
+  refreshRoster,
+  signOutCashier,
+  type ActiveCashier,
+} from "@/lib/pos/staff";
 import { discardHeld, holdSale, listHeld, resumeHeld, type HeldSale } from "@/lib/pos/held";
 import { buildSale, cartTotal, cents, type CartLine, type TillDiscount, type TillPayment } from "@/lib/pos/sale";
 import { acknowledge, askForRefund, handedBack, openDecisions, pullDecisions, type RefundDecision } from "@/lib/pos/refunds";
@@ -110,6 +125,8 @@ export function useTill() {
   // Who locked the till, so the sale they left is theirs to pick up again
   // and nobody else's.
   const [lockedFor, setLockedFor] = useState<string | null>(null);
+  // Said on the PIN pad while somebody's sale waits for them.
+  const [lockedNote, setLockedNote] = useState<string | null>(null);
   // Refunds decided in Work that this counter has to act on.
   const [decisions, setDecisions] = useState<RefundDecision[]>([]);
   // Goods from another place waiting to be counted in here (0131).
@@ -132,6 +149,8 @@ export function useTill() {
     setShift(await getActiveShift());
     setHeld(await listHeld());
     setCashier(await activeCashier());
+    // A till locked before a reload still knows whose sales it is keeping.
+    setLockedNote(keptNote(await lockedSales()));
     // Remembered on disk, so a reload does not put a stopped till back to selling.
     setRevoked(paired && (await isStopped()));
     if (paired) {
@@ -152,7 +171,7 @@ export function useTill() {
         .catch(() => {});
       // The roster is what lets the till name its cashier with no network,
       // and whoever is signed in is checked against it.
-      refreshRoster().catch(() => {});
+      refreshTeam(setLockedNote).catch(() => {});
       // Refunds decided while the till was away.
       setDecisions(await openDecisions());
       setIncoming(await openIncoming());
@@ -202,7 +221,7 @@ export function useTill() {
           // yet. Reading the catalogue alone used to put sold items back.
           // Coming back to the till, or online, is when the owner has most
           // likely just changed who may sell.
-          refreshRoster().catch(() => {});
+          refreshTeam(setLockedNote).catch(() => {});
           const items = await loadShelf();
           setCatalogue(items);
           setIncoming(await openIncoming());
@@ -229,7 +248,7 @@ export function useTill() {
     // doing it, wherever the till is.
     const decisionTimer = setInterval(() => {
       if (typeof navigator !== "undefined" && !navigator.onLine) return;
-      refreshRoster().catch(() => {});
+      refreshTeam(setLockedNote).catch(() => {});
       pullDecisions()
         .then(async () => setDecisions(await openDecisions()))
         .catch(() => {});
@@ -248,7 +267,8 @@ export function useTill() {
     window.addEventListener(TILL_STATUS_EVENT, followStatus);
 
     // Signed out because they may no longer sell. Their sale in progress is
-    // not handed to whoever signs in next.
+    // not handed to whoever signs in next. Sales others locked and kept stay
+    // theirs.
     const removed = (event: Event) => {
       const name = (event as CustomEvent<{ name?: string }>).detail?.name;
       setLockedFor(null);
@@ -461,20 +481,46 @@ export function useTill() {
     if (ok) setCatalogue(await loadShelf());
   }
 
-  // Locking is stepping away for a moment. The sale in progress stays, for
-  // the same person only.
+  // Locking is stepping away for a moment. The sale in progress waits for
+  // the same person only, kept on the device so neither a reload nor someone
+  // else ringing a sale meanwhile loses it (lib/pos/locked-sale).
   async function lock() {
+    if (cashier) {
+      await keepLockedSale({
+        membershipId: cashier.membershipId,
+        displayName: cashier.displayName,
+        lines: cart.map((l) => ({ item: l.item, quantity: l.quantity })),
+        customer,
+        discount,
+        lockedAt: new Date().toISOString(),
+      }).catch(() => {});
+      setLockedNote(keptNote(await lockedSales().catch(() => [])));
+    }
     setLockedFor(cashier?.membershipId ?? null);
     await signOutCashier();
     setCashier(undefined);
   }
 
-  // Whoever signs in next. Someone other than the person who locked does not
-  // inherit their sale, their customer or their discount.
-  function signedIn(next: ActiveCashier) {
+  // Whoever signs in next gets their own kept sale back, if they locked one,
+  // and otherwise an empty one: never someone else's sale, customer or
+  // discount. The other kept sales go on waiting for their people.
+  async function signedIn(next: ActiveCashier) {
     setSignedOutNote(null);
-    if (lockedFor && lockedFor !== next.membershipId) resetSale();
+    const mine = await takeLockedSale(next.membershipId).catch(() => undefined);
+    if (mine) {
+      // Today's prices and stock, for the products still on the shelf.
+      setCart(
+        mine.lines.map((l) => ({ item: catalogue.find((i) => i.id === l.item.id) ?? l.item, quantity: l.quantity }))
+      );
+      setCustomer(mine.customer);
+      setDiscount(mine.discount);
+    } else if (lockedFor !== next.membershipId) {
+      // What is on screen belongs to whoever locked last (and is kept for
+      // them on the device), so it is not this person's to carry on.
+      resetSale();
+    }
     setLockedFor(null);
+    setLockedNote(keptNote(await lockedSales().catch(() => [])));
     setCashier(next);
   }
 
@@ -516,7 +562,8 @@ export function useTill() {
   }
 
   // Handing over clears the basket too: the next person must not inherit
-  // someone else's half-finished sale.
+  // someone else's half-finished sale. Sales others locked and kept stay
+  // theirs.
   async function handOver() {
     setLockedFor(null);
     await signOutCashier();
@@ -529,7 +576,10 @@ export function useTill() {
   // person enters their own PIN. Without this the next shift is opened in
   // the last cashier's name and every sale in it says they served, which is
   // the exact confusion that putting a name on a receipt exists to prevent.
+  // Sales still kept for people who locked go too: the drawer they would
+  // have been paid into has been counted and closed.
   async function afterShiftClosed() {
+    await forgetAllLockedSales().catch(() => {});
     resetSale();
     setLastReceipt(null);
     await signOutCashier();
@@ -591,6 +641,7 @@ export function useTill() {
     signedIn,
     lockedFor,
     signedOutNote,
+    lockedNote,
     askRefund,
     decisions,
     incoming,
@@ -604,3 +655,14 @@ export function useTill() {
 }
 
 export type Till = ReturnType<typeof useTill>;
+
+// Fetches the staff list, checks whoever is signed in against it, and stops
+// keeping the locked sales of anyone no longer on the team: they can never
+// sign in to collect them.
+async function refreshTeam(onNote: (note: string | null) => void): Promise<void> {
+  await refreshRoster();
+  const roster = await getRoster();
+  if (roster.length === 0) return;
+  const left = await keepOnlyFor(new Set(roster.map((m) => m.membershipId)));
+  onNote(keptNote(left));
+}

@@ -66,6 +66,17 @@ export default function PosTerminal() {
     if (linked) setCodeInLink(linked.toUpperCase());
   }, []);
 
+  // Nothing is shown as sellable until the till knows where it stands: set
+  // up or not, stopped or not, and who is at it. It used to fall through to
+  // the selling screen for that moment after every reload.
+  if (!ready && !unavailable) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-navy px-6 text-white">
+        <p className="text-sm text-on-dark" role="status">Opening your till...</p>
+      </main>
+    );
+  }
+
   if (ready && registered === false) {
     return (
       <TerminalSetup
@@ -160,9 +171,11 @@ export default function PosTerminal() {
     return (
       <StaffPin
         businessLabel={device?.label}
-        notice={till.signedOutNote}
-        onSignedIn={(signedIn) => {
-          till.signedIn(signedIn);
+        notice={till.signedOutNote ?? till.lockedNote}
+        onSignedIn={async (signedIn) => {
+          // Settled before boot reads the device again, so a sale kept for
+          // the person who locked is not picked up twice.
+          await till.signedIn(signedIn);
           boot();
         }}
       />

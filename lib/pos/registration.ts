@@ -175,6 +175,8 @@ export async function clearRegistration(): Promise<void> {
   await setMeta("customers", undefined);
   await setMeta("refundDecisions", undefined);
   await setMeta("staffRoster", undefined);
+  // A sale kept for whoever locked the till this device was.
+  await setMeta("lockedSales", undefined);
 }
 
 export type LeaveResult = { ok: true } | { ok: false; reason: "shift_open" | "no_network" };
