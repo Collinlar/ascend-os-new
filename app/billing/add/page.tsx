@@ -325,7 +325,7 @@ function ServicePanel({
   if (have) {
     cta = <Link href="/billing" className={btn}>Manage in My Services</Link>;
   } else if (s.cta.kind === "quote" && chosen) {
-    cta = <Link href={`/billing/get/${chosen.sku}`} className={btn}>{s.ctaLabel}</Link>;
+    cta = <Link href={`/billing/get/${chosen.sku}?from=find`} className={btn}>{s.ctaLabel}</Link>;
   } else if (s.cta.kind === "ask" && chosen) {
     const rule = s.cta.rule && !request ? `?from=${s.cta.rule}` : "";
     cta = (

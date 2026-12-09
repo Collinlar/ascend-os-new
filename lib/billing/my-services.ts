@@ -152,7 +152,7 @@ export async function loadMyServices(
         state: "expiring",
         chip: daysLeft(p.until, now) <= 1 ? "Last day" : `${daysLeft(p.until, now)} days left`,
         tone: "warn",
-        action: sku ? { label: RENEW_AS[p.key] ? "Review Ascend Intelligence" : "Review renewal", href: `/billing/get/${sku}` } : use,
+        action: sku ? { label: RENEW_AS[p.key] ? "Review Ascend Intelligence" : "Review renewal", href: `/billing/get/${sku}?from=my_services` } : use,
       });
       continue;
     }

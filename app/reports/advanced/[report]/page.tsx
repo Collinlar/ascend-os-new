@@ -99,7 +99,7 @@ export default async function AdvancedReportPage({ params, searchParams }: { par
   let quoted: QuoteResult | null = null;
   if (def.released && status.kind === "ready" && !has && !todays && !waiting && access.ready && canBuy) {
     const m = await activeMembership<{ id: string; business_id: string }>(workspace.personId, "id, business_id");
-    quoted = m && m.business_id === workspace.businessId ? await openQuote(workspace.businessId, m.id, sku) : null;
+    quoted = m && m.business_id === workspace.businessId ? await openQuote(workspace.businessId, m.id, sku, "reports") : null;
   }
   const quote = quoted && quoted.ok ? quoted.quote : null;
   const bank = bankDetails();

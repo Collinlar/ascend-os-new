@@ -73,7 +73,17 @@ export function toScope(v: unknown): QuoteScope | null {
 
 export { toQuote };
 
-/** from: the offer rule that led here (K3), recorded once on a new quote. */
+/** Where a purchase started (0183, PRD section 13), from a page's `from`:
+ *  an offer rule id is "offer", a known place is itself, anything else is
+ *  "direct". Only these words are stored, never free text. */
+const ENTRIES = ["explore", "reports", "growth", "find", "my_services", "customer_return", "automation"] as const;
+export function entryFrom(from?: string): string {
+  if (from && /^[TA][0-9]{2}$/.test(from)) return "offer";
+  return from && (ENTRIES as readonly string[]).includes(from) ? from : "direct";
+}
+
+/** from: the offer rule that led here (K3), recorded once on a new quote,
+ *  or the place the purchase started. */
 export async function openQuote(businessId: string, membershipId: string, sku: string, from?: string): Promise<QuoteResult> {
   const db = supabaseServer();
   const { data, error } = await db.rpc("create_ascend_quote", {
@@ -85,5 +95,8 @@ export async function openQuote(businessId: string, membershipId: string, sku: s
     if (/function .* does not exist|Could not find the function/.test(error.message)) return { ok: false, why: "not_ready" };
     return { ok: false, why: "unavailable" };
   }
-  return { ok: true, quote: toQuote(data as Record<string, unknown>) };
+  const quote = toQuote(data as Record<string, unknown>);
+  // First touch only; before 0183 the column is missing and this is a no-op.
+  await db.from("ascend_quote").update({ entry: entryFrom(from) }).eq("id", quote.id).is("entry", null).then(() => null, () => null);
+  return { ok: true, quote };
 }

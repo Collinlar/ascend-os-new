@@ -106,7 +106,7 @@ export default async function CustomerReturnPage({ searchParams = {} }: { search
                   {d.waiting ? (
                     <Link href={`/billing/get/${d.entry.sku}`} className={btn}>Pay {d.waiting.reference}</Link>
                   ) : (
-                    <Link href={`/billing/get/${d.entry.sku}`} className={btn}>See the quote</Link>
+                    <Link href={`/billing/get/${d.entry.sku}?from=customer_return`} className={btn}>See the quote</Link>
                   )}
                   <Link href="/customers" className="tap inline-flex min-h-[44px] items-center text-[13px] font-semibold text-teal-700 hover:text-teal-800">
                     Keep following up with customers myself, free
