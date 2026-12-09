@@ -1,0 +1,146 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { ModulePage } from "@/components/shell/Module";
+import { EmptyState, secondaryAction } from "@/components/shell/Page";
+import { Card, Pill } from "@/components/billing/Parts";
+import { SetupChecklist } from "@/components/billing/SetupChecklist";
+import { ghsExact } from "@/components/commercial/Kit";
+import { MODULES, billingTabs } from "@/lib/nav/modules";
+import { currentWorkspace } from "@/lib/nav/workspace";
+import { checkPageAccess } from "@/lib/authority/page";
+import { loadPackages, packageSummary } from "@/lib/billing/package";
+import { PACK_USE, USE } from "@/lib/billing/my-services";
+import { setupChecklist } from "@/lib/billing/setup-check";
+
+export const dynamic = "force-dynamic";
+
+// My Package (Package Builder, Phase 3): one business solution, each part
+// with where it stands today (on until a date, waiting for the setup, units
+// left, Ascend's work), the setup checklist while Ascend is working, and
+// what was agreed: the quote's lines, terms and the receipt. Each part that
+// is on opens the product that runs it.
+
+const dayLabel = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { timeZone: "Africa/Accra", day: "numeric", month: "short", year: "numeric" });
+
+export default async function MyPackagePage({ params }: { params: { id: string } }) {
+  await checkPageAccess("/billing");
+  const workspace = await currentWorkspace().catch(() => null);
+  if (!workspace) {
+    return (
+      <ModulePage identity={MODULES.billing}>
+        <EmptyState title="Sign in to see this." detail="We send a code to the WhatsApp number your business is set up with." />
+      </ModulePage>
+    );
+  }
+  if (!/^[0-9a-f-]{36}$/.test(params.id)) notFound();
+  const [p] = await loadPackages(workspace.businessId, params.id);
+  if (!p) notFound();
+  const sum = packageSummary(p);
+  const checks = p.settingUp && p.request ? await setupChecklist(workspace.businessId, p.request.wants, p.request.sku).catch(() => []) : [];
+
+  return (
+    <ModulePage identity={MODULES.billing} tabs={billingTabs("/billing")}>
+      <div className="flex max-w-[780px] flex-col gap-4">
+        <Link href="/billing" className="tap inline-flex min-h-[44px] items-center self-start text-[13.5px] font-semibold text-teal-700 hover:text-teal-800">
+          Back to My Services
+        </Link>
+
+        <header className="flex flex-col gap-1.5">
+          <span className="text-[11px] font-bold uppercase tracking-eyebrow text-neutral-500">Your business solution</span>
+          <h2 className="font-heading text-[26px] font-extrabold leading-[1.15] text-ink-heading sm:text-[30px]">{p.name}</h2>
+          <span className="flex flex-wrap items-center gap-2">
+            <Pill tone={sum.tone}>{sum.chip}</Pill>
+            <span className="text-[13.5px] text-neutral-600">{sum.line}</span>
+          </span>
+        </header>
+
+        {p.request?.readyAt && !p.request.deliveredAt && (
+          <Card className="border-gold bg-gold-light">
+            <h3 className="font-heading text-[16px] font-bold text-ink-heading">Ascend has finished your setup</h3>
+            <p className="mt-1 text-[13.5px] text-ink">Check what was done. When you accept it, the parts that wait for your setup start that day.</p>
+            <Link href={`/billing/ask/${p.request.sku}`} className={`${secondaryAction} mt-3`}>
+              Check and accept my setup
+            </Link>
+          </Card>
+        )}
+
+        <Card className="!px-0 !py-0 overflow-hidden">
+          <h3 className="px-[18px] pb-3 pt-4 font-heading text-[17px] font-bold text-ink-heading sm:px-5">What is in it</h3>
+          {p.parts.map((x, k) => {
+            const use = x.on ? (x.kind === "pass" && x.productSetKey ? USE[x.productSetKey] : x.kind === "pack" && x.capability ? PACK_USE[x.capability] : null) ?? null : null;
+            return (
+              <div key={k} className="flex flex-col gap-2 border-t border-neutral-100 px-[18px] py-3.5 sm:flex-row sm:items-center sm:gap-4 sm:px-5">
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="flex flex-wrap items-center gap-2">
+                    <span className="text-[14.5px] font-bold text-ink">{x.label}</span>
+                    <Pill tone={x.tone}>{x.chip}</Pill>
+                  </span>
+                  <span className="text-[13px] leading-snug text-neutral-600">{x.line}</span>
+                </span>
+                {use && (
+                  <Link href={use.href} className="tap inline-flex min-h-[44px] flex-none items-center self-start text-[13.5px] font-bold text-teal-700 hover:text-teal-800 sm:self-center">
+                    Use now
+                  </Link>
+                )}
+              </div>
+            );
+          })}
+        </Card>
+
+        {checks.length > 0 && (
+          <Card>
+            <h3 className="font-heading text-[16px] font-bold text-ink-heading">Your setup so far</h3>
+            <p className="mb-3 mt-1 text-[13px] text-neutral-600">Read from your business as it is now.</p>
+            <SetupChecklist items={checks} />
+            {p.request && (
+              <Link href={`/billing/ask/${p.request.sku}`} className="tap mt-2 inline-flex min-h-[44px] items-center text-[13.5px] font-bold text-teal-700 hover:text-teal-800">
+                Open your setup request {p.request.reference}
+              </Link>
+            )}
+          </Card>
+        )}
+
+        {p.quote && (
+          <details className="group rounded-[20px] border border-line-brand bg-white">
+            <summary className="tap flex min-h-[52px] cursor-pointer list-none items-center justify-between gap-3 px-[18px] text-[14px] font-bold text-ink sm:px-5">
+              <span>What you agreed to, quote {p.quote.reference}</span>
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="flex-none transition-transform group-open:rotate-90 motion-reduce:transition-none">
+                <path d="m9 18 6-6-6-6" />
+              </svg>
+            </summary>
+            <div className="flex flex-col gap-3 border-t border-neutral-100 px-[18px] py-4 sm:px-5">
+              <ul className="flex flex-col gap-1.5">
+                {p.quote.lines.map((l, k) => (
+                  <li key={k} className="flex items-baseline justify-between gap-3 text-[13.5px]">
+                    <span className="min-w-0">
+                      <span className="text-ink">{l.label}</span>
+                      {l.detail && <span className="block text-[12.5px] text-neutral-600">{l.detail}</span>}
+                    </span>
+                    <span className="num flex-none text-ink">{ghsExact(l.amount)}</span>
+                  </li>
+                ))}
+                <li className="flex items-baseline justify-between gap-3 border-t border-neutral-100 pt-2 text-[14px] font-bold">
+                  <span className="text-ink">Paid{p.paidAt ? ` on ${dayLabel(p.paidAt)}` : ""}</span>
+                  <span className="num text-ink">{ghsExact(p.amount)}</span>
+                </li>
+              </ul>
+              {p.quote.estimate && <p className="text-[13px] text-neutral-600">Estimate: {p.quote.estimate}</p>}
+              {p.quote.excluded.length > 0 && <p className="text-[13px] text-neutral-600">Not included: {p.quote.excluded.join(", ")}.</p>}
+              {p.quote.ownerProvides.length > 0 && <p className="text-[13px] text-neutral-600">You provide: {p.quote.ownerProvides.join(", ")}.</p>}
+              {p.quote.terms.length > 0 && (
+                <ul className="flex list-disc flex-col gap-1 pl-5 text-[12.5px] text-neutral-600">
+                  {p.quote.terms.map((t, k) => (
+                    <li key={k}>{t}</li>
+                  ))}
+                </ul>
+              )}
+              <Link href={`/billing/receipt/${p.orderId}`} className="tap inline-flex min-h-[44px] items-center self-start text-[13.5px] font-bold text-teal-700 hover:text-teal-800">
+                See the receipt {p.orderReference}
+              </Link>
+            </div>
+          </details>
+        )}
+      </div>
+    </ModulePage>
+  );
+}

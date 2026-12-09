@@ -8,6 +8,7 @@ import { checkPageAccess } from "@/lib/authority/page";
 import { ascendWhatsApp, ghs, loadBilling } from "@/lib/billing/load";
 import { loadAccess } from "@/lib/reports/advanced";
 import { supabaseServer } from "@/lib/supabase";
+import { loadPackages } from "@/lib/billing/package";
 
 export const dynamic = "force-dynamic";
 
@@ -27,6 +28,8 @@ interface Proposition {
   price: string;
   /** Already covered by something the business has. */
   included: boolean;
+  /** Covered by a business solution (Package Builder, Phase 3). */
+  inPackage?: boolean;
   /** A free step comes first, and nothing is sold until it is done. */
   prerequisite?: string;
   action: { label: string; href: string };
@@ -42,7 +45,7 @@ export default async function ExplorePage() {
       </ModulePage>
     );
   }
-  const [d, access, intel, auto, autoHeld] = await Promise.all([
+  const [d, access, intel, auto, autoHeld, pkgs] = await Promise.all([
     loadBilling(workspace.businessId),
     loadAccess(workspace.businessId),
     supabaseServer().from("price_book_entry").select("amount, duration_days, offer_mode").eq("sku", "intelligence_30d").eq("country_code", "GH").eq("active", true).maybeSingle(),
@@ -54,7 +57,9 @@ export default async function ExplorePage() {
       .eq("product_set_key", "automation")
       .in("status", ["active", "grace"])
       .gt("expires_at", new Date().toISOString()),
+    loadPackages(workspace.businessId).catch(() => []),
   ]);
+  const pkgSets = new Set(pkgs.flatMap((p) => p.setsOn));
 
   const items: Proposition[] = [];
 
@@ -86,6 +91,7 @@ export default async function ExplorePage() {
           ? `Reports from ${ghs(access.prices.single)} each`
           : "",
       included: !!access.pass?.covers.all,
+      inPackage: !!access.pass?.covers.all && pkgSets.has("intelligence"),
       action: access.pass?.covers.all ? { label: "Use now", href: "/reports" } : { label: "Explore Intelligence", href: pass ? "/billing/get/intelligence_30d?from=explore" : "/reports" },
     });
   }
@@ -101,6 +107,7 @@ export default async function ExplorePage() {
     line: "Let Ascend take care of the routine, while you stay in control.",
     price: autoPass ? `${ghs(Number(autoPass.amount))} for ${autoPass.duration_days ?? 30} days. Reminders stay free.` : "Invoice and booking reminders are free.",
     included: autoHolds,
+    inPackage: autoHolds && pkgSets.has("automation"),
     action: { label: autoHolds ? "Use now" : "Explore Automation", href: "/automation" },
   });
 
@@ -126,7 +133,7 @@ export default async function ExplorePage() {
               <div className="flex flex-none flex-col gap-2 md:w-[230px] md:items-end">
                 {p.included ? (
                   <span className="self-start md:self-end">
-                    <Pill tone="ok">Included in your purchase</Pill>
+                    <Pill tone="ok">{p.inPackage ? "Included in your package" : "Included in your purchase"}</Pill>
                   </span>
                 ) : (
                   p.price && !p.prerequisite && <span className="text-[13.5px] font-semibold text-ink md:text-right">{p.price}</span>

@@ -9,6 +9,7 @@ import { supabaseServer } from "@/lib/supabase";
 export type PackCapability = "smart_setup" | "whatsapp_sends" | "sms_sends" | "report_run" | "review_run" | "bulk_setup" | "win_back_sends";
 
 export interface PackSummary {
+  id?: string;
   capability: PackCapability;
   name: string;
   units: number;
@@ -51,6 +52,7 @@ export async function loadPacks(businessId: string): Promise<PackSummary[]> {
   const net = new Map<string, number>();
   for (const u of (used ?? []) as Array<{ pack_id: string; units: number }>) net.set(u.pack_id, (net.get(u.pack_id) ?? 0) + Number(u.units));
   return (packs as Array<Record<string, unknown>>).map((p) => ({
+    id: p.id as string,
     capability: p.capability as PackCapability,
     name: p.name as string,
     units: Number(p.units),

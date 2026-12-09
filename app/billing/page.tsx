@@ -11,6 +11,7 @@ import { loadBilling } from "@/lib/billing/load";
 import { loadSetupRequests } from "@/lib/billing/setup";
 import { loadPacks } from "@/lib/billing/packs";
 import { loadMyServices, type ServiceRow } from "@/lib/billing/my-services";
+import { loadPackages } from "@/lib/billing/package";
 
 export const dynamic = "force-dynamic";
 
@@ -56,16 +57,19 @@ export default async function BillingPage() {
       </ModulePage>
     );
   }
-  const [d, packs, requests] = await Promise.all([
+  const [d, packs, requests, pkgs] = await Promise.all([
     loadBilling(workspace.businessId),
     loadPacks(workspace.businessId).catch(() => []),
     loadSetupRequests(workspace.businessId).catch(() => null),
+    loadPackages(workspace.businessId).catch(() => []),
   ]);
-  const mine = await loadMyServices(workspace.businessId, d, packs, requests ?? []);
-  // The owner's own steps first: approvals, then payments, then the rest.
+  const mine = await loadMyServices(workspace.businessId, d, packs, requests ?? [], pkgs);
+  // A business solution first, then the owner's own steps (approvals,
+  // then payments), then the rest.
+  const pkg = mine.active.filter((r) => r.state === "package");
   const first = mine.active.filter((r) => r.state === "awaiting_approval" || r.state === "expiring");
-  const rest = mine.active.filter((r) => r.state !== "awaiting_approval" && r.state !== "expiring");
-  const ordered = [...first, ...rest];
+  const rest = mine.active.filter((r) => r.state !== "package" && r.state !== "awaiting_approval" && r.state !== "expiring");
+  const ordered = [...pkg, ...first, ...rest];
   const own = d.balance.available;
 
   return (

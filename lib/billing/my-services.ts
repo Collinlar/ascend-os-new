@@ -12,6 +12,7 @@ import { supabaseServer } from "@/lib/supabase";
 import { ghs, type BillingData } from "@/lib/billing/load";
 import { packState, packUnit, type PackSummary } from "@/lib/billing/packs";
 import { requestState, type SetupRequest } from "@/lib/billing/setup";
+import { packageSummary, type BusinessPackage } from "@/lib/billing/package";
 
 export type RowState =
   | "active_pass"
@@ -21,6 +22,7 @@ export type RowState =
   | "awaiting_approval"
   | "expiring"
   | "requested"
+  | "package"
   | "expired";
 
 export interface ServiceRow {
@@ -47,7 +49,7 @@ const DAY = 864e5;
 const dayLabel = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { timeZone: "Africa/Accra", day: "numeric", month: "short", year: "numeric" });
 
 /** Where each bought service is used. The product runs it; Billing only lists it. */
-const USE: Record<string, { label: string; href: string }> = {
+export const USE: Record<string, { label: string; href: string }> = {
   intelligence: { label: "Open Reports", href: "/reports" },
   reports_all: { label: "Open Reports", href: "/reports" },
   reports_sales_stock: { label: "Open Reports", href: "/reports" },
@@ -62,7 +64,7 @@ const USE: Record<string, { label: string; href: string }> = {
   readiness: { label: "Open Readiness", href: "/readiness" },
 };
 
-const PACK_USE: Record<string, { label: string; href: string }> = {
+export const PACK_USE: Record<string, { label: string; href: string }> = {
   smart_setup: { label: "Add products from photos", href: "/products/add" },
   bulk_setup: { label: "Open Products and setup", href: "/products/setup" },
   report_run: { label: "Open Reports", href: "/reports" },
@@ -88,9 +90,29 @@ export async function loadMyServices(
   d: BillingData,
   packs: PackSummary[],
   requests: SetupRequest[],
+  pkgs: BusinessPackage[] = [],
 ): Promise<MyServices> {
   const now = Date.now();
   const active: ServiceRow[] = [];
+
+  // A business solution (Package Builder, Phase 3) first: one row for the
+  // whole package, and its parts are not listed again below.
+  const pkgOrders = new Set(pkgs.map((p) => p.orderId));
+  const pkgSets = new Set(pkgs.flatMap((p) => p.setsOn));
+  const pkgPacks = new Set(pkgs.flatMap((p) => p.packIds));
+  for (const p of pkgs) {
+    const s = packageSummary(p);
+    if (s.chip === "Ended") continue;
+    active.push({
+      key: `package-${p.orderId}`,
+      name: `Your business solution · ${p.name}`,
+      line: s.line,
+      state: "package",
+      chip: s.chip,
+      tone: s.tone,
+      action: { label: "View package", href: `/billing/package/${p.orderId}` },
+    });
+  }
   // Sales & Stock and Complete are no longer sold (0181): an ending one is
   // renewed as Ascend Intelligence, which covers everything they did.
   const RENEW_AS: Record<string, string> = { reports_all: "intelligence", reports_sales_stock: "intelligence" };
@@ -121,13 +143,14 @@ export async function loadMyServices(
       state: "pending_funding",
       chip: "Payment pending",
       tone: "info",
-      action: o.sku ? { label: "Check payment status", href: `/billing/get/${o.sku}` } : null,
+      // A package quote is paid on its setup request, not on an offer page.
+      action: o.sku && o.sku !== "managed_package" ? { label: "Check payment status", href: `/billing/get/${o.sku}` } : null,
       sku: o.sku,
     });
   }
 
   // Paid and being set up by Ascend.
-  for (const o of d.orders.filter((x) => x.kind === "purchase" && x.status === "paid" && x.deliveryStatus === "preparing")) {
+  for (const o of d.orders.filter((x) => x.kind === "purchase" && x.status === "paid" && x.deliveryStatus === "preparing" && !pkgOrders.has(x.id))) {
     active.push({
       key: `preparing-${o.id}`,
       name: o.description,
@@ -143,6 +166,7 @@ export async function loadMyServices(
   // Passes and yearly services in force: the soonest to end first.
   const held = [...d.paid].sort((a, b) => (a.until ?? "9999").localeCompare(b.until ?? "9999"));
   for (const p of held) {
+    if (pkgSets.has(p.key)) continue;
     const use = USE[p.key] ?? null;
     if (p.until && ending(p.until, daysOf(p.key), now)) {
       const sku = skuOf(RENEW_AS[p.key] ?? p.key);
@@ -172,6 +196,7 @@ export async function loadMyServices(
   // Counted capacity with units left. The free first ten shows while it has any.
   for (const [i, p] of packs.map((x, n) => [n, x] as const)) {
     if (p.left <= 0) continue;
+    if (p.id && pkgPacks.has(p.id)) continue;
     if (p.expiresAt && new Date(p.expiresAt).getTime() <= now) continue;
     const [one, many] = packUnit(p.capability);
     const st = packState(p);
@@ -202,7 +227,7 @@ export async function loadMyServices(
   // Requests to Ascend still moving: open, or accepted and not delivered.
   const nameOfSku = (sku: string) => d.offers.find((o) => o.sku === sku)?.name ?? "Your request";
   for (const r of requests.filter(
-    (x) => x.status === "new" || x.status === "quoted" || (x.status === "accepted" && x.order?.status !== "cancelled" && x.order?.deliveryStatus !== "delivered"),
+    (x) => x.status === "new" || x.status === "quoted" || (x.status === "accepted" && x.order?.status !== "cancelled" && x.order?.deliveryStatus !== "delivered" && !(x.order && pkgOrders.has(x.order.id))),
   )) {
     const st = requestState(r);
     active.push({
