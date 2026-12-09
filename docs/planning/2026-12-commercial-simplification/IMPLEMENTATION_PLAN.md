@@ -195,8 +195,8 @@ Each phase gets a phone walkthrough in `docs/checks/`, like the places and tills
 | D1 | Intelligence scope and price for the pilot: GHS 60 including Stock Watch and Business Pulse and the Decision Review, or a narrower scope at 60? | Today that value costs GHS 155. Without an answer `intelligence_30d` stays `coming` and Phase 4 shows the pass but cannot sell it |
 | D2 | Do Sales & Stock (35) and Complete (80) stop selling the day Intelligence sells? | Sets when they go `legacy_owned_only` |
 | D3 | Explore at `/explore` (my proposal) or under `/billing/explore`? | Route and redirects |
-| D4 | Should the Finance tab show recorded expenses now, given few businesses record them? | New reader and an empty-state design |
-| D5 | Pilot by flag per business, or switch everyone at once? Ascend is early; a holdout may not have the numbers to read | Flag design in Phase 2 |
+| D4 | Should the Finance tab show recorded expenses now, given few businesses record them? | New reader and an empty-state design. **Decided 9 Dec 2026: yes.** Built in commit 162e1a6 (Money spent on the Finance tab) |
+| D5 | Pilot by flag per business, or switch everyone at once? Ascend is early; a holdout may not have the numbers to read | Flag design in Phase 2. **Closed by Collins 9 Dec 2026: no flag.** The new experience went live for everyone, so a flag has nothing to switch back to; the offers_v1 holdout (0183) stays the only split |
 | D6 | Approve the Phase 1 job mapping table above | Drives dedupe and Explore |
 
 ---
