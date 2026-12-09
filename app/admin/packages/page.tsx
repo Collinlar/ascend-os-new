@@ -1,0 +1,192 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { currentAdmin } from "@/lib/auth/admin";
+import { supabaseServer } from "@/lib/supabase";
+import { EmptyState, PageHeader, PageShell, Panel } from "@/components/shell/Page";
+import { PackageEditor, VersionAction, type Saleable } from "@/components/admin/PackageDesk";
+import { ghsText, partSummary, toVersion, type PackageVersion } from "@/lib/billing/packages";
+
+export const dynamic = "force-dynamic";
+
+// Business solutions (Package Builder, Phase 2, 0186): each package and
+// its versions. A version is drafted from what Ascend sells today, then
+// approved once; an approved version never changes, so an edit is a new
+// draft. Approving retires the version before it. Quoting happens on the
+// setup desk, for the business in front of you.
+
+const PACK_KEYS = ["smart_setup", "whatsapp_sends", "sms_sends", "report_run", "review_run", "bulk_setup", "win_back_sends"];
+const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { timeZone: "Africa/Accra", day: "numeric", month: "short", year: "numeric" });
+
+export default async function AdminPackages() {
+  const admin = await currentAdmin();
+  if (!admin) notFound();
+  const db = supabaseServer();
+  const [templates, versions, entries, quotes, admins] = await Promise.all([
+    db.from("package_template").select("key, name, description, created_at").order("created_at").limit(200),
+    db.from("package_version").select("*").order("version", { ascending: false }).limit(1000),
+    db.from("price_book_entry").select("sku, name, kind, amount, duration_days, capacity, product_set_key").eq("country_code", "GH").eq("active", true).eq("offer_mode", "buy").order("sort").limit(500),
+    db.from("ascend_quote").select("package_version_id, status, order_id").not("package_version_id", "is", null).limit(5000),
+    db.from("platform_admin").select("person_id").eq("role", "admin").is("revoked_at", null).limit(50),
+  ]);
+  if (templates.error || versions.error) {
+    return (
+      <PageShell>
+        <PageHeader title="Packages" intro="Business solutions Ascend prepares and quotes for one business at a time." />
+        <EmptyState title="This needs the package update (0186)." detail="Packages start once it has run." />
+      </PageShell>
+    );
+  }
+
+  const saleable: Saleable[] = [];
+  for (const e of (entries.data ?? []) as Array<Record<string, unknown>>) {
+    if (e.kind === "duration_pass" && e.product_set_key && e.duration_days) {
+      saleable.push({ sku: e.sku as string, name: e.name as string, kind: "pass", amount: Number(e.amount), durationDays: Number(e.duration_days), units: null });
+    } else if (e.kind === "capacity" && e.capacity && typeof e.capacity === "object") {
+      const cap = e.capacity as Record<string, number>;
+      const k = PACK_KEYS.find((x) => Number(cap[x]) > 0);
+      if (k) saleable.push({ sku: e.sku as string, name: e.name as string, kind: "pack", amount: Number(e.amount), durationDays: e.duration_days ? Number(e.duration_days) : null, units: Number(cap[k]) });
+    }
+  }
+
+  const names = new Map(((templates.data ?? []) as Array<{ key: string; name: string }>).map((t) => [t.key, t.name]));
+  const all: PackageVersion[] = ((versions.data ?? []) as Array<Record<string, unknown>>).map((r) => toVersion(r, names.get(r.template_key as string) ?? (r.template_key as string)));
+  const quoteRows = (quotes.data ?? []) as Array<{ package_version_id: string; order_id: string | null }>;
+  const orderIds = quoteRows.map((q) => q.order_id).filter((x): x is string => !!x);
+  const { data: orders } = orderIds.length ? await db.from("ascend_order").select("id").in("id", orderIds).eq("status", "paid") : { data: [] as Array<{ id: string }> };
+  const paidIds = new Set(((orders ?? []) as Array<{ id: string }>).map((o) => o.id));
+  const sold = new Map<string, { quoted: number; paid: number }>();
+  for (const q of quoteRows) {
+    const s = sold.get(q.package_version_id) ?? { quoted: 0, paid: 0 };
+    s.quoted += 1;
+    if (q.order_id && paidIds.has(q.order_id)) s.paid += 1;
+    sold.set(q.package_version_id, s);
+  }
+  const twoAdmins = (admins.data ?? []).length > 1;
+  const canChange = admin.role === "admin";
+  const tpl = (templates.data ?? []) as Array<{ key: string; name: string; description: string | null }>;
+
+  const startFrom = (v: PackageVersion, keepId: boolean) => ({
+    versionId: keepId ? v.id : undefined,
+    templateKey: v.templateKey,
+    name: v.name,
+    parts: v.parts.map((p) => ({ kind: p.kind, sku: p.sku, starts: p.starts, quantity: p.quantity, label: p.label, listAmount: p.listAmount, detail: p.detail })),
+    floorAmount: v.floorAmount,
+    startWithinDays: v.startWithinDays,
+    terms: v.terms,
+  });
+
+  return (
+    <PageShell>
+      <PageHeader
+        title="Packages"
+        intro="Business solutions Ascend prepares for one business at a time. Build a package from what Ascend sells today, approve it once, then quote it on the setup desk. Every part switches on by itself when the owner pays; nobody grants anything by hand."
+      />
+      <div className="flex flex-col gap-4">
+        {canChange && (
+          <Panel>
+            <div className="flex flex-col gap-2 px-5 py-4">
+              <h2 className="font-heading text-base font-bold text-ink-heading">A new package</h2>
+              <p className="text-[12.5px] text-neutral-600">
+                {twoAdmins ? "Another admin approves it before it can be quoted." : "You are the only admin, so you approve your own drafts. Once a second admin joins, the person who drafts cannot approve."}
+              </p>
+              <PackageEditor saleable={saleable} newTemplate label="Draft a new package" />
+            </div>
+          </Panel>
+        )}
+
+        {tpl.length === 0 ? (
+          <EmptyState title="No packages yet." detail="Draft one above. It is quoted on the setup desk once approved." />
+        ) : (
+          tpl.map((t) => {
+            const vs = all.filter((v) => v.templateKey === t.key);
+            const approved = vs.find((v) => v.status === "approved") ?? null;
+            const draft = vs.find((v) => v.status === "draft") ?? null;
+            const latest = draft ?? approved ?? vs[0] ?? null;
+            return (
+              <Panel key={t.key}>
+                <div className="flex flex-col gap-1 px-5 pb-2 pt-4">
+                  <h2 className="flex flex-wrap items-baseline gap-x-2 font-heading text-base font-bold text-ink-heading">
+                    {t.name}
+                    <span className="font-mono text-[12px] font-normal text-neutral-500">{t.key}</span>
+                  </h2>
+                  {t.description && <p className="text-[12.5px] text-neutral-600">{t.description}</p>}
+                  <p className="text-[12.5px] font-semibold text-ink">
+                    {approved ? `Version ${approved.version} can be quoted` : "Nothing approved yet, so it cannot be quoted"}
+                    {draft ? ` · version ${draft.version} is a draft` : ""}
+                  </p>
+                </div>
+                {vs.map((v) => {
+                  const s = sold.get(v.id);
+                  return (
+                    <div key={v.id} className="flex flex-col gap-2 border-t border-neutral-100 px-5 py-3">
+                      <span className="flex flex-wrap items-baseline gap-x-2">
+                        <span className="text-[14px] font-semibold text-ink">Version {v.version}</span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                            v.status === "approved" ? "bg-teal-light text-teal-800" : v.status === "draft" ? "bg-gold-light text-gold-ink" : "bg-neutral-100 text-neutral-600"
+                          }`}
+                        >
+                          {v.status === "approved" ? "Approved" : v.status === "draft" ? "Draft" : "Retired"}
+                        </span>
+                        <span className="num text-[13px] text-ink">
+                          List {ghsText(v.listAmount)} · lowest {ghsText(v.floorAmount)}
+                        </span>
+                      </span>
+                      <ul className="flex flex-col gap-1">
+                        {v.parts.map((p, k) => (
+                          <li key={k} className="flex items-baseline justify-between gap-3 text-[13px]">
+                            <span className="min-w-0">
+                              <span className="text-ink">{p.label}</span>
+                              <span className="block text-[12px] text-neutral-600">{p.detail ?? partSummary(p)}</span>
+                            </span>
+                            <span className="num shrink-0 text-neutral-600">{ghsText(p.listAmount)}</span>
+                          </li>
+                        ))}
+                      </ul>
+                      <span className="text-[12px] text-neutral-600">
+                        {v.parts.some((p) => p.starts === "go_live") ? `Parts that wait for the setup start within ${v.startWithinDays} days of payment. ` : ""}
+                        {v.approvedAt ? `Approved ${day(v.approvedAt)}. ` : ""}
+                        {s ? `Quoted ${s.quoted} time${s.quoted === 1 ? "" : "s"}, paid ${s.paid}.` : "Not quoted yet."}
+                      </span>
+                      {v.terms.length > 0 && <span className="text-[12px] text-neutral-600">Terms: {v.terms.join(" · ")}</span>}
+                      {canChange && v.status === "draft" && (
+                        <div className="flex flex-col gap-2">
+                          {twoAdmins && v.draftedBy === admin.personId ? (
+                            <span className="text-[12.5px] text-neutral-600">You drafted this, so another admin approves it.</span>
+                          ) : (
+                            <VersionAction
+                              versionId={v.id}
+                              action="approve"
+                              label="Approve this version"
+                              warn={approved ? `Version ${approved.version} stops being quoted. Quotes already sent on it are kept.` : "Once approved, it never changes."}
+                            />
+                          )}
+                          <PackageEditor saleable={saleable} start={startFrom(v, true)} label="Change this draft" />
+                        </div>
+                      )}
+                      {canChange && v.status === "approved" && (
+                        <div className="flex flex-col gap-2">
+                          {!draft && <PackageEditor saleable={saleable} start={startFrom(v, false)} label="Make a new draft from it" />}
+                          <VersionAction versionId={v.id} action="retire" label="Stop quoting it" warn="Nothing already sold changes. It can no longer be quoted until a new version is approved." />
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+                {canChange && !latest && <div className="px-5 pb-4"><PackageEditor saleable={saleable} start={{ templateKey: t.key, name: t.name, parts: [], floorAmount: 0, startWithinDays: 60, terms: [] }} label="Draft a version" /></div>}
+                {canChange && latest?.status === "retired" && (
+                  <div className="border-t border-neutral-100 px-5 py-3">
+                    <PackageEditor saleable={saleable} start={startFrom(latest, false)} label="Make a new draft from the last version" />
+                  </div>
+                )}
+              </Panel>
+            );
+          })
+        )}
+        <p className="px-1 text-[12.5px] text-neutral-600">
+          Quote an approved package on the <Link href="/admin/setup" className="font-semibold text-teal-700 underline underline-offset-2">setup desk</Link>, against the business&apos;s request.
+        </p>
+      </div>
+    </PageShell>
+  );
+}

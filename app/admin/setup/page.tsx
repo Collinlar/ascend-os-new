@@ -5,6 +5,8 @@ import { supabaseServer } from "@/lib/supabase";
 import { EmptyState, PageHeader, PageShell, Panel } from "@/components/shell/Page";
 import { DeclineRequest, MarkReady, ProposeOperator, QuoteWriter, WithdrawOperator } from "@/components/admin/SetupDesk";
 import { SetupChecklist } from "@/components/billing/SetupChecklist";
+import { PackageQuoter } from "@/components/admin/PackageDesk";
+import { toVersion, type Holding, type PackageVersion } from "@/lib/billing/packages";
 import { setupChecklist, type CheckItem } from "@/lib/billing/setup-check";
 import { ghs } from "@/lib/billing/load";
 import {
@@ -120,6 +122,47 @@ export default async function AdminSetup() {
       name: `${x.display_name}, partner ${x.agent_code}, ${x.territory}`,
     })),
   ];
+  // Business solutions (0186): approved packages to quote, what each
+  // business already holds (a pass held for the whole term is left out),
+  // and what each paid package switched on.
+  const [pkgVersions, holdingRows, lineRows] = await Promise.all([
+    db.from("package_version").select("*, template:template_key(name)").eq("status", "approved").limit(100),
+    openRows.length
+      ? db.from("entitlement").select("business_id, product_set_key, expires_at").in("business_id", Array.from(new Set(openRows.map((r) => r.businessId)))).in("status", ["active", "grace"]).limit(2000)
+      : Promise.resolve({ data: [] as Array<Record<string, unknown>>, error: null }),
+    paidRows.length
+      ? db.from("package_line").select("order_id, line_no, kind, label, status, start_by").in("order_id", paidRows.map((r) => r.order?.id).filter((x): x is string => !!x)).order("line_no").limit(500)
+      : Promise.resolve({ data: [] as Array<Record<string, unknown>>, error: null }),
+  ]);
+  const packages: PackageVersion[] = pkgVersions.error
+    ? []
+    : ((pkgVersions.data ?? []) as Array<Record<string, unknown>>).map((r) => toVersion(r, (r.template as { name: string } | null)?.name ?? (r.template_key as string)));
+  const holdings = new Map<string, Holding>();
+  for (const e of (holdingRows.data ?? []) as Array<{ business_id: string; product_set_key: string; expires_at: string | null }>) {
+    if (e.expires_at && new Date(e.expires_at).getTime() <= Date.now()) continue;
+    const h = holdings.get(e.business_id) ?? {};
+    const prev = h[e.product_set_key];
+    // The furthest end wins; no end beats any date.
+    if (prev === undefined || (prev !== null && (e.expires_at === null || e.expires_at > prev))) h[e.product_set_key] = e.expires_at;
+    holdings.set(e.business_id, h);
+  }
+  const partsByOrder = new Map<string, Array<{ label: string; status: string; startBy: string | null }>>();
+  for (const l of (lineRows.error ? [] : lineRows.data ?? []) as Array<Record<string, unknown>>) {
+    const list = partsByOrder.get(l.order_id as string) ?? [];
+    list.push({ label: l.label as string, status: l.status as string, startBy: (l.start_by as string) ?? null });
+    partsByOrder.set(l.order_id as string, list);
+  }
+  const partState = (x: { status: string; startBy: string | null }) =>
+    x.status === "active"
+      ? "on"
+      : x.status === "waiting"
+        ? `starts when the owner accepts, or ${x.startBy ? day(x.startBy) : "later"} at the latest`
+        : x.status === "to_do"
+          ? "to do"
+          : x.status === "done"
+            ? "done"
+            : "cancelled";
+
   const toQuote = openRows.filter((r) => r.status === "new");
   const quoted = openRows.filter((r) => r.status === "quoted");
   const canChange = admin.role === "admin";
@@ -161,6 +204,7 @@ export default async function AdminSetup() {
                 {canChange && (
                   <div className="mt-1 flex flex-col gap-2">
                     <QuoteWriter requestId={r.id} firstLine={{ label: r.offerName, amount: r.offerAmount }} />
+                    <PackageQuoter requestId={r.id} businessId={r.businessId} versions={packages} held={holdings.get(r.businessId) ?? {}} />
                     <DeclineRequest requestId={r.id} />
                   </div>
                 )}
@@ -188,6 +232,7 @@ export default async function AdminSetup() {
                   {canChange && (
                     <div className="mt-1 flex flex-col gap-2">
                       <QuoteWriter requestId={r.id} firstLine={{ label: r.offerName, amount: r.quote?.amount ?? r.offerAmount }} requote />
+                      <PackageQuoter requestId={r.id} businessId={r.businessId} versions={packages} held={holdings.get(r.businessId) ?? {}} requote />
                       <DeclineRequest requestId={r.id} />
                     </div>
                   )}
@@ -246,6 +291,16 @@ export default async function AdminSetup() {
                   {r.sku === "setup_migration" && (
                     <span className="text-[12.5px] text-neutral-600">The operator brings the records in with Products, Import a spreadsheet: checked first, never merged by name, undone until anything sells.</span>
                   )}
+                  {r.order && partsByOrder.has(r.order.id) && (
+                    <ul className="flex flex-col gap-0.5 rounded-[10px] bg-neutral-50 px-3 py-2">
+                      <li className="text-[11px] font-bold uppercase tracking-[0.18em] text-neutral-500">Package parts</li>
+                      {(partsByOrder.get(r.order.id) ?? []).map((x, k) => (
+                        <li key={k} className="text-[13px] text-ink">
+                          {x.label} <span className="text-neutral-600">· {partState(x)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                   <SetupChecklist items={checks.get(r.id) ?? []} />
                   {canChange && !r.readyAt && <MarkReady requestId={r.id} again={!!r.correctionAt} />}
                   {canChange && !assignError && a?.state === "proposed" && <WithdrawOperator assignmentId={a.id} />}
@@ -267,7 +322,7 @@ export default async function AdminSetup() {
                 <span className="text-[12.5px] text-neutral-600">
                   {r.status === "accepted"
                     ? `Accepted${r.quote ? `, ${ghs(r.quote.amount)}` : ""} · ${
-                        r.order?.status === "waiting" ? "waiting for payment" : r.deliveredAt ? `accepted by the owner ${day(r.deliveredAt)}` : r.order?.deliveryStatus === "delivered" ? "delivered" : r.order?.status === "cancelled" ? "order cancelled" : "paid, Ascend is preparing it"
+                        r.order?.status === "waiting" ? "waiting for payment" : r.deliveredAt ? `accepted by the owner ${day(r.deliveredAt)}` : r.order?.deliveryStatus === "delivered" ? "delivered" : r.order?.status === "cancelled" ? "order cancelled" : r.order?.deliveryStatus === "running" ? "paid, every part switched on" : "paid, Ascend is preparing it"
                       }`
                     : r.status === "declined"
                       ? `Declined: ${r.declineReason ?? ""}`

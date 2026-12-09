@@ -1,0 +1,460 @@
+"use client";
+
+// Business solutions in Control Center (Package Builder, Phase 2, 0186):
+// drafting a package from what Ascend sells today, approving or retiring a
+// version, and quoting an approved version on a business's setup request.
+// Totals and floors shown here are worked out the way the database works
+// them out; the database checks them again when the quote is written.
+
+import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { coveredUntil, floorFor, ghsText, partSummary, type Holding, type PackageVersion } from "@/lib/billing/packages";
+
+async function post(body: Record<string, unknown>) {
+  try {
+    const r = await fetch("/api/admin/packages", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    return { ok: r.ok, data: (await r.json().catch(() => ({}))) as Record<string, unknown> };
+  } catch {
+    return { ok: false, data: { error: "We could not reach the server. Try again." } as Record<string, unknown> };
+  }
+}
+
+const input = "min-h-[44px] w-full rounded-[10px] border border-neutral-300 bg-white px-3 text-[16px] text-ink focus:border-teal-700 focus:outline-none sm:text-[15px]";
+const quiet = "tap inline-flex min-h-[44px] items-center justify-center rounded-control border border-line-brand bg-white px-3 text-[13px] font-bold text-teal-800 disabled:opacity-60";
+const strong = "tap inline-flex min-h-[44px] items-center justify-center rounded-control bg-teal-700 px-4 text-[13.5px] font-bold text-white hover:bg-teal-800 disabled:opacity-60";
+const plain = "tap min-h-[44px] px-2 text-[13px] font-semibold text-neutral-600";
+const lines = (t: string) => t.split("\n").map((s) => s.trim()).filter(Boolean);
+const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { timeZone: "Africa/Accra", day: "numeric", month: "short", year: "numeric" });
+
+/** Something on sale that can go in a package. */
+export interface Saleable {
+  sku: string;
+  name: string;
+  kind: "pass" | "pack";
+  amount: number;
+  durationDays: number | null;
+  units: number | null;
+}
+
+interface Row {
+  kind: "pass" | "pack" | "work";
+  sku: string;
+  starts: "payment" | "go_live";
+  quantity: string;
+  label: string;
+  amount: string;
+  detail: string;
+}
+
+export interface EditorStart {
+  versionId?: string;
+  templateKey: string;
+  name: string;
+  description?: string;
+  parts: Array<{ kind: "pass" | "pack" | "work"; sku: string | null; starts: "payment" | "go_live"; quantity: number; label: string; listAmount: number; detail: string | null }>;
+  floorAmount: number;
+  startWithinDays: number;
+  terms: string[];
+}
+
+export function PackageEditor({ saleable, start, newTemplate = false, label }: { saleable: Saleable[]; start?: EditorStart; newTemplate?: boolean; label: string }) {
+  const router = useRouter();
+  const passes = saleable.filter((s) => s.kind === "pass");
+  const packs = saleable.filter((s) => s.kind === "pack");
+  const bySku = new Map(saleable.map((s) => [s.sku, s]));
+  const [open, setOpen] = useState(false);
+  const [key, setKey] = useState(start?.templateKey ?? "");
+  const [name, setName] = useState(start?.name ?? "");
+  const [description, setDescription] = useState(start?.description ?? "");
+  const [rows, setRows] = useState<Row[]>(
+    start?.parts.length ? start.parts.map((p) => {
+      const s = p.sku ? bySku.get(p.sku) : undefined;
+      // A part's own name is kept only where it differs from the price book's.
+      return {
+        kind: p.kind,
+        sku: p.sku ?? "",
+        starts: p.starts,
+        quantity: String(p.quantity || 1),
+        label: p.kind === "work" || !s || p.label !== s.name ? p.label : "",
+        amount: p.kind === "work" ? String(p.listAmount) : "",
+        detail: p.detail ?? "",
+      };
+    }) : [{ kind: "work", sku: "", starts: "payment", quantity: "1", label: "", amount: "", detail: "" }],
+  );
+  const [floor, setFloor] = useState(start ? String(start.floorAmount) : "");
+  const [within, setWithin] = useState(String(start?.startWithinDays ?? 60));
+  const [terms, setTerms] = useState((start?.terms ?? []).join("\n"));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const list = rows.reduce((n, r) => {
+    if (r.kind === "work") return n + (Number(r.amount) || 0);
+    const s = bySku.get(r.sku);
+    return n + (s ? s.amount * (r.kind === "pack" ? Math.max(1, parseInt(r.quantity, 10) || 1) : 1) : 0);
+  }, 0);
+  const set = (k: number, patch: Partial<Row>) => setRows(rows.map((x, i) => (i === k ? { ...x, ...patch } : x)));
+
+  if (!open) {
+    return (
+      <button type="button" onClick={() => setOpen(true)} className={newTemplate ? strong : quiet}>
+        {label}
+      </button>
+    );
+  }
+
+  return (
+    <form
+      className="flex flex-col gap-3 rounded-[14px] bg-neutral-50 p-3"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        setError(null);
+        const r = await post({
+          action: "save_version",
+          templateKey: key,
+          name,
+          description,
+          versionId: start?.versionId,
+          components: rows.map((x) =>
+            x.kind === "work"
+              ? { kind: "work", label: x.label, amount: Number(x.amount), detail: x.detail }
+              : { kind: x.kind, sku: x.sku, starts: x.starts, quantity: parseInt(x.quantity, 10) || 1, label: x.label, detail: x.detail },
+          ),
+          floorAmount: Number(floor),
+          startWithinDays: parseInt(within, 10),
+          terms: lines(terms),
+        });
+        setBusy(false);
+        if (!r.ok) return setError((r.data.error as string) ?? "That did not go through.");
+        setOpen(false);
+        router.refresh();
+      }}
+    >
+      {newTemplate ? (
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_200px]">
+          <label className="flex flex-col gap-1">
+            <span className="text-[13px] font-bold text-ink">Name the owner reads</span>
+            <input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} placeholder="Counter Starter" className={input} />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="text-[13px] font-bold text-ink">Short name, never changes</span>
+            <input value={key} onChange={(e) => setKey(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, "_"))} maxLength={41} placeholder="counter_starter" className={input} />
+          </label>
+          <label className="flex flex-col gap-1 sm:col-span-2">
+            <span className="text-[13px] font-bold text-ink">Who it is for, in one line</span>
+            <input value={description} onChange={(e) => setDescription(e.target.value)} maxLength={200} placeholder="A shop with one counter moving its products in from Excel" className={input} />
+          </label>
+        </div>
+      ) : null}
+
+      <fieldset className="flex flex-col gap-2">
+        <legend className="text-[13px] font-bold text-ink">Parts</legend>
+        <p className="text-[12.5px] text-neutral-600">Only what Ascend sells today. Each pass or pack switches on by itself when the owner pays; work is what Ascend does.</p>
+        {rows.map((row, k) => {
+          const s = bySku.get(row.sku);
+          return (
+            <div key={k} className="flex flex-col gap-2 rounded-[12px] border border-neutral-200 bg-white p-2">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-[150px_1fr]">
+                <select aria-label={`Part ${k + 1} kind`} value={row.kind} onChange={(e) => set(k, { kind: e.target.value as Row["kind"], sku: "" })} className={input}>
+                  <option value="work">Work Ascend does</option>
+                  <option value="pass">A pass</option>
+                  <option value="pack">A pack of units</option>
+                </select>
+                {row.kind === "work" ? (
+                  <div className="grid grid-cols-[1fr_120px] gap-2">
+                    <input aria-label={`Part ${k + 1} name`} value={row.label} onChange={(e) => set(k, { label: e.target.value })} maxLength={80} placeholder="Setup at one place" className={input} />
+                    <input aria-label={`Part ${k + 1} list price in GHS`} value={row.amount} onChange={(e) => set(k, { amount: e.target.value })} inputMode="decimal" placeholder="GHS" className={input} />
+                  </div>
+                ) : (
+                  <select aria-label={`Part ${k + 1}`} value={row.sku} onChange={(e) => set(k, { sku: e.target.value })} className={input}>
+                    <option value="">Choose what it switches on</option>
+                    {(row.kind === "pass" ? passes : packs).map((x) => (
+                      <option key={x.sku} value={x.sku}>
+                        {x.name}, {ghsText(x.amount)}
+                        {x.kind === "pass" ? `, ${x.durationDays === 365 ? "12 months" : `${x.durationDays} days`}` : `, ${(x.units ?? 0).toLocaleString("en-GB")} units`}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+              {row.kind === "pass" && (
+                <div className="flex flex-wrap gap-x-4 gap-y-1" role="radiogroup" aria-label={`When part ${k + 1} starts`}>
+                  {(["payment", "go_live"] as const).map((w) => (
+                    <label key={w} className="flex min-h-[44px] items-center gap-2 text-[13px] text-ink">
+                      <input type="radio" name={`starts-${k}`} checked={row.starts === w} onChange={() => set(k, { starts: w })} className="h-5 w-5 accent-teal-700" />
+                      {w === "payment" ? "Starts at payment" : "Starts when the owner accepts the setup"}
+                    </label>
+                  ))}
+                </div>
+              )}
+              {row.kind === "pack" && (
+                <label className="flex items-center gap-2 text-[13px] text-ink">
+                  How many
+                  <input aria-label={`Part ${k + 1} how many`} value={row.quantity} onChange={(e) => set(k, { quantity: e.target.value })} inputMode="numeric" className={`${input} w-20`} />
+                  {s && <span className="text-neutral-600">{((s.units ?? 0) * (parseInt(row.quantity, 10) || 1)).toLocaleString("en-GB")} units in all</span>}
+                </label>
+              )}
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {row.kind !== "work" && (
+                  <input aria-label={`Part ${k + 1} name the owner reads`} value={row.label} onChange={(e) => set(k, { label: e.target.value })} maxLength={80} placeholder={s ? s.name : "Name the owner reads"} className={input} />
+                )}
+                <input aria-label={`Part ${k + 1} detail`} value={row.detail} onChange={(e) => set(k, { detail: e.target.value })} maxLength={120} placeholder={row.kind === "work" ? "Up to 200 products from your Excel file" : "Leave empty to say when it starts"} className={input} />
+              </div>
+              {rows.length > 1 && (
+                <button type="button" onClick={() => setRows(rows.filter((_, i) => i !== k))} className={`${plain} self-start`}>
+                  Take this part out
+                </button>
+              )}
+            </div>
+          );
+        })}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {rows.length < 12 && (
+            <button type="button" onClick={() => setRows([...rows, { kind: "pass", sku: "", starts: "payment", quantity: "1", label: "", amount: "", detail: "" }])} className="tap min-h-[44px] text-[13px] font-semibold text-teal-700">
+              Add a part
+            </button>
+          )}
+          <span className="num text-[13.5px] font-bold text-ink">List price {ghsText(list)}</span>
+        </div>
+      </fieldset>
+
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <label className="flex flex-col gap-1">
+          <span className="text-[13px] font-bold text-ink">Lowest price Ascend accepts, GHS</span>
+          <input value={floor} onChange={(e) => setFloor(e.target.value)} inputMode="decimal" placeholder={list > 0 ? String(Math.round(list * 0.85)) : "GHS"} className={input} />
+          <span className="text-[12px] text-neutral-600">A quote can go down to this, never below. It shrinks with any part left out.</span>
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className="text-[13px] font-bold text-ink">Parts waiting for the setup start within, days</span>
+          <input value={within} onChange={(e) => setWithin(e.target.value)} inputMode="numeric" className={input} />
+          <span className="text-[12px] text-neutral-600">If the setup stalls, they start anyway this many days after payment.</span>
+        </label>
+      </div>
+      <label className="flex flex-col gap-1">
+        <span className="text-[13px] font-bold text-ink">Terms the owner reads, one per line</span>
+        <textarea value={terms} onChange={(e) => setTerms(e.target.value)} rows={2} maxLength={1000} placeholder="Support by WhatsApp during the first 30 days" className={`${input} py-2`} />
+      </label>
+      <div className="flex flex-wrap gap-2">
+        <button type="submit" disabled={busy} className={strong}>
+          {busy ? "Saving the draft" : start?.versionId ? "Save the draft" : "Save as a draft"}
+        </button>
+        <button type="button" onClick={() => setOpen(false)} className={plain}>
+          Put it away
+        </button>
+      </div>
+      {error && <p role="alert" className="text-[12.5px] text-danger-ink">{error}</p>}
+    </form>
+  );
+}
+
+export function VersionAction({ versionId, action, label, warn }: { versionId: string; action: "approve" | "retire"; label: string; warn?: string }) {
+  const router = useRouter();
+  const [sure, setSure] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="flex flex-wrap items-center gap-2">
+        {warn && !sure ? (
+          <button type="button" onClick={() => setSure(true)} className={quiet}>
+            {label}
+          </button>
+        ) : (
+          <>
+            {warn && <span className="text-[12.5px] text-ink">{warn}</span>}
+            <button
+              type="button"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                setError(null);
+                const r = await post({ action, versionId });
+                setBusy(false);
+                if (!r.ok) return setError((r.data.error as string) ?? "That did not go through.");
+                router.refresh();
+              }}
+              className={action === "approve" ? strong : quiet}
+            >
+              {busy ? (action === "approve" ? "Approving" : "Retiring") : warn ? `Yes, ${label.toLowerCase()}` : label}
+            </button>
+            {warn && (
+              <button type="button" onClick={() => setSure(false)} className={plain}>
+                Keep it
+              </button>
+            )}
+          </>
+        )}
+      </div>
+      {error && <p role="alert" className="text-[12.5px] text-danger-ink">{error}</p>}
+    </div>
+  );
+}
+
+/** Quoting an approved package on a setup request. */
+export function PackageQuoter({
+  requestId,
+  businessId,
+  versions,
+  held,
+  requote = false,
+}: {
+  requestId: string;
+  businessId: string;
+  versions: PackageVersion[];
+  held: Holding;
+  requote?: boolean;
+}) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [versionId, setVersionId] = useState(versions[0]?.id ?? "");
+  const v = versions.find((x) => x.id === versionId) ?? null;
+  const [leave, setLeave] = useState<number[]>([]);
+  const [amount, setAmount] = useState("");
+  const [estimate, setEstimate] = useState("");
+  const [included, setIncluded] = useState("");
+  const [excluded, setExcluded] = useState("");
+  const [provides, setProvides] = useState("");
+  const [held_, setHeld] = useState("7");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const view = useMemo(() => {
+    if (!v) return null;
+    const rows = v.parts.map((p, k) => ({ p, pos: k + 1, covered: coveredUntil(p, held) }));
+    const kept = rows.filter((r) => r.covered === false && !leave.includes(r.pos));
+    const keptList = kept.reduce((n, r) => n + r.p.listAmount, 0);
+    return { rows, kept, keptList, floor: keptList > 0 ? floorFor(v, keptList) : 0, needsEstimate: kept.some((r) => r.p.kind === "work" || r.p.starts === "go_live") };
+  }, [v, held, leave]);
+
+  if (versions.length === 0) return null;
+  if (!open) {
+    return (
+      <button type="button" onClick={() => setOpen(true)} className={quiet}>
+        {requote ? "Replace it with a package quote" : "Quote a package instead"}
+      </button>
+    );
+  }
+  const price = amount === "" ? view?.keptList ?? 0 : Number(amount);
+  const off = view && view.keptList > 0 ? Math.round((1 - price / view.keptList) * 100) : 0;
+
+  return (
+    <form
+      className="flex flex-col gap-3 rounded-[14px] border border-line-brand bg-teal-light p-3"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (!view) return;
+        setBusy(true);
+        setError(null);
+        const r = await post({
+          action: "write_quote",
+          requestId,
+          businessId,
+          versionId,
+          amount: price,
+          leaveOut: leave,
+          included: lines(included),
+          excluded: lines(excluded),
+          ownerProvides: lines(provides),
+          estimate,
+          heldDays: parseInt(held_, 10),
+        });
+        setBusy(false);
+        if (!r.ok) return setError((r.data.error as string) ?? "That did not go through.");
+        router.refresh();
+      }}
+    >
+      <label className="flex flex-col gap-1">
+        <span className="text-[13px] font-bold text-ink">Package</span>
+        <select
+          value={versionId}
+          onChange={(e) => {
+            setVersionId(e.target.value);
+            setLeave([]);
+            setAmount("");
+          }}
+          className={input}
+        >
+          {versions.map((x) => (
+            <option key={x.id} value={x.id}>
+              {x.name}, version {x.version}, {ghsText(x.listAmount)}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      {view && (
+        <ul className="flex flex-col divide-y divide-neutral-200 rounded-[12px] bg-white">
+          {view.rows.map(({ p, pos, covered }) => (
+            <li key={pos} className="flex items-start gap-3 px-3 py-2">
+              {covered === false ? (
+                <input
+                  type="checkbox"
+                  aria-label={`Include ${p.label}`}
+                  checked={!leave.includes(pos)}
+                  onChange={(e) => setLeave(e.target.checked ? leave.filter((x) => x !== pos) : [...leave, pos])}
+                  className="mt-1 h-5 w-5 shrink-0 accent-teal-700"
+                />
+              ) : (
+                <span className="mt-0.5 shrink-0 rounded-full bg-gold-light px-2 py-0.5 text-[11px] font-bold text-gold-ink">Already theirs</span>
+              )}
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className={`text-[13.5px] font-semibold ${covered === false && !leave.includes(pos) ? "text-ink" : "text-neutral-500 line-through decoration-neutral-400"}`}>{p.label}</span>
+                <span className="text-[12px] text-neutral-600">
+                  {covered === false ? partSummary(p) : covered === null ? "They hold it with no end date, so it is left out" : `They hold it until ${day(covered)}, so it is left out`}
+                </span>
+              </span>
+              <span className="num shrink-0 text-[13px] text-neutral-600">{ghsText(p.listAmount)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {view && view.keptList > 0 && (
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1fr]">
+          <label className="flex flex-col gap-1">
+            <span className="text-[13px] font-bold text-ink">Price for this business, GHS</span>
+            <input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" placeholder={String(view.keptList)} className={input} />
+          </label>
+          <p className="self-end text-[12.5px] leading-[1.5] text-neutral-600">
+            List {ghsText(view.keptList)} · lowest {ghsText(view.floor)}
+            {price > 0 && price < view.keptList ? ` · ${off}% below list` : ""}
+            {price > 0 && price < view.floor && <span className="block font-semibold text-danger-ink">Below the lowest price for what is left.</span>}
+            {price > view.keptList && <span className="block font-semibold text-danger-ink">Above the list price.</span>}
+          </p>
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_140px]">
+        <label className="flex flex-col gap-1">
+          <span className="text-[13px] font-bold text-ink">Estimate for this job{view?.needsEstimate ? "" : ", if any"}</span>
+          <input value={estimate} onChange={(e) => setEstimate(e.target.value)} maxLength={120} placeholder="About 5 working days after you approve access" className={input} />
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className="text-[13px] font-bold text-ink">Held for days</span>
+          <input value={held_} onChange={(e) => setHeld(e.target.value)} inputMode="numeric" className={input} />
+        </label>
+      </div>
+      <label className="flex flex-col gap-1">
+        <span className="text-[13px] font-bold text-ink">Included, one per line</span>
+        <textarea value={included} onChange={(e) => setIncluded(e.target.value)} rows={2} placeholder="Leave empty to list the parts" className={`${input} py-2`} />
+      </label>
+      <label className="flex flex-col gap-1">
+        <span className="text-[13px] font-bold text-ink">Not included, one per line</span>
+        <textarea value={excluded} onChange={(e) => setExcluded(e.target.value)} rows={2} placeholder="Customer records and past sales" className={`${input} py-2`} />
+      </label>
+      <label className="flex flex-col gap-1">
+        <span className="text-[13px] font-bold text-ink">What the owner provides, one per line</span>
+        <textarea value={provides} onChange={(e) => setProvides(e.target.value)} rows={2} placeholder="Prices for every product" className={`${input} py-2`} />
+      </label>
+      <div className="flex flex-wrap gap-2">
+        <button type="submit" disabled={busy || !view || view.keptList <= 0} className={strong}>
+          {busy ? "Sending the quote" : requote ? "Replace the quote" : "Send the package quote to the owner"}
+        </button>
+        <button type="button" onClick={() => setOpen(false)} className={plain}>
+          Put it away
+        </button>
+      </div>
+      {error && <p role="alert" className="text-[12.5px] text-danger-ink">{error}</p>}
+    </form>
+  );
+}

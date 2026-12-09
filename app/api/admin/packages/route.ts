@@ -1,0 +1,156 @@
+// Business solutions, for Ascend (Package Builder, Phase 2, 0186): draft a
+// package version from parts on sale, approve it (once there are two
+// admins, not your own draft), retire it, and quote an approved version to
+// a business on its setup request. Only a platform admin (not a moderator);
+// the database checks every rule again (save_package_version,
+// approve_package_version, retire_package_version, write_package_quote).
+
+import { NextRequest, NextResponse } from "next/server";
+import { currentAdmin } from "@/lib/auth/admin";
+import { supabaseServer } from "@/lib/supabase";
+import { withAuthority } from "@/lib/authority/with-authority";
+
+export const dynamic = "force-dynamic";
+
+interface Part {
+  kind?: string;
+  sku?: string;
+  starts?: string;
+  quantity?: number | string;
+  label?: string;
+  amount?: number | string;
+  detail?: string;
+}
+
+interface Body {
+  action?: "save_version" | "approve" | "retire" | "write_quote";
+  templateKey?: string;
+  name?: string;
+  description?: string;
+  versionId?: string;
+  components?: Part[];
+  floorAmount?: number | string;
+  startWithinDays?: number | string;
+  terms?: string[];
+  businessId?: string;
+  requestId?: string;
+  amount?: number | string;
+  leaveOut?: number[];
+  title?: string;
+  included?: string[];
+  excluded?: string[];
+  ownerProvides?: string[];
+  estimate?: string;
+  heldDays?: number;
+}
+
+const strings = (x: unknown, max: number) => (Array.isArray(x) ? x.filter((s): s is string => typeof s === "string").map((s) => s.trim()).filter(Boolean).slice(0, max) : []);
+const text = (x: unknown, max: number) => (typeof x === "string" ? x.trim().slice(0, max) : "");
+const money = (n: string) => Number(n).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** The database's reason, in words Ascend can act on. */
+function said(message: string): [string, number] {
+  const tail = (re: RegExp) => message.match(re)?.[1]?.trim() ?? "";
+  const rules: Array<[RegExp, () => string, number]> = [
+    [/package_part_not_on_sale/, () => `${tail(/package_part_not_on_sale: (\S+)/) || "A part"} is not on sale. Only what Ascend sells today can go in a package.`, 422],
+    [/package_part_not_a_pass/, () => `${tail(/package_part_not_a_pass: (\S+)/)} is not a pass with a term. Choose it as a pack, or choose another pass.`, 422],
+    [/package_part_not_a_pack/, () => `${tail(/package_part_not_a_pack: (\S+)/)} does not give a number of units. Choose it as a pass instead.`, 422],
+    [/package_part_twice/, () => `${tail(/package_part_twice: (\S+)/)} switches on something already in this package. Keep one of them.`, 422],
+    [/package_part_invalid/, () => "Each part needs a name of 2 to 80 letters; work needs an amount from 0 to 100,000; packs 1 to 20 at a time.", 422],
+    [/package_go_live_needs_work/, () => "A part that starts with the setup needs a work line in the package. Add the setup work, or start it at payment.", 422],
+    [/package_needs_parts/, () => "Add 1 to 12 parts.", 422],
+    [/package_needs_name/, () => "Give the new package a name of 3 to 60 letters.", 422],
+    [/package_floor_invalid/, () => "The lowest price must be more than zero and no more than the list price.", 422],
+    [/package_terms_invalid/, () => "Up to 6 terms, each up to 160 letters.", 422],
+    [/package_template_key|package_template_key_check|violates check constraint "package_template_key_check"/, () => "The short name needs 3 to 41 lowercase letters, numbers or _, starting with a letter.", 422],
+    [/package_template_name_check/, () => "Give the new package a name of 3 to 60 letters.", 422],
+    [/package_version_start_within_days_check/, () => "Parts that wait for the setup start within 7 to 180 days of payment.", 422],
+    [/package_version_locked/, () => "This version is approved and cannot change. Make a new draft from it.", 409],
+    [/needs_second_admin/, () => "Another admin approves this draft, not the person who wrote it.", 409],
+    [/package_version_not_approved/, () => "This version is not the approved one any more. Refresh the page.", 409],
+    [/package_version_not_found/, () => "We could not find that version. Refresh the page.", 404],
+    [/package_not_approved/, () => "Only an approved version can be quoted. Refresh the page.", 409],
+    [/package_other_country/, () => "This package is priced for another country.", 422],
+    [/package_nothing_left/, () => "Nothing is left to sell: the business holds every pass already, or you left everything out.", 422],
+    [/package_needs_setup_request/, () => "A package with work is quoted on the business's setup request.", 422],
+    [/package_below_floor/, () => `The lowest price for what is left is GHS ${money(tail(/package_below_floor: ([\d.]+)/))}.`, 422],
+    [/package_above_list/, () => `The list price for what is left is GHS ${money(tail(/package_above_list: ([\d.]+)/))}. A package is never priced above it.`, 422],
+    [/quote_scope_invalid/, () => "Give an estimate for this job, up to 12 included and excluded lines, and hold it 1 to 14 days.", 422],
+    [/request_not_open/, () => "This request has moved on. Refresh the page.", 409],
+    [/request_not_found|business_not_found/, () => "We could not find that request.", 404],
+    [/not_in_the_price_book/, () => "Business solutions are not in the price book yet (0186).", 503],
+    [/admin_only/, () => "Only a platform admin can do this.", 403],
+    [/function .* does not exist|Could not find the function|relation .* does not exist/, () => "This needs the package update (0186).", 503],
+  ];
+  const hit = rules.find(([re]) => re.test(message));
+  return hit ? [hit[1](), hit[2]] : ["That did not go through. Try again in a moment.", 500];
+}
+
+function parts(x: unknown) {
+  return (Array.isArray(x) ? (x as Part[]) : []).slice(0, 12).map((p) =>
+    p.kind === "work"
+      ? { kind: "work", label: text(p.label, 80), amount: String(Number(p.amount)), detail: text(p.detail, 120) }
+      : p.kind === "pack"
+        ? { kind: "pack", sku: text(p.sku, 60), quantity: String(Math.trunc(Number(p.quantity) || 1)), label: text(p.label, 80), detail: text(p.detail, 120) }
+        : { kind: "pass", sku: text(p.sku, 60), starts: p.starts === "go_live" ? "go_live" : "payment", label: text(p.label, 80), detail: text(p.detail, 120) },
+  );
+}
+
+async function handlePOST(request: NextRequest) {
+  const admin = await currentAdmin();
+  if (!admin) return NextResponse.json({ error: "Not found." }, { status: 404 });
+  if (admin.role !== "admin") return NextResponse.json({ error: "Only a platform admin can change packages or quote them." }, { status: 403 });
+  let body: Body;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "That did not go through." }, { status: 400 });
+  }
+  const db = supabaseServer();
+  const call = async (fn: string, p: Record<string, unknown>) => {
+    const { data, error } = await db.rpc(fn, { p: { admin_person_id: admin.personId, ...p } });
+    if (error) {
+      const [message, status] = said(error.message);
+      return NextResponse.json({ error: message }, { status });
+    }
+    return NextResponse.json({ done: true, row: data });
+  };
+
+  switch (body.action) {
+    case "save_version":
+      return call("save_package_version", {
+        template_key: text(body.templateKey, 41).toLowerCase(),
+        name: text(body.name, 60),
+        description: text(body.description, 200),
+        version_id: body.versionId ?? "",
+        components: parts(body.components),
+        floor_amount: String(Number(body.floorAmount)),
+        start_within_days: String(Math.trunc(Number(body.startWithinDays) || 60)),
+        terms: strings(body.terms, 6),
+      });
+    case "approve":
+      if (!body.versionId) return NextResponse.json({ error: "We could not tell which version." }, { status: 422 });
+      return call("approve_package_version", { version_id: body.versionId });
+    case "retire":
+      if (!body.versionId) return NextResponse.json({ error: "We could not tell which version." }, { status: 422 });
+      return call("retire_package_version", { version_id: body.versionId });
+    case "write_quote":
+      if (!body.versionId || !body.businessId || !body.requestId) return NextResponse.json({ error: "Choose a package for this request." }, { status: 422 });
+      return call("write_package_quote", {
+        business_id: body.businessId,
+        version_id: body.versionId,
+        setup_request_id: body.requestId,
+        amount: String(Number(body.amount)),
+        leave_out: (Array.isArray(body.leaveOut) ? body.leaveOut : []).filter((n) => Number.isInteger(n) && n > 0 && n <= 12),
+        title: text(body.title, 80),
+        included: strings(body.included, 12),
+        excluded: strings(body.excluded, 12),
+        owner_provides: strings(body.ownerProvides, 8),
+        estimate: text(body.estimate, 120),
+        held_days: String(Number.isInteger(body.heldDays) ? body.heldDays : 7),
+      });
+  }
+  return NextResponse.json({ error: "We could not tell what to do." }, { status: 422 });
+}
+
+export const POST = withAuthority("admin/packages", "POST", handlePOST);
