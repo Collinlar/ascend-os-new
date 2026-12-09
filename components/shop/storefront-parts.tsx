@@ -19,6 +19,10 @@ export interface StorefrontProduct {
   /** How many can still be ordered, for a product the shop counts. Absent
    *  when it does not count it: then there is no limit to show. */
   left?: number;
+  /** With more than one place: how many can be ordered at each, by place
+   *  id. Then "left" is the most any place the customer can order from
+   *  has, and checkout holds the basket to the place chosen. */
+  leftAt?: Record<string, number>;
   /** The shop's best seller over the last 30 days (Modules M6b). */
   bestseller?: boolean;
   /** Sizes to choose from, each at its own price (round 2, R4). */

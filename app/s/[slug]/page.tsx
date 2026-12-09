@@ -4,6 +4,7 @@ import { supabaseServer } from "@/lib/supabase";
 import { openShop } from "@/lib/shop/openShop";
 import Storefront, { StorefrontProduct } from "@/components/shop/Storefront";
 import { SETTINGS_COLUMNS, settingsFromRow, type ShopSettings } from "@/lib/shop/settings";
+import { loadLeftByPlace, stockFields } from "@/lib/shop/stock-by-place";
 
 export const dynamic = "force-dynamic";
 
@@ -71,28 +72,9 @@ async function loadShop(slug: string): Promise<ShopData | null> {
       .eq("channel_listing.channel", "shop")
       .eq("channel_listing.visible", true);
 
-    // What can still be ordered: every movement at the shop's place summed,
-    // holds included, the same figure place_shop_order checks (0127). The
-    // shop takes orders at the business's first place.
-    const left = new Map<string, number>();
-    if ((items ?? []).some((i) => i.track_stock)) {
-      const { data: firstPlace } = await db
-        .from("location")
-        .select("id")
-        .eq("business_id", business.id)
-        .eq("active", true)
-        .order("created_at", { ascending: true })
-        .limit(1)
-        .maybeSingle();
-      if (firstPlace) {
-        const [bal, held] = await Promise.all([
-          db.from("stock_balance").select("item_id, quantity_on_hand").eq("location_id", firstPlace.id).is("variant_id", null),
-          db.from("stock_reserved").select("item_id, quantity_reserved").eq("location_id", firstPlace.id).is("variant_id", null),
-        ]);
-        for (const b of bal.data ?? []) left.set(b.item_id as string, Number(b.quantity_on_hand));
-        for (const r of held.data ?? []) left.set(r.item_id as string, (left.get(r.item_id as string) ?? 0) + Number(r.quantity_reserved));
-      }
-    }
+    // What can still be ordered at each place (lib/shop/stock-by-place.ts).
+    const placeIds = (locations ?? []).map((l) => l.id as string);
+    const leftAt = (items ?? []).some((i) => i.track_stock) ? await loadLeftByPlace(db, placeIds) : new Map();
 
     // The customer-facing trust facts and the best seller (Modules M6b).
     // Verified only when Ascend verified it; never a decoration.
@@ -162,6 +144,11 @@ async function loadShop(slug: string): Promise<ShopData | null> {
       }
     }
 
+    // Browsing shows the most any place the customer can order from has;
+    // checkout holds the basket to the place chosen.
+    const settingsRow = await db.from("shop_settings").select(SETTINGS_COLUMNS).eq("business_id", business.id).maybeSingle();
+    const shopSettings = settingsFromRow((settingsRow.data ?? null) as Record<string, unknown> | null);
+
     const products: StorefrontProduct[] = (items ?? []).flatMap((item) => {
       const listing = (item.channel_listing as unknown as Array<{
         price_override: number | null;
@@ -177,7 +164,7 @@ async function loadShop(slug: string): Promise<ShopData | null> {
           category: item.category,
           price: Number(price),
           image: listing?.media?.[0] ?? null,
-          ...(item.track_stock ? { left: Math.max(0, Math.floor(left.get(item.id) ?? 0)) } : {}),
+          ...(item.track_stock && placeIds.length ? stockFields(leftAt, placeIds, item.id as string, shopSettings.pickupEnabled) : {}),
           ...(item.id === bestId ? { bestseller: true } : {}),
           ...(sizesBy.has(item.id)
             ? { sizes: sizesBy.get(item.id)!.map((z) => ({ id: z.id, name: z.name, price: Number(price) + z.delta })) }
@@ -203,8 +190,7 @@ async function loadShop(slug: string): Promise<ShopData | null> {
       products,
       ...(await (async () => {
         // Before 0143 the table is not there, and the shop keeps its old ways.
-        const { data: row } = await db.from("shop_settings").select(SETTINGS_COLUMNS).eq("business_id", business.id).maybeSingle();
-        const settings = settingsFromRow((row ?? null) as Record<string, unknown> | null);
+        const settings = shopSettings;
         let promoLink: ShopData["promoLink"] = null;
         if (settings.promo.itemId) {
           const { data: item } = await db.from("catalogue_item").select("id, kind").eq("id", settings.promo.itemId).eq("business_id", business.id).eq("active", true).maybeSingle();

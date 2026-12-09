@@ -28,6 +28,9 @@ export default function Checkout({
   deliveryFee,
   placeOptions,
   placeId,
+  shortages = [],
+  sendingName = "",
+  onTakeWhatIsThere,
   gps,
   offers,
   placing,
@@ -52,6 +55,13 @@ export default function Checkout({
   /** The shop's places, to choose where to collect (R4). */
   placeOptions: Array<{ id: string; name: string; city: string | null }>;
   placeId: string;
+  /** Products the place the goods leave from has fewer of than the basket
+   *  holds: the place chosen to collect from, or the delivery place. */
+  shortages?: Array<{ id: string; name: string; have: number; want: number }>;
+  /** That place's name. */
+  sendingName?: string;
+  /** Cut the basket down to what that place has. */
+  onTakeWhatIsThere?: () => void;
   /** GhanaPost GPS or a landmark (R4). */
   gps: string;
   /** Offers on WhatsApp, unticked until ticked (R4). */
@@ -76,16 +86,20 @@ export default function Checkout({
   const areas = settings.deliveryAreas;
   const total = subtotal + (delivering ? deliveryFee ?? 0 : 0);
   const ghs = (n: number) => (n === 0 ? "Free" : formatGHS(n));
+  const short = shortages.length > 0;
+  const canCollectElsewhere = !delivering && placeOptions.length > 1;
 
   const placeButton = (
     <button
       type="submit"
-      disabled={placing || (delivering && areas.length > 0 && deliveryFee === null)}
+      disabled={placing || short || (delivering && areas.length > 0 && deliveryFee === null)}
       className="tap flex w-full items-center justify-center rounded-panel bg-navy-deep font-bold text-white disabled:opacity-60"
     >
       {placing
         ? `Sending your order to ${businessName}...`
-        : delivering && areas.length > 0 && deliveryFee === null
+        : short
+          ? `${sendingName} does not have all of it`
+          : delivering && areas.length > 0 && deliveryFee === null
           ? "Pick your delivery area"
           : `Place my order · ${formatGHS(total)}`}
     </button>
@@ -150,6 +164,38 @@ export default function Checkout({
               ))}
             </div>
           </fieldset>
+        )}
+
+        {short && (
+          <div role="alert" className="rounded-panel border border-[#E8A020] bg-[#FEF3E2] px-4 py-3.5">
+            <p className="text-[14px] font-bold text-[#633806]">
+              {delivering ? `Deliveries go out from ${sendingName}, and it has less than your basket.` : `${sendingName} has less than your basket.`}
+            </p>
+            <ul className="mt-1.5 flex flex-col gap-0.5 text-[14px] text-[#633806]">
+              {shortages.map((s) => (
+                <li key={s.id}>
+                  {s.name}: {s.have === 0 ? "none left" : `${s.have} left`}, you have {s.want}
+                </li>
+              ))}
+            </ul>
+            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+              {onTakeWhatIsThere && (
+                <button
+                  type="button"
+                  onClick={onTakeWhatIsThere}
+                  className="tap min-h-[44px] rounded-control bg-[#007A6F] px-4 text-[14px] font-bold text-white hover:bg-[#006B62]"
+                >
+                  Take what {sendingName} has
+                </button>
+              )}
+              {canCollectElsewhere && (
+                <span className="text-[14px] text-[#633806]">or pick another place to collect from above.</span>
+              )}
+              {delivering && facts.pickup && (
+                <span className="text-[14px] text-[#633806]">or choose to collect it from a shop that has it.</span>
+              )}
+            </div>
+          </div>
         )}
 
         {delivering && areas.length > 0 && (

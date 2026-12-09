@@ -10,6 +10,7 @@ import ProductDetail from "./ProductDetail";
 import StoreBrowse from "./StoreBrowse";
 import { initials, type StorefrontProduct } from "./storefront-parts";
 import { DEFAULT_SETTINGS, fulfilmentFacts, type ShopSettings } from "@/lib/shop/settings";
+import { basketShortages, cutToFit, sendingPlace } from "@/lib/shop/stock-by-place";
 import { discoverRef, takeDiscoverRef } from "@/lib/discover/ref";
 
 export type { StorefrontProduct } from "./storefront-parts";
@@ -103,7 +104,20 @@ export default function Storefront({ slug, businessName, city, memberSince, plac
     return m;
   }, [lines]);
 
+  // Where the goods will leave from, and what it is short of: checkout
+  // holds the basket to that place (lib/shop/stock-by-place.ts).
+  const sending = sendingPlace(fulfilment, places.map((p) => p.id), placeId);
+  const sendingName = places.find((p) => p.id === sending)?.name ?? businessName;
+  const shortages = useMemo(() => basketShortages(perItem, byId, sending), [perItem, byId, sending]);
+  function takeWhatIsThere() {
+    setBasket((prev) => cutToFit(prev, shortages));
+  }
+
   const itemCount = lines.reduce((n, l) => n + l.quantity, 0);
+  // Cutting the basket to what a place has can empty it: back to the basket.
+  useEffect(() => {
+    if (view === "checkout" && itemCount === 0) setView("basket");
+  }, [view, itemCount]);
   const subtotal = lines.reduce((n, l) => n + l.price * l.quantity, 0);
   // Shown here; charged by the server from the same settings.
   const deliveryFee =
@@ -399,6 +413,9 @@ export default function Storefront({ slug, businessName, city, memberSince, plac
           places={places.map((p) => p.name)}
           placeOptions={places}
           placeId={placeId}
+          shortages={shortages}
+          sendingName={sendingName}
+          onTakeWhatIsThere={takeWhatIsThere}
           gps={gps}
           offers={offers}
           area={area}
