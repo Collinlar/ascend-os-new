@@ -124,6 +124,15 @@ export async function processOutboxBatch(limit = 50): Promise<RelayResult> {
     // Transport failure only; the next tick retries.
   }
 
+  // Business solutions (0186): a pass waiting for its setup to be accepted
+  // starts at its latest start date anyway. Before 0186 the function is not
+  // there; that comes back as an error.
+  try {
+    await db.rpc("start_due_package_lines", { p_limit: 50 });
+  } catch {
+    // Transport failure only; the next tick retries.
+  }
+
   // Stock Watch and Business Pulse summaries (round 5, K6): a few a tick,
   // one a week per business. Before 0158 there is nothing to build.
   await buildDueReports(5).catch(() => 0);
