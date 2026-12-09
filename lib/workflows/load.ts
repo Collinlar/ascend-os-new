@@ -35,6 +35,9 @@ export interface WorkflowView {
 export interface WorkflowsData {
   ready: boolean;
   plus: boolean;
+  /** Recurring invoice drafts: Ascend Automation (0182), or Documents Plus
+   *  while it still includes them. */
+  drafts: boolean;
   invoiceReminders: WorkflowView;
   bookingReminders: WorkflowView;
   recurring: WorkflowView[];
@@ -70,13 +73,15 @@ function empty(key: WorkflowView["templateKey"]): WorkflowView {
 
 export async function loadWorkflows(businessId: string): Promise<WorkflowsData> {
   const db = supabaseServer();
-  const [rows, plus, invoices] = await Promise.all([
+  const [rows, plus, drafts, invoices] = await Promise.all([
     db
       .from("workflow")
       .select("id, template_key, status, config, approved_config, approved_at, next_run_at, last_run_at, approver:approved_by(person:person_id(full_name))")
       .eq("business_id", businessId)
       .order("created_at"),
     db.rpc("has_documents_plus", { p_business: businessId }),
+    // Before 0182 runs the function is missing; Documents Plus decides then.
+    db.rpc("has_recurring_drafts", { p_business: businessId }),
     db
       .from("document")
       .select("id, number, total, customer:customer_id(display_name)")
@@ -127,6 +132,7 @@ export async function loadWorkflows(businessId: string): Promise<WorkflowsData> 
   return {
     ready,
     plus: plus.data === true,
+    drafts: drafts.error ? plus.data === true : drafts.data === true,
     invoiceReminders: views.find((v) => v.templateKey === "invoice.reminders") ?? empty("invoice.reminders"),
     bookingReminders: views.find((v) => v.templateKey === "booking.reminders") ?? empty("booking.reminders"),
     recurring: views.filter((v) => v.templateKey === "invoice.recurring_draft" && v.status !== "stopped"),

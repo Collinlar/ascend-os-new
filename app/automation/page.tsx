@@ -18,7 +18,8 @@ export const dynamic = "force-dynamic";
 // workflow shows what it does, when it next runs, who receives it, what it
 // can cost, who approved it, and how to stop it. Invoice reminders are free
 // and run as they always have; booking reminders are free once approved;
-// recurring invoice drafts come with Documents Plus.
+// recurring invoice drafts come with Ascend Automation (0182), and with
+// Documents Plus while it still includes them.
 
 const ACCRA = "Africa/Accra";
 const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { timeZone: ACCRA, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -170,11 +171,11 @@ export default async function AutomationPage() {
               <h3 className="font-heading text-[17px] font-bold text-ink-heading">Recurring invoice drafts</h3>
               <p className="text-[13px] text-neutral-600">For a customer you invoice every month. On the day you choose, Ascend prepares the draft. You check it and send it, so nothing goes out without you.</p>
             </div>
-            {d.plus ? <EntitlementChip state="active" label="Documents Plus" /> : <EntitlementChip state="ended" label="Documents Plus" />}
+            {d.drafts ? <EntitlementChip state="active" label="Included" /> : <EntitlementChip state="ended" label="Ascend Automation" />}
           </div>
-          {!d.plus ? (
+          {!d.drafts ? (
             <p className="text-[13px] text-neutral-700">
-              Recurring drafts come with <Link href="/billing/get/documents_plus_12m" className="font-semibold text-teal-700 underline-offset-2 hover:underline">Documents Plus</Link>. You can always copy an invoice yourself for free from Documents.
+              Recurring drafts are part of Ascend Automation, which is not on sale yet. Until it is, they come with <Link href="/billing/get/documents_plus_12m" className="font-semibold text-teal-700 underline-offset-2 hover:underline">Documents Plus</Link>. You can always copy an invoice yourself for free from Documents.
             </p>
           ) : (
             <>
@@ -189,9 +190,9 @@ export default async function AutomationPage() {
                       ["What it does", `A draft copy of ${r.source?.number ?? "the invoice"}${r.source ? ` (GHS ${r.source.total.toLocaleString("en-GB")})` : ""}, ready for you to check and send.`],
                       ["When", r.nextRunAt ? `Next on ${when(r.nextRunAt)}` : `On the ${String((r.approvedConfig ?? r.config).day_of_month)} of each month, once approved`],
                       ["Who receives it", "Nobody until you send it. It waits in Documents as a draft."],
-                      ["Most it can cost", "Nothing extra. It comes with Documents Plus."],
+                      ["Most it can cost", "Nothing extra. It is included in what you have."],
                       ["Approved by", r.approvedBy ? `${r.approvedBy}${r.approvedAt ? `, ${day(r.approvedAt)}` : ""}` : "Not approved yet."],
-                      ["Stops when", "You stop it here, or Documents Plus ends (your settings are kept)."],
+                      ["Stops when", "You stop it here, or what includes it ends (your settings are kept)."],
                     ]}
                   />
                   <WorkflowControls businessId={workspace.businessId} templateKey="invoice.recurring_draft" workflowId={r.id} status={r.status} config={r.config} awaitingApproval={r.awaitingApproval} plus={d.plus} invoices={d.invoices} />
