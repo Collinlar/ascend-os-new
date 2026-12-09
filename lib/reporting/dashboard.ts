@@ -61,7 +61,9 @@ export async function loadDashboard(
   personId: UUID,
   /** The place chosen at the top, or null for every place. Sales, money
    *  and tills follow it; orders waiting, the Ascend Balance and online
-   *  payouts belong to the whole business and do not. */
+   *  payouts belong to the whole business and do not. Nor does the
+   *  overdue reminder: invoices carry no place, so it is read for the
+   *  whole business whichever place is chosen. */
   placeId: UUID | null = null
 ): Promise<DashboardData | null> {
   const db = supabaseServer();
@@ -74,7 +76,7 @@ export async function loadDashboard(
     (membership.business as unknown as { name: string } | null)?.name ?? "Your business";
   const day = today();
 
-  const [location, pendingOrders, balanceRows, devices, blockedMessages, core, settlement] = await Promise.all([
+  const [location, pendingOrders, balanceRows, devices, blockedMessages, core, settlement, wholeCore] = await Promise.all([
     placeId
       ? db.from("location").select("name").eq("business_id", businessId).eq("id", placeId).maybeSingle()
       : db
@@ -119,6 +121,11 @@ export async function loadDashboard(
     // Where online payments have got to: still with the provider, or paid
     // out to the merchant today (0092).
     coreSettlementFigures(businessId, day),
+    // With a place chosen, the whole business's figures as well, for the
+    // overdue reminder only: an invoice belongs to no one place, so the
+    // place's own figures never count it, and the reminder would vanish
+    // the moment a shop is picked.
+    placeId ? coreDashboardFigures(businessId, day) : Promise.resolve(null),
   ]);
 
   // There is no second source to fall back to. If the core cannot be read,
@@ -193,12 +200,14 @@ export async function loadDashboard(
     });
   }
 
-  if (shown.overdueCount > 0) {
+  // Overdue is business-wide whatever place is chosen (see wholeCore).
+  const overdue = placeId ? wholeCore : core;
+  if (overdue && overdue.overdueCount > 0) {
     attention.push({
       id: "overdue",
-      label: `${shown.overdueCount} invoice${shown.overdueCount === 1 ? "" : "s"} past the due date, ${formatShort(
-        shown.overdueAmount
-      )} in total`,
+      label: `${overdue.overdueCount} invoice${overdue.overdueCount === 1 ? "" : "s"} past the due date, ${formatShort(
+        overdue.overdueAmount
+      )} in total${placeId ? ", across all your places" : ""}`,
       action: "See who owes you",
       href: "/documents",
       tone: "gold",
