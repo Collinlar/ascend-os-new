@@ -6,12 +6,13 @@ import { MODULES, promotionsTabs } from "@/lib/nav/modules";
 import { currentWorkspace } from "@/lib/nav/workspace";
 import { checkPageAccess } from "@/lib/authority/page";
 import { loadBalance } from "@/lib/promote/load";
+import { growthNote } from "@/lib/growth/routes";
 
 export const dynamic = "force-dynamic";
 
 // New campaign (round 3, P2), from the design's screen of the same name.
 
-export default async function NewCampaignPage({ searchParams }: { searchParams: { listing?: string } }) {
+export default async function NewCampaignPage({ searchParams }: { searchParams: { listing?: string; from?: string; why?: string } }) {
   await checkPageAccess("/promote");
   const workspace = await currentWorkspace().catch(() => null);
   if (!workspace) {
@@ -21,6 +22,7 @@ export default async function NewCampaignPage({ searchParams }: { searchParams: 
       </ModulePage>
     );
   }
+  const note = growthNote(searchParams.from, searchParams.why);
   const db = supabaseServer();
   const [listings, places, biz, balance] = await Promise.all([
     db
@@ -48,6 +50,7 @@ export default async function NewCampaignPage({ searchParams }: { searchParams: 
 
   return (
     <ModulePage identity={MODULES.promotions} tabs={promotionsTabs("/promote/new")}>
+      {note && <div className="mb-4"><p className="rounded-[14px] bg-teal-50 px-4 py-3 text-[13.5px] text-teal-900">{note}</p></div>}
       <NewCampaign
         businessName={(biz.data?.name as string) ?? workspace.businessName}
         verified={biz.data?.identity_verification === "verified"}

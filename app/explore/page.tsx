@@ -51,9 +51,8 @@ export default async function ExplorePage() {
   const items: Proposition[] = [];
 
   // Growth: a campaign for new customers on Discover, or bringing back
-  // customers who agreed to hear from you. Without a live Shop or any
-  // customers there is nobody to reach yet, so the free step comes first.
-  const canReach = d.counts.products > 0 || d.counts.services > 0 || d.counts.customers > 0;
+  // customers who agreed to hear from you. Grow my business (/growth) asks
+  // who to reach and shows the free steps first when nobody can be reached.
   items.push({
     key: "growth",
     eyebrow: "Ascend Growth",
@@ -61,8 +60,7 @@ export default async function ExplorePage() {
     line: "Reach new customers and bring existing ones back.",
     price: "Choose your campaign budget.",
     included: false,
-    prerequisite: canReach ? undefined : "Put a product or service in your Shop first, so a campaign has something to show.",
-    action: canReach ? { label: "Grow my business", href: "/promote/new" } : { label: "Open my Shop", href: "/shop" },
+    action: { label: "Grow my business", href: "/growth" },
   });
 
   // Intelligence: the 30-day pass once it is on sale; until then the

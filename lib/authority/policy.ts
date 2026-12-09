@@ -415,6 +415,7 @@ export const PAGE_POLICY: Record<string, MemberRule> = {
   // buy for the business, never a cashier.
   "/explore": { permission: ["business.settings"] },
   "/automation": { permission: ["business.settings"] },
+  "/growth": { permission: ["business.settings"] },
   // Reports (round 8, R1): owners, managers and accountants.
   "/reports": { permission: ["reports.view"] },
   "/reports/summaries": { permission: ["reports.view"] },

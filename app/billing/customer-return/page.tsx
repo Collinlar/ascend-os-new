@@ -9,6 +9,7 @@ import { currentWorkspace } from "@/lib/nav/workspace";
 import { checkPageAccess } from "@/lib/authority/page";
 import { ghs } from "@/lib/billing/load";
 import { loadWinBack } from "@/lib/workflows/winback";
+import { growthNote } from "@/lib/growth/routes";
 
 export const dynamic = "force-dynamic";
 
@@ -22,7 +23,7 @@ const btn = "tap inline-flex min-h-[48px] items-center justify-center rounded-co
 const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { timeZone: "Africa/Accra", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const n = (v: number) => v.toLocaleString("en-GB");
 
-export default async function CustomerReturnPage() {
+export default async function CustomerReturnPage({ searchParams = {} }: { searchParams?: { from?: string; why?: string } }) {
   await checkPageAccess("/billing");
   const workspace = await currentWorkspace().catch(() => null);
   if (!workspace) {
@@ -33,6 +34,7 @@ export default async function CustomerReturnPage() {
     );
   }
   const d = await loadWinBack(workspace.businessId);
+  const note = growthNote(searchParams.from, searchParams.why);
   const w = d.workflow && d.workflow.status !== "stopped" ? d.workflow : null;
   const ended = d.workflow?.status === "stopped" ? d.workflow : null;
   const a60 = d.audience[60];
@@ -55,6 +57,7 @@ export default async function CustomerReturnPage() {
           <h2 className="font-heading text-[22px] font-extrabold leading-tight text-ink-heading sm:text-[26px]">Customer Return</h2>
           <p className="max-w-[640px] text-[14px] text-neutral-600">Bring regulars back with follow-ups you approve. Only customers who agreed to hear from you, and nothing is sent until you say so.</p>
         </div>
+        {note && <p className="rounded-[14px] bg-teal-50 px-4 py-3 text-[13.5px] text-teal-900">{note}</p>}
 
         {!d.ready || !d.entry ? (
           <EmptyState title="Customer Return switches on after this week's update." detail="Your customer list and WhatsApp links stay free in Customers." />
