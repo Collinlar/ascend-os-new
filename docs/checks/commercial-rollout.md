@@ -96,6 +96,6 @@ Holdout businesses are chosen from their Business ID alone and keep their arm fo
 
 ## 5. Still waiting on a decision
 
-- When Documents Plus stops including recurring drafts for new buyers. Ascend Automation is on sale from 0184 (GHS 40, 30 days, three at once).
+- Run 0185 after 0184: Documents Plus stops including recurring drafts for new buyers; holders when it runs keep them until their Documents Plus ends.
 - Managed packages (E7): waits for the Package Builder work.
 - Recorded expenses on the Finance tab (D4) and a per-business pilot flag (D5).

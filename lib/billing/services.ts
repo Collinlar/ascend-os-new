@@ -92,9 +92,9 @@ export const SERVICES: Service[] = [
   },
   {
     key: "get_paid_faster", job: "team", icon: "file", name: "Get Paid Faster",
-    detail: "Branded invoices, reminders and repeat drafts.",
+    detail: "Branded invoices, and reminders on the timing you choose.",
     skus: ["documents_plus_12m"], how: "12 months", productSet: "documents_plus",
-    includes: ["Your logo, colours and numbering", "Reminders after the due date", "Repeat invoice drafts you approve"],
+    includes: ["Your logo, colours and numbering", "Choose when reminders go and how many", "Modern and Compact templates"],
     free: "Invoices, receipts and the due-date notice stay free.", cta: { kind: "quote" }, ctaLabel: "See the quote",
   },
   {

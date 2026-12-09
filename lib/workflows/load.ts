@@ -41,6 +41,9 @@ export interface WorkflowsData {
   /** Ascend Automation from the price book, when it is sold (0184), and the
    *  slots it gives: workflows running at once, of the kinds that take one. */
   automation: { amount: number; days: number; slots: number } | null;
+  /** Drafts kept from a Documents Plus held before 0185: no limit until it
+   *  ends. Before 0185 any Documents Plus counts. */
+  kept: boolean;
   invoiceReminders: WorkflowView;
   bookingReminders: WorkflowView;
   recurring: WorkflowView[];
@@ -76,7 +79,7 @@ function empty(key: WorkflowView["templateKey"]): WorkflowView {
 
 export async function loadWorkflows(businessId: string): Promise<WorkflowsData> {
   const db = supabaseServer();
-  const [rows, plus, drafts, auto, invoices] = await Promise.all([
+  const [rows, plus, drafts, auto, keptRows, keptSet, invoices] = await Promise.all([
     db
       .from("workflow")
       .select("id, template_key, status, config, approved_config, approved_at, next_run_at, last_run_at, approver:approved_by(person:person_id(full_name))")
@@ -86,6 +89,8 @@ export async function loadWorkflows(businessId: string): Promise<WorkflowsData> 
     // Before 0182 runs the function is missing; Documents Plus decides then.
     db.rpc("has_recurring_drafts", { p_business: businessId }),
     db.from("price_book_entry").select("amount, duration_days, capacity, offer_mode").eq("sku", "automation_30d").eq("country_code", "GH").eq("active", true).maybeSingle(),
+    db.from("entitlement").select("expires_at, grace_until").eq("business_id", businessId).eq("product_set_key", "documents_plus_drafts").in("status", ["active", "grace"]),
+    db.from("product_set").select("key").eq("key", "documents_plus_drafts").maybeSingle(),
     db
       .from("document")
       .select("id, number, total, customer:customer_id(display_name)")
@@ -137,6 +142,11 @@ export async function loadWorkflows(businessId: string): Promise<WorkflowsData> 
     ready,
     plus: plus.data === true,
     drafts: drafts.error ? plus.data === true : drafts.data === true,
+    kept: keptSet.data
+      ? ((keptRows.data ?? []) as Array<{ expires_at: string | null; grace_until: string | null }>).some(
+          (k) => !k.expires_at || k.expires_at > new Date().toISOString() || (k.grace_until !== null && k.grace_until > new Date().toISOString()),
+        )
+      : plus.data === true,
     automation:
       auto.data && (auto.data as { offer_mode: string }).offer_mode === "buy"
         ? {

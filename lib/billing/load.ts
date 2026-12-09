@@ -200,6 +200,9 @@ export async function loadBilling(businessId: string): Promise<BillingData> {
   const runningUntil = new Map<string, string | null>();
   for (const g of live) {
     const key = g.product_set_key as string;
+    // Drafts kept from Documents Plus (0185) belong to that Documents Plus,
+    // which My Services already shows; Automation explains them.
+    if (key === "documents_plus_drafts") continue;
     const until = (g.expires_at as string | null) ?? null;
     const prev = runningUntil.get(key);
     if (!runningUntil.has(key) || (prev !== null && (until === null || until > (prev as string)))) runningUntil.set(key, until);

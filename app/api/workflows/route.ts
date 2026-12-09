@@ -33,7 +33,7 @@ const SAID: Array<[RegExp, string, number]> = [
   [/order_not_awaiting_approval/, "This Customer Return is not waiting for approval. Refresh the page.", 409],
   [/use_customer_return_page/, "Customer Return is approved on its own page.", 409],
   [/timing_needs_documents_plus/, "Choosing the timing comes with Documents Plus. The free weekly timing stays on without it.", 402],
-  [/needs_documents_plus/, "Recurring invoice drafts come with Documents Plus.", 402],
+  [/needs_documents_plus/, "Recurring invoice drafts come with Ascend Automation.", 402],
   [/needs_automation/, "Recurring invoice drafts come with Ascend Automation.", 402],
   [/automation_slots_full/, "Ascend Automation is already running as many as it includes. Pause or stop one first.", 409],
   [/every_days_out_of_range/, "Remind every 3 to 30 days.", 422],

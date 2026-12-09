@@ -87,9 +87,9 @@ export default async function AutomationPage() {
   const bc = (bk.approvedConfig ?? bk.config) as { hours_before: number };
   const messageCost = "Each WhatsApp message GHS 0.05, from a message pack or your Balance. Email is free.";
   // Slots (0184): only Ascend Automation limits how many run at once;
-  // Documents Plus kept its drafts without a limit.
+  // drafts kept from a Documents Plus held before 0185 have no limit.
   const slotsUsed = d.recurring.filter((r) => r.status === "active").length;
-  const limited = d.drafts && !d.plus && d.automation !== null;
+  const limited = d.drafts && !d.kept && d.automation !== null;
   const full = limited && slotsUsed >= (d.automation?.slots ?? 3);
   const held = "Until WhatsApp approves the message, WhatsApp reminders outside a customer conversation are held and not charged. Email still goes.";
 
@@ -191,7 +191,7 @@ export default async function AutomationPage() {
               </div>
             ) : (
               <p className="text-[13px] text-neutral-700">
-                Recurring drafts are part of Ascend Automation, which is not on sale yet. Until it is, they come with <Link href="/billing/get/documents_plus_12m" className="font-semibold text-teal-700 underline-offset-2 hover:underline">Documents Plus</Link>. You can always copy an invoice yourself for free from Documents.
+                Recurring drafts are part of Ascend Automation, which is not on sale at the moment. You can always copy an invoice yourself for free from Documents.
               </p>
             )
           ) : (
