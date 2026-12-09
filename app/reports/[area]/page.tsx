@@ -10,6 +10,7 @@ import { METHOD_LABEL } from "@/lib/reporting/home";
 import { AREA_NAME, areaHref, reportsFor, type AreaKey } from "@/lib/reports/advanced";
 import { busiest, dayLabel, loadBasicReport, loadExpiryWatch, type BasicReport } from "@/lib/reports/basic";
 import { loadCustomerReport, type CustomerReport } from "@/lib/reports/customers";
+import { loadExpenseReport, type ExpenseReport } from "@/lib/reports/expenses";
 import { openReports, type ReportsSearch } from "@/lib/reports/workspace";
 
 export const dynamic = "force-dynamic";
@@ -52,11 +53,12 @@ export default async function ReportsArea({ params, searchParams }: { params: { 
   const b = r.workspace.businessId;
   const places = r.workspace.places;
   const compare = area === "operations" && r.placeId === null && places.length > 1;
-  const [report, expiry, customers, perPlace] = await Promise.all([
+  const [report, expiry, customers, perPlace, spent] = await Promise.all([
     loadBasicReport(b, r.period, r.placeId),
     area === "inventory" ? loadExpiryWatch(b, r.placeId) : Promise.resolve(null),
     area === "customers" ? loadCustomerReport(b, r.period, r.placeId).catch(() => null) : Promise.resolve(null),
     compare ? Promise.all(places.slice(0, 8).map(async (p) => ({ place: p, report: await loadBasicReport(b, r.period, p.id) }))) : Promise.resolve([]),
+    area === "finance" ? loadExpenseReport(b, r.period, r.placeId).catch(() => null) : Promise.resolve(null),
   ]);
   const exportHref = r.canExport && area === "sales" ? `/api/reports/export?from=${r.period.from}&to=${r.period.to}${r.placeId ? `&place=${r.placeId}` : ""}` : null;
   const defs = reportsFor(area, r.access);
@@ -76,7 +78,12 @@ export default async function ReportsArea({ params, searchParams }: { params: { 
         ) : area === "customers" ? (
           <CustomersArea c={customers} />
         ) : area === "finance" ? (
-          <FinanceArea r={report} />
+          <FinanceArea
+            r={report}
+            spent={spent}
+            ways={{ office: r.workspace.capabilities.has("office.work"), till: r.sells, stock: r.countsStock }}
+            placeName={r.placeId ? r.placeName : null}
+          />
         ) : (
           <OperationsArea r={report} sells={r.sells} perPlace={perPlace} />
         )}
@@ -238,7 +245,17 @@ function CustomersArea({ c }: { c: CustomerReport | null }) {
   );
 }
 
-function FinanceArea({ r }: { r: BasicReport }) {
+function FinanceArea({
+  r,
+  spent,
+  ways,
+  placeName,
+}: {
+  r: BasicReport;
+  spent: ExpenseReport | null;
+  ways: { office: boolean; till: boolean; stock: boolean };
+  placeName: string | null;
+}) {
   const received = r.paymentMix.reduce((n, m) => n + m.amount, 0);
   return (
     <>
@@ -270,7 +287,65 @@ function FinanceArea({ r }: { r: BasicReport }) {
           </Link>
         </Section>
       </div>
+      <MoneySpent spent={spent} ways={ways} placeName={placeName} />
     </>
+  );
+}
+
+// Money spent sits apart from money received and is never taken from it, so
+// nothing on this tab reads as profit.
+function MoneySpent({ spent, ways, placeName }: { spent: ExpenseReport | null; ways: { office: boolean; till: boolean; stock: boolean }; placeName: string | null }) {
+  if (!spent) {
+    return (
+      <Section id="spent" title="Money spent">
+        <p className="text-[13.5px] text-neutral-600">We could not read your spending just now. Your records are safe. Refresh in a moment.</p>
+      </Section>
+    );
+  }
+  const where = [
+    ways.till && "pay out cash from the till",
+    ways.stock && "pay for a stock delivery",
+    ways.office && "record money spent in Office",
+  ].filter((x): x is string => !!x);
+  const how =
+    where.length === 0
+      ? "Spending shows here once it is recorded in Ascend."
+      : `Spending shows here when you ${where.length === 1 ? where[0] : `${where.slice(0, -1).join(", ")} or ${where[where.length - 1]}`}.`;
+  const placeNote = spent.placeless && placeName ? `Spending recorded without a place, such as in Office, is left out while ${placeName} is chosen.` : null;
+
+  if (spent.count === 0) {
+    return (
+      <Section id="spent" title="Money spent">
+        <p className="text-[13.5px] text-neutral-600">No spending recorded in this period.</p>
+        <p className="text-[12.5px] text-neutral-600">{how}</p>
+        {placeNote && <p className="text-[12.5px] text-neutral-600">{placeNote}</p>}
+        {ways.office && (
+          <Link href="/work" className={linkCls}>
+            Record money spent
+          </Link>
+        )}
+      </Section>
+    );
+  }
+  return (
+    <Section id="spent" title="Money spent">
+      <div className="flex flex-col gap-2.5">
+        {spent.categories.map((c) => (
+          <Row key={c.key} k={c.label} sub={count(c.count, "payment")} v={ghsExact(c.amount)} />
+        ))}
+        {spent.tillPaidOuts.count > 0 && (
+          <Row k="Paid out from the till" sub={count(spent.tillPaidOuts.count, "payment")} v={ghsExact(spent.tillPaidOuts.amount)} />
+        )}
+        <div className="border-t border-neutral-200 pt-2.5">
+          <Row k="All spending" sub={count(spent.count, "payment")} v={ghsExact(spent.total)} />
+        </div>
+      </div>
+      <p className="text-[12.5px] text-neutral-600">Shown on its own, never taken away from money received. {how}</p>
+      {placeNote && <p className="text-[12.5px] text-neutral-600">{placeNote}</p>}
+      <Link href="/money" className={linkCls}>
+        See each payment in Money
+      </Link>
+    </Section>
   );
 }
 
