@@ -1,6 +1,6 @@
 # Package Builder: plan for approval
 
-Draft, 9 December 2026. Unblocks E7 (managed packages) in the Commercial Simplification PRD.
+Draft, 9 December 2026. **Superseded by ANALYSIS.md (same folder)**, which reconciles the three Business Solutions documents with the live platform; its section 7 and decisions D-A to D-I replace sections 3 to 5 here. Unblocks E7 (managed packages) in the Commercial Simplification PRD.
 
 ## 1. What this is, in one paragraph
 
