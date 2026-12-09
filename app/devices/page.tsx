@@ -6,6 +6,7 @@ import StaffPinManager, { type StaffRow } from "@/components/pos/StaffPinManager
 import { EmptyState, PageHeader, PageShell } from "@/components/shell/Page";
 import { checkPageAccess } from "@/lib/authority/page";
 import { resolveAuthority } from "@/lib/authority/context";
+import { cashExpected } from "@/lib/pos/shift-left-open";
 
 export const dynamic = "force-dynamic";
 
@@ -76,7 +77,7 @@ async function load(): Promise<PageData | null> {
     // Which tills have somebody behind them right now.
     const { data: openShifts } = await db
       .from("pos_shift")
-      .select("device_id")
+      .select("id, device_id, opened_at, opening_cash, cashier_membership_id")
       .eq("business_id", membership.business_id)
       .eq("status", "open");
     const selling = new Set(
@@ -91,6 +92,27 @@ async function load(): Promise<PageData | null> {
       .select("id, staff_pin_hash, person:person_id(full_name), role:role_id(key)")
       .eq("business_id", membership.business_id)
       .eq("status", "active");
+
+    const nameOf = new Map(
+      (members ?? []).map((m) => [m.id as string, (m.person as unknown as { full_name: string } | null)?.full_name ?? null])
+    );
+
+    // A stopped till's shift can never be closed on the till, so the owner
+    // counts it here (app/api/devices/close-shift). What the drawer should
+    // hold is worked out the way the close works it out.
+    const stoppedIds = new Set(
+      (devices ?? []).filter((d) => d.status === "revoked" || d.status === "retired").map((d) => d.id as string)
+    );
+    const leftOpen = new Map<string, NonNullable<DeviceRow["leftOpen"]>>();
+    for (const shift of openShifts ?? []) {
+      if (!shift.device_id || !stoppedIds.has(shift.device_id as string)) continue;
+      leftOpen.set(shift.device_id as string, {
+        shiftId: shift.id as string,
+        openedAt: shift.opened_at as string,
+        cashier: nameOf.get(shift.cashier_membership_id as string) ?? null,
+        expectedCash: await cashExpected(db, { id: shift.id as string, opening_cash: shift.opening_cash }),
+      });
+    }
 
     const staff: StaffRow[] = (members ?? [])
       .map((m) => ({
@@ -118,6 +140,7 @@ async function load(): Promise<PageData | null> {
         takingsToday: takings.get(d.id) ?? 0,
       selling: selling.has(d.id),
       pendingCount: d.pending_transaction_count ?? 0,
+        leftOpen: leftOpen.get(d.id) ?? null,
         leaseExpiresAt: d.offline_lease_expires_at,
       })),
     };

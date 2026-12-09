@@ -21,6 +21,7 @@ import { hashToken, LEASE_DAYS, type DeviceContext } from "@/lib/pos/device-auth
 import { applySyncItems, type SyncItem } from "@/lib/pos/apply-sync";
 import { supabaseServer } from "@/lib/supabase";
 import { withAuthority } from "@/lib/authority/with-authority";
+import { recountClosedShift } from "@/lib/pos/shift-left-open";
 
 const NO_STORE = { "Cache-Control": "no-store" };
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -77,6 +78,18 @@ async function handlePOST(request: NextRequest) {
     stoppedAt: row.revoked_at,
     pairedAt: row.paired_at ?? null,
   });
+
+  // A sale that lands on a shift the owner already closed from Devices
+  // changes what that drawer should have held (lib/pos/shift-left-open).
+  const landed = new Set(results.filter((r) => r.status === "accepted").map((r) => r.clientRef));
+  const shifts = new Set(
+    (batch.items ?? [])
+      .filter((i) => i.kind === "sale.completed" && landed.has(i.payload.clientRef) && i.payload.shiftClientRef)
+      .map((i) => (i.payload as { shiftClientRef?: string }).shiftClientRef as string)
+  );
+  for (const ref of Array.from(shifts)) {
+    await recountClosedShift(db, row.business_id, ref).catch(() => undefined);
+  }
 
   // The owner sees on the audit trail that a stopped till still sent sales,
   // and how many it was refused.

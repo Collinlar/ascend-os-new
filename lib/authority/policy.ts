@@ -175,6 +175,11 @@ export const ROUTE_POLICY: Record<string, Partial<Record<Method, Policy>>> = {
     POST: member("body", { permission: ["staff.manage"], capability: ["pos.tills"], location: "body" }),
     DELETE: member({ table: "device_registration", bodyField: "deviceId" }, { permission: ["staff.manage"], capability: ["pos.tills"] }),
   },
+  // Counting the drawer of a stopped till from the office; owner or manager
+  // again in the route, and only for a till that is stopped.
+  "devices/close-shift": {
+    POST: member({ table: "pos_shift", bodyField: "shiftId" }, { permission: ["staff.manage"], capability: ["pos.tills"] }),
+  },
   // The Mobile App making the owner's own phone a till. Selling on your own
   // phone is pos.sell, so a business that has not been sold till management
   // can still use the free Mobile POS (Mobile App PRD §11, §23).
