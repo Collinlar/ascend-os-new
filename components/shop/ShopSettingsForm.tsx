@@ -33,6 +33,8 @@ interface Area {
   key: number;
   name: string;
   fee: string;
+  /** The shop this area is served from; "" for the delivery shop. */
+  placeId: string;
 }
 let nextKey = 1;
 
@@ -41,6 +43,7 @@ export default function ShopSettingsForm({
   ready,
   initial,
   places,
+  placeOptions = [],
   items,
   shopUrl,
 }: {
@@ -48,6 +51,8 @@ export default function ShopSettingsForm({
   ready: boolean;
   initial: ShopSettings;
   places: string[];
+  /** The business's open places, to choose where deliveries go out from (0178). */
+  placeOptions?: Array<{ id: string; name: string }>;
   items: Array<{ id: string; name: string; kind: string }>;
   shopUrl: string | null;
 }) {
@@ -57,8 +62,11 @@ export default function ShopSettingsForm({
   const [readyMinutes, setReadyMinutes] = useState<number | null>(initial.pickupReadyMinutes);
   const [deliveryEnabled, setDeliveryEnabled] = useState(initial.deliveryEnabled);
   const [areas, setAreas] = useState<Area[]>(() =>
-    initial.deliveryAreas.length ? initial.deliveryAreas.map((a) => ({ key: nextKey++, name: a.name, fee: String(a.fee) })) : []
+    initial.deliveryAreas.length ? initial.deliveryAreas.map((a) => ({ key: nextKey++, name: a.name, fee: String(a.fee), placeId: a.placeId ?? "" })) : []
   );
+  // Where deliveries go out from: "" is the first place (0178).
+  const [deliveryPlace, setDeliveryPlace] = useState(initial.deliveryPlaceId ?? "");
+  const severalPlaces = placeOptions.length > 1;
   const [cutoff, setCutoff] = useState(initial.deliveryCutoff ?? "");
   const [deliveryNote, setDeliveryNote] = useState(initial.deliveryNote);
   const [returnsDays, setReturnsDays] = useState<number | null>(initial.returnsDays);
@@ -80,7 +88,10 @@ export default function ShopSettingsForm({
     pickupEnabled,
     pickupReadyMinutes: readyMinutes,
     deliveryEnabled,
-    deliveryAreas: areas.filter((a) => a.name.trim()).map((a) => ({ name: a.name.trim(), fee: Number(a.fee) || 0 })),
+    deliveryAreas: areas
+      .filter((a) => a.name.trim())
+      .map((a) => ({ name: a.name.trim(), fee: Number(a.fee) || 0, placeId: a.placeId || null })),
+    deliveryPlaceId: deliveryPlace || null,
     deliveryCutoff: cutoff || null,
     deliveryNote,
     returnsDays,
@@ -107,6 +118,7 @@ export default function ShopSettingsForm({
           pickupReadyMinutes: readyMinutes,
           deliveryEnabled,
           deliveryAreas: draft.deliveryAreas,
+          ...(severalPlaces ? { deliveryPlaceId: deliveryPlace || null } : {}),
           deliveryCutoff: cutoff || null,
           deliveryNote,
           returnsDays,
@@ -172,7 +184,8 @@ export default function ShopSettingsForm({
               <Label>Where you deliver, and the fee</Label>
               <div className="flex flex-col gap-2">
                 {areas.map((a) => (
-                  <div key={a.key} className="flex items-center gap-2">
+                  <div key={a.key} className="flex flex-col gap-1.5">
+                  <div className="flex items-center gap-2">
                     <input
                       value={a.name}
                       onChange={(e) => touch(setAreas)(areas.map((x) => (x.key === a.key ? { ...x, name: e.target.value } : x)))}
@@ -201,11 +214,28 @@ export default function ShopSettingsForm({
                       <Icon name="close" size={16} />
                     </button>
                   </div>
+                  {severalPlaces && (
+                    <label className="flex items-center gap-2 pl-1 text-[13.5px] text-neutral-600">
+                      <span className="flex-none">Sent from</span>
+                      <select
+                        value={a.placeId}
+                        onChange={(e) => touch(setAreas)(areas.map((x) => (x.key === a.key ? { ...x, placeId: e.target.value } : x)))}
+                        aria-label={`Which shop delivers to ${a.name || "this area"}`}
+                        className="min-h-[44px] min-w-0 flex-1 rounded-control border border-neutral-200 bg-white px-2.5 text-base text-ink focus:border-teal focus:outline-none sm:text-[13.5px]"
+                      >
+                        <option value="">{placeOptions.find((p) => p.id === deliveryPlace)?.name ?? placeOptions[0]?.name}, your delivery shop</option>
+                        {placeOptions.map((p) => (
+                          <option key={p.id} value={p.id}>{p.name}</option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  </div>
                 ))}
                 {areas.length < 20 && (
                   <button
                     type="button"
-                    onClick={() => touch(setAreas)([...areas, { key: nextKey++, name: "", fee: "" }])}
+                    onClick={() => touch(setAreas)([...areas, { key: nextKey++, name: "", fee: "", placeId: "" }])}
                     className="tap flex min-h-[44px] items-center gap-2 self-start rounded-control px-1 text-[13.5px] font-semibold text-teal-700"
                   >
                     <Icon name="plus" size={16} />
@@ -218,6 +248,26 @@ export default function ShopSettingsForm({
                   ? "Checkout asks which area and adds its fee to the order. Areas you do not list are not offered."
                   : "With no areas listed, delivery is offered everywhere and the cost is agreed on WhatsApp."}
               </Hint>
+              {severalPlaces && (
+                <label className="flex flex-col gap-1.5">
+                  <Label>Deliveries go out from</Label>
+                  <select
+                    value={deliveryPlace}
+                    onChange={(e) => touch(setDeliveryPlace)(e.target.value)}
+                    className="min-h-[44px] rounded-control border border-neutral-200 bg-white px-3 text-base text-ink focus:border-teal focus:outline-none sm:text-[13.5px]"
+                  >
+                    <option value="">{placeOptions[0].name}</option>
+                    {placeOptions.slice(1).map((p) => (
+                      <option key={p.id} value={p.id}>{p.name}</option>
+                    ))}
+                  </select>
+                  <Hint>
+                    {areas.length
+                      ? "Each area can be sent from its own shop. Stock for a delivery is taken from the shop that sends it."
+                      : "Stock for a delivery is taken from this shop."}
+                  </Hint>
+                </label>
+              )}
               <div className="grid gap-2.5 sm:grid-cols-2">
                 <label className="flex flex-col gap-1.5">
                   <Label>Same day if ordered before</Label>

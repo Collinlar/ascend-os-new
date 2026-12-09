@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase";
 import { openShop } from "@/lib/shop/openShop";
 import Storefront, { StorefrontProduct } from "@/components/shop/Storefront";
-import { SETTINGS_COLUMNS, settingsFromRow, type ShopSettings } from "@/lib/shop/settings";
+import { SETTINGS_COLUMNS, deliveryPlaces, loadDeliveryPlace, settingsFromRow, type ShopSettings } from "@/lib/shop/settings";
 import { loadLeftByPlace, stockFields } from "@/lib/shop/stock-by-place";
 
 export const dynamic = "force-dynamic";
@@ -147,7 +147,14 @@ async function loadShop(slug: string): Promise<ShopData | null> {
     // Browsing shows the most any place the customer can order from has;
     // checkout holds the basket to the place chosen.
     const settingsRow = await db.from("shop_settings").select(SETTINGS_COLUMNS).eq("business_id", business.id).maybeSingle();
-    const shopSettings = settingsFromRow((settingsRow.data ?? null) as Record<string, unknown> | null);
+    const shopSettings: ShopSettings = {
+      ...settingsFromRow((settingsRow.data ?? null) as Record<string, unknown> | null),
+      deliveryPlaceId: await loadDeliveryPlace(db, business.id).catch(() => null),
+    };
+    const orderable = Array.from(new Set([
+      ...(shopSettings.pickupEnabled ? placeIds : []),
+      ...(shopSettings.deliveryEnabled ? deliveryPlaces(shopSettings, placeIds) : []),
+    ]));
 
     const products: StorefrontProduct[] = (items ?? []).flatMap((item) => {
       const listing = (item.channel_listing as unknown as Array<{
@@ -164,7 +171,7 @@ async function loadShop(slug: string): Promise<ShopData | null> {
           category: item.category,
           price: Number(price),
           image: listing?.media?.[0] ?? null,
-          ...(item.track_stock && placeIds.length ? stockFields(leftAt, placeIds, item.id as string, shopSettings.pickupEnabled) : {}),
+          ...(item.track_stock && placeIds.length ? stockFields(leftAt, placeIds, item.id as string, orderable) : {}),
           ...(item.id === bestId ? { bestseller: true } : {}),
           ...(sizesBy.has(item.id)
             ? { sizes: sizesBy.get(item.id)!.map((z) => ({ id: z.id, name: z.name, price: Number(price) + z.delta })) }

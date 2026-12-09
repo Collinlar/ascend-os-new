@@ -38,19 +38,19 @@ export async function loadLeftByPlace(db: Db, placeIds: string[]): Promise<LeftB
 /**
  * The stock fields of one counted product on the storefront. With one place,
  * just what is left there. With more, what is left at each place, and as
- * "left" the most any place the customer can order from has: every place
- * when collecting is on, only the first (the delivery place) when it is
- * off. Browsing then never shows a product as gone that a shop has.
+ * "left" the most any place the customer can order from has ("orderable":
+ * every place when collecting is on, else the places deliveries go out
+ * from). Browsing then never shows a product as gone that a shop has.
  */
 export function stockFields(
   leftAt: LeftByPlace,
   placeIds: string[],
   itemId: string,
-  pickupEnabled: boolean
+  orderable: string[]
 ): { left: number; leftAt?: Record<string, number> } {
   const here = (place: string) => Math.max(0, Math.floor(leftAt.get(place)?.get(itemId) ?? 0));
   if (placeIds.length <= 1) return { left: placeIds.length ? here(placeIds[0]) : 0 };
-  const orderable = pickupEnabled ? placeIds : placeIds.slice(0, 1);
+  if (orderable.length === 0) orderable = placeIds.slice(0, 1);
   return {
     left: Math.max(...orderable.map(here)),
     leftAt: Object.fromEntries(placeIds.map((p) => [p, here(p)])),
@@ -58,9 +58,16 @@ export function stockFields(
 }
 
 /** Where the goods will leave from: the place chosen to collect from, or
- *  the first place for a delivery or a shop with one place. */
-export function sendingPlace(fulfilment: "pickup" | "merchant_delivery", placeIds: string[], chosen: string): string {
-  return fulfilment === "pickup" && placeIds.length > 1 ? chosen : placeIds[0] ?? "";
+ *  for a delivery the place that serves its area (deliveryPlaceFor in
+ *  lib/shop/settings.ts, worked out by the caller). */
+export function sendingPlace(
+  fulfilment: "pickup" | "merchant_delivery",
+  placeIds: string[],
+  chosen: string,
+  deliveringFrom: string = placeIds[0] ?? ""
+): string {
+  if (fulfilment === "pickup") return placeIds.length > 1 ? chosen : placeIds[0] ?? "";
+  return deliveringFrom || placeIds[0] || "";
 }
 
 export interface Shortage {

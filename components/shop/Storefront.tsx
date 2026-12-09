@@ -9,7 +9,7 @@ import OrderPlaced from "./OrderPlaced";
 import ProductDetail from "./ProductDetail";
 import StoreBrowse from "./StoreBrowse";
 import { initials, type StorefrontProduct } from "./storefront-parts";
-import { DEFAULT_SETTINGS, fulfilmentFacts, type ShopSettings } from "@/lib/shop/settings";
+import { DEFAULT_SETTINGS, deliveryPlaceFor, fulfilmentFacts, type ShopSettings } from "@/lib/shop/settings";
 import { basketShortages, cutToFit, sendingPlace } from "@/lib/shop/stock-by-place";
 import { discoverRef, takeDiscoverRef } from "@/lib/discover/ref";
 
@@ -106,9 +106,15 @@ export default function Storefront({ slug, businessName, city, memberSince, plac
 
   // Where the goods will leave from, and what it is short of: checkout
   // holds the basket to that place (lib/shop/stock-by-place.ts).
-  const sending = sendingPlace(fulfilment, places.map((p) => p.id), placeId);
+  const placeIds = places.map((p) => p.id);
+  const sending = sendingPlace(fulfilment, placeIds, placeId, deliveryPlaceFor(settings, area || null, placeIds));
   const sendingName = places.find((p) => p.id === sending)?.name ?? businessName;
-  const shortages = useMemo(() => basketShortages(perItem, byId, sending), [perItem, byId, sending]);
+  // A delivery to an area not picked yet has no sending place to judge.
+  const areaPending = fulfilment === "merchant_delivery" && settings.deliveryAreas.length > 0 && !area;
+  const shortages = useMemo(
+    () => (areaPending ? [] : basketShortages(perItem, byId, sending)),
+    [areaPending, perItem, byId, sending]
+  );
   function takeWhatIsThere() {
     setBasket((prev) => cutToFit(prev, shortages));
   }

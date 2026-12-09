@@ -6,6 +6,9 @@
 export interface DeliveryArea {
   name: string;
   fee: number;
+  /** The place this area is served from (0178), or null for the shop's
+   *  delivery place. */
+  placeId?: string | null;
 }
 
 export interface ShopSettings {
@@ -14,6 +17,10 @@ export interface ShopSettings {
   pickupReadyMinutes: number | null;
   deliveryEnabled: boolean;
   deliveryAreas: DeliveryArea[];
+  /** The place deliveries go out from when an area names none (0178).
+   *  Null means the first place. Read apart from the other settings
+   *  (loadDeliveryPlace), so a shop keeps working before 0178 runs. */
+  deliveryPlaceId: string | null;
   /** "15:00": orders before this are delivered the same day. */
   deliveryCutoff: string | null;
   deliveryNote: string;
@@ -35,6 +42,7 @@ export const DEFAULT_SETTINGS: ShopSettings = {
   pickupReadyMinutes: null,
   deliveryEnabled: true,
   deliveryAreas: [],
+  deliveryPlaceId: null,
   deliveryCutoff: null,
   deliveryNote: "",
   returnsDays: null,
@@ -54,8 +62,13 @@ export function settingsFromRow(row: Row | null): ShopSettings {
     pickupReadyMinutes: row.pickup_ready_minutes === null || row.pickup_ready_minutes === undefined ? null : Number(row.pickup_ready_minutes),
     deliveryEnabled: row.delivery_enabled !== false,
     deliveryAreas: areas
-      .map((a) => ({ name: String(a.name ?? "").trim(), fee: Number(a.fee ?? 0) }))
+      .map((a) => ({
+        name: String(a.name ?? "").trim(),
+        fee: Number(a.fee ?? 0),
+        placeId: typeof a.place_id === "string" && a.place_id ? a.place_id : null,
+      }))
       .filter((a) => a.name && Number.isFinite(a.fee)),
+    deliveryPlaceId: typeof row.delivery_location_id === "string" ? row.delivery_location_id : null,
     deliveryCutoff: row.delivery_cutoff ? String(row.delivery_cutoff).slice(0, 5) : null,
     deliveryNote: (row.delivery_note as string) ?? "",
     returnsDays: row.returns_days === null || row.returns_days === undefined ? null : Number(row.returns_days),
@@ -73,6 +86,32 @@ export function settingsFromRow(row: Row | null): ShopSettings {
 
 export const SETTINGS_COLUMNS =
   "pickup_enabled, pickup_ready_minutes, delivery_enabled, delivery_areas, delivery_cutoff, delivery_note, returns_days, returns_note, contact_line, promo_headline, promo_body, promo_item_id, promo_until";
+
+/** The place deliveries go out from (0178), or null: the first place, and
+ *  also the answer before 0178 has run, when the column is not there. */
+export async function loadDeliveryPlace(
+  db: { from: (t: string) => any },
+  businessId: string
+): Promise<string | null> {
+  const { data, error } = await db.from("shop_settings").select("delivery_location_id").eq("business_id", businessId).maybeSingle();
+  if (error || !data) return null;
+  return (data.delivery_location_id as string | null) ?? null;
+}
+
+/** Where a delivery to an area goes out from, as place_shop_order decides
+ *  it (0178): the area's place, else the delivery place, else the first
+ *  place, each only if it is one of the open places given. */
+export function deliveryPlaceFor(settings: ShopSettings, area: string | null, placeIds: string[]): string {
+  const open = (id: string | null | undefined) => (id && placeIds.includes(id) ? id : null);
+  const named = area ? settings.deliveryAreas.find((a) => a.name.toLowerCase() === area.trim().toLowerCase()) : undefined;
+  return open(named?.placeId) ?? open(settings.deliveryPlaceId) ?? placeIds[0] ?? "";
+}
+
+/** Every place a delivery can go out from, for what browsing may offer. */
+export function deliveryPlaces(settings: ShopSettings, placeIds: string[]): string[] {
+  const all = [deliveryPlaceFor(settings, null, placeIds), ...settings.deliveryAreas.map((a) => deliveryPlaceFor(settings, a.name, placeIds))];
+  return Array.from(new Set(all.filter(Boolean)));
+}
 
 /** "2 hours", "45 minutes", "1 day". */
 export function readyIn(minutes: number): string {

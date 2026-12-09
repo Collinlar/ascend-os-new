@@ -5,7 +5,7 @@ import { MODULES, shopTabs } from "@/lib/nav/modules";
 import { currentWorkspace } from "@/lib/nav/workspace";
 import { checkPageAccess } from "@/lib/authority/page";
 import { supabaseServer } from "@/lib/supabase";
-import { SETTINGS_COLUMNS, settingsFromRow } from "@/lib/shop/settings";
+import { SETTINGS_COLUMNS, loadDeliveryPlace, settingsFromRow } from "@/lib/shop/settings";
 
 export const dynamic = "force-dynamic";
 
@@ -24,11 +24,12 @@ export default async function ShopSettingsPage() {
     );
   }
   const db = supabaseServer();
-  const [settings, places, items, biz] = await Promise.all([
+  const [settings, places, items, biz, deliveryPlaceId] = await Promise.all([
     db.from("shop_settings").select(SETTINGS_COLUMNS).eq("business_id", workspace.businessId).maybeSingle(),
-    db.from("location").select("name, city").eq("business_id", workspace.businessId).eq("active", true).order("created_at"),
+    db.from("location").select("id, name, city").eq("business_id", workspace.businessId).eq("active", true).order("created_at"),
     db.from("catalogue_item").select("id, name, kind").eq("business_id", workspace.businessId).eq("active", true).order("name").limit(300),
     db.from("business").select("shop_slug").eq("id", workspace.businessId).maybeSingle(),
+    loadDeliveryPlace(db, workspace.businessId).catch(() => null),
   ]);
 
   return (
@@ -37,8 +38,9 @@ export default async function ShopSettingsPage() {
         businessId={workspace.businessId}
         // Before 0143 the table is not there yet; the form says so.
         ready={!settings.error}
-        initial={settingsFromRow((settings.data ?? null) as Record<string, unknown> | null)}
+        initial={{ ...settingsFromRow((settings.data ?? null) as Record<string, unknown> | null), deliveryPlaceId }}
         places={(places.data ?? []).map((p) => p.name as string)}
+        placeOptions={(places.data ?? []).map((p) => ({ id: p.id as string, name: p.name as string }))}
         items={(items.data ?? []).map((i) => ({ id: i.id as string, name: i.name as string, kind: (i.kind as string) ?? "product" }))}
         shopUrl={biz.data?.shop_slug ? `/s/${biz.data.shop_slug}` : null}
       />

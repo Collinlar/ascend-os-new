@@ -14,7 +14,9 @@ interface Body {
   pickupEnabled?: boolean;
   pickupReadyMinutes?: number | null;
   deliveryEnabled?: boolean;
-  deliveryAreas?: Array<{ name?: string; fee?: number | string }>;
+  deliveryAreas?: Array<{ name?: string; fee?: number | string; placeId?: string | null }>;
+  /** The place deliveries go out from when an area names none (0178). */
+  deliveryPlaceId?: string | null;
   deliveryCutoff?: string | null;
   deliveryNote?: string;
   returnsDays?: number | null;
@@ -48,7 +50,7 @@ async function handlePOST(request: NextRequest) {
   const ready = body.pickupReadyMinutes === null || body.pickupReadyMinutes === undefined ? null : Math.round(Number(body.pickupReadyMinutes));
   if (ready !== null && !(ready >= 5 && ready <= 10080)) return bad("Pick a ready time between 5 minutes and 7 days.");
 
-  const areas: Array<{ name: string; fee: number }> = [];
+  const areas: Array<{ name: string; fee: number; place_id?: string }> = [];
   const seen = new Set<string>();
   for (const a of body.deliveryAreas ?? []) {
     const name = (a.name ?? "").trim().slice(0, 40);
@@ -57,7 +59,7 @@ async function handlePOST(request: NextRequest) {
     if (!Number.isFinite(fee) || fee < 0 || fee > 5000) return bad(`Give ${name} a delivery fee between GHS 0 and GHS 5,000.`);
     if (seen.has(name.toLowerCase())) return bad(`${name} is listed twice. Keep one.`);
     seen.add(name.toLowerCase());
-    areas.push({ name, fee });
+    areas.push({ name, fee, ...(a.placeId ? { place_id: String(a.placeId) } : {}) });
   }
   if (areas.length > 20) return bad("Keep it to 20 delivery areas or fewer.");
 
@@ -79,6 +81,13 @@ async function handlePOST(request: NextRequest) {
     .eq("status", "active")
     .maybeSingle();
   if (!membership) return NextResponse.json({ error: "You do not have access to this business." }, { status: 403 });
+
+  // A delivery goes out from one of this business's open places (0178).
+  const named = Array.from(new Set([body.deliveryPlaceId, ...areas.map((a) => a.place_id)].filter((x): x is string => !!x)));
+  if (named.length) {
+    const { data: open } = await db.from("location").select("id").eq("business_id", body.businessId).eq("active", true).in("id", named);
+    if ((open ?? []).length !== named.length) return bad("Pick the shop deliveries go out from again. One of them is closed or not yours.");
+  }
 
   // The promotion links to one of this business's own items, or nothing.
   let promoItem: string | null = null;
@@ -116,6 +125,17 @@ async function handlePOST(request: NextRequest) {
   if (error) {
     console.error("shop settings save failed:", error.message);
     return NextResponse.json({ error: "We could not save that just now. Tap again in a moment." }, { status: 500 });
+  }
+  // Saved apart, so everything else still saves before 0178 adds the column.
+  if (body.deliveryPlaceId !== undefined) {
+    const { error: placeError } = await db
+      .from("shop_settings")
+      .update({ delivery_location_id: body.deliveryPlaceId || null })
+      .eq("business_id", body.businessId);
+    if (placeError && body.deliveryPlaceId) {
+      console.error("shop delivery place save failed:", placeError.message);
+      return NextResponse.json({ error: "Everything saved except where deliveries go out from. Tap save again in a moment." }, { status: 500 });
+    }
   }
   return NextResponse.json({ saved: true });
 }
