@@ -4,7 +4,7 @@ import { EmptyState } from "@/components/shell/Page";
 import { Card, day } from "@/components/billing/Parts";
 import { EntitlementChip } from "@/components/commercial/Kit";
 import { WorkflowControls } from "@/components/workflows/WorkflowControls";
-import { MODULES, billingTabs } from "@/lib/nav/modules";
+import { MODULES } from "@/lib/nav/modules";
 import { currentWorkspace } from "@/lib/nav/workspace";
 import { checkPageAccess } from "@/lib/authority/page";
 import { loadWorkflows, type WorkflowView } from "@/lib/workflows/load";
@@ -12,7 +12,9 @@ import { supabaseServer } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
 
-// Workflows (round 5, K5), from the Automation Engine's rule: every
+// Automation (Commercial Simplification, E6; workflows since round 5, K5).
+// Its own workspace, reached from Explore, invoices and bookings, rather than
+// a tab under Billing. From the Automation Engine's rule: every
 // workflow shows what it does, when it next runs, who receives it, what it
 // can cost, who approved it, and how to stop it. Invoice reminders are free
 // and run as they always have; booking reminders are free once approved;
@@ -62,12 +64,12 @@ function Runs({ v }: { v: WorkflowView }) {
   );
 }
 
-export default async function WorkflowsPage() {
-  await checkPageAccess("/billing");
+export default async function AutomationPage() {
+  await checkPageAccess("/automation");
   const workspace = await currentWorkspace().catch(() => null);
   if (!workspace) {
     return (
-      <ModulePage identity={MODULES.billing}>
+      <ModulePage identity={MODULES.automation}>
         <EmptyState title="Sign in to see this." detail="We send a code to the WhatsApp number your business is set up with." />
       </ModulePage>
     );
@@ -86,14 +88,11 @@ export default async function WorkflowsPage() {
   const held = "Until WhatsApp approves the message, WhatsApp reminders outside a customer conversation are held and not charged. Email still goes.";
 
   return (
-    <ModulePage identity={MODULES.billing} tabs={billingTabs("/billing/workflows")} title="Workflows">
+    <ModulePage identity={MODULES.automation}>
       <div className="flex flex-col gap-4">
-        <div className="max-w-[640px]">
-          <h2 className="font-heading text-[20px] font-extrabold text-ink-heading">Workflows</h2>
-          <p className="mt-1 text-[13.5px] leading-relaxed text-neutral-600">
-            Jobs Ascend repeats for you. Each one runs only the settings you approved. You can pause or stop it at any time, and every run is listed.
-          </p>
-        </div>
+        <p className="max-w-[640px] text-[13.5px] leading-relaxed text-neutral-600">
+          Jobs Ascend repeats for you. Each one runs only the settings you approved. You can pause or stop it at any time, and every run is listed. Invoice and booking reminders are free.
+        </p>
         {!d.ready && <p className="rounded-[14px] bg-neutral-50 px-4 py-3 text-[13px] text-neutral-700">Workflows switch on after this week&apos;s update. Invoice reminders keep running as they do today.</p>}
 
         <Card className="flex flex-col gap-3">

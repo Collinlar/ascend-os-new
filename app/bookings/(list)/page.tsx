@@ -15,6 +15,7 @@ import { Icon } from "@/components/shell/icons";
 import DaySchedule, { Legend } from "@/components/services/DaySchedule";
 import { loadServicesDay } from "@/lib/services/day";
 import { currentWorkspace } from "@/lib/nav/workspace";
+import { resolveAuthority } from "@/lib/authority/context";
 import { formatGHS } from "@/lib/money";
 import { checkPageAccess } from "@/lib/authority/page";
 
@@ -120,6 +121,7 @@ export default async function Bookings({ searchParams }: { searchParams: { day?:
     );
   }
 
+  const canAutomate = (await resolveAuthority(workspace.personId, workspace.businessId).catch(() => null))?.permissions.has("business.settings") ?? false;
   const [data, dayData, wishes] = await Promise.all([
     view === "list" ? load() : Promise.resolve(null),
     view === "day" ? loadServicesDay(workspace.businessId, day).catch(() => null) : Promise.resolve(null),
@@ -244,6 +246,16 @@ export default async function Bookings({ searchParams }: { searchParams: { day?:
               )}
             </div>
           </div>
+        )}
+        {/* Where booking reminders are run from (Automation, E6). Owners and
+            settings managers only, as Automation is theirs to change. */}
+        {canAutomate && (
+          <p className="flex flex-wrap items-center gap-x-2 text-[13px] text-neutral-700">
+            <span>Booking reminders send one message before each confirmed booking, free once you approve them.</span>
+            <Link href="/automation" className="tap inline-flex min-h-[44px] items-center font-bold text-teal-700 hover:text-teal-800">
+              Manage in Automation
+            </Link>
+          </p>
         )}
       </div>
     </ModulePage>

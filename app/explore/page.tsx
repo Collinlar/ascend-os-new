@@ -93,7 +93,7 @@ export default async function ExplorePage() {
     line: "Let Ascend take care of the routine, while you stay in control.",
     price: "Invoice and booking reminders are free.",
     included: false,
-    action: { label: "Explore Automation", href: "/billing/workflows" },
+    action: { label: "Explore Automation", href: "/automation" },
   });
 
   const talk = ascendWhatsApp(d.manager, `Hello, this is ${d.businessName}. I would like help getting set up on Ascend.`);

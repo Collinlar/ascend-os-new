@@ -30,6 +30,12 @@ export const MODULES = {
     icon: "target",
     tagline: "Reach people looking for what you sell on Ascend Discover. Paid from your Ascend Balance, never your sales.",
   },
+  automation: {
+    kicker: "Ascend Automation",
+    title: "Make work easier",
+    icon: "clock",
+    tagline: "Let Ascend take care of the routine, while you stay in control.",
+  },
   billing: {
     kicker: "Ascend services",
     title: "Billing",

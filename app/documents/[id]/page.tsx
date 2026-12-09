@@ -10,6 +10,7 @@ import RemindButton, { ShareButton } from "@/components/documents/RemindButton";
 import { MODULES } from "@/lib/nav/modules";
 import { checkPageAccess } from "@/lib/authority/page";
 import { currentWorkspace } from "@/lib/nav/workspace";
+import { resolveAuthority } from "@/lib/authority/context";
 import { formatGHS } from "@/lib/money";
 import { DOCUMENT_CONVERSIONS, type DocumentType } from "@/lib/domains/types";
 import { loadDocumentDetail, methodLabel, typeLabel, type DocumentDetail } from "@/lib/documents/detail";
@@ -78,6 +79,7 @@ function dueText(d: DocumentDetail): { text: string; tone: Tone } | null {
 export default async function DocumentPage({ params }: { params: { id: string } }) {
   await checkPageAccess("/documents");
   const workspace = await currentWorkspace().catch(() => null);
+  const canAutomate = workspace ? ((await resolveAuthority(workspace.personId, workspace.businessId).catch(() => null))?.permissions.has("business.settings") ?? false) : false;
   if (!workspace) {
     return (
       <ModulePage identity={MODULES.documents}>
@@ -273,8 +275,13 @@ export default async function DocumentPage({ params }: { params: { id: string } 
                 ))
               )}
               <span className="text-xs leading-relaxed text-neutral-600">
-                While it is overdue, Ascend reminds {first} once a week, six times at most. You can also send one now.
+                While it is overdue, Ascend reminds {first} on the reminder timing your business uses, once a week and six times at most unless it was changed. You can also send one now.
               </span>
+              {canAutomate && (
+                <Link href="/automation" className="tap inline-flex min-h-[44px] items-center self-start text-[13px] font-bold text-teal-700 hover:text-teal-800">
+                  Manage reminders in Automation
+                </Link>
+              )}
             </Card>
           )}
 

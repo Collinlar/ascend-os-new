@@ -17,6 +17,7 @@ const nextConfig = {
       // that makes sense. Not permanent, so the routes can change again.
       { source: "/billing/usage", destination: "/billing/payments", permanent: false },
       { source: "/billing/bundles", destination: "/explore", permanent: false },
+      { source: "/billing/workflows", destination: "/automation", permanent: false },
     ];
   },
   // A field partner's link (round 7, F2): /start?agent=AG-XXXXX remembers
