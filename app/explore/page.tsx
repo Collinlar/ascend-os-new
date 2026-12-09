@@ -42,10 +42,18 @@ export default async function ExplorePage() {
       </ModulePage>
     );
   }
-  const [d, access, intel] = await Promise.all([
+  const [d, access, intel, auto, autoHeld] = await Promise.all([
     loadBilling(workspace.businessId),
     loadAccess(workspace.businessId),
     supabaseServer().from("price_book_entry").select("amount, duration_days, offer_mode").eq("sku", "intelligence_30d").eq("country_code", "GH").eq("active", true).maybeSingle(),
+    supabaseServer().from("price_book_entry").select("amount, duration_days, offer_mode").eq("sku", "automation_30d").eq("country_code", "GH").eq("active", true).maybeSingle(),
+    supabaseServer()
+      .from("entitlement")
+      .select("id", { count: "exact", head: true })
+      .eq("business_id", workspace.businessId)
+      .eq("product_set_key", "automation")
+      .in("status", ["active", "grace"])
+      .gt("expires_at", new Date().toISOString()),
   ]);
 
   const items: Proposition[] = [];
@@ -82,16 +90,18 @@ export default async function ExplorePage() {
     });
   }
 
-  // Automation: the workflows Ascend runs today. Invoice reminders are free
-  // and already on; the rest are set up and approved by the owner.
+  // Automation: free reminders for everyone; the pass (0184) for the
+  // workflows that take a slot, priced from the price book once it is sold.
+  const autoPass = auto.data && auto.data.offer_mode === "buy" ? auto.data : null;
+  const autoHolds = (autoHeld.count ?? 0) > 0;
   items.push({
     key: "automation",
     eyebrow: "Ascend Automation",
     headline: "Make work easier.",
     line: "Let Ascend take care of the routine, while you stay in control.",
-    price: "Invoice and booking reminders are free.",
-    included: false,
-    action: { label: "Explore Automation", href: "/automation" },
+    price: autoPass ? `${ghs(Number(autoPass.amount))} for ${autoPass.duration_days ?? 30} days. Reminders stay free.` : "Invoice and booking reminders are free.",
+    included: autoHolds,
+    action: { label: autoHolds ? "Use now" : "Explore Automation", href: "/automation" },
   });
 
   const talk = ascendWhatsApp(d.manager, `Hello, this is ${d.businessName}. I would like help getting set up on Ascend.`);

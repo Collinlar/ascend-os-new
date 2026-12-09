@@ -96,6 +96,6 @@ Holdout businesses are chosen from their Business ID alone and keep their arm fo
 
 ## 5. Still waiting on a decision
 
-- The Automation pass: price, how many workflows it runs at once, and when Documents Plus stops including recurring drafts for new buyers (one row in a later migration).
+- When Documents Plus stops including recurring drafts for new buyers. Ascend Automation is on sale from 0184 (GHS 40, 30 days, three at once).
 - Managed packages (E7): waits for the Package Builder work.
 - Recorded expenses on the Finance tab (D4) and a per-business pilot flag (D5).

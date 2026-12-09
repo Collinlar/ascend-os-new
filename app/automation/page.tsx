@@ -86,6 +86,11 @@ export default async function AutomationPage() {
   const bk = d.bookingReminders;
   const bc = (bk.approvedConfig ?? bk.config) as { hours_before: number };
   const messageCost = "Each WhatsApp message GHS 0.05, from a message pack or your Balance. Email is free.";
+  // Slots (0184): only Ascend Automation limits how many run at once;
+  // Documents Plus kept its drafts without a limit.
+  const slotsUsed = d.recurring.filter((r) => r.status === "active").length;
+  const limited = d.drafts && !d.plus && d.automation !== null;
+  const full = limited && slotsUsed >= (d.automation?.slots ?? 3);
   const held = "Until WhatsApp approves the message, WhatsApp reminders outside a customer conversation are held and not charged. Email still goes.";
 
   return (
@@ -171,12 +176,24 @@ export default async function AutomationPage() {
               <h3 className="font-heading text-[17px] font-bold text-ink-heading">Recurring invoice drafts</h3>
               <p className="text-[13px] text-neutral-600">For a customer you invoice every month. On the day you choose, Ascend prepares the draft. You check it and send it, so nothing goes out without you.</p>
             </div>
-            {d.drafts ? <EntitlementChip state="active" label="Included" /> : <EntitlementChip state="ended" label="Ascend Automation" />}
+            {d.drafts ? <EntitlementChip state="active" label={limited ? `${slotsUsed} of ${d.automation?.slots ?? 3} running` : "Included"} /> : <EntitlementChip state="ended" label="Ascend Automation" />}
           </div>
           {!d.drafts ? (
-            <p className="text-[13px] text-neutral-700">
-              Recurring drafts are part of Ascend Automation, which is not on sale yet. Until it is, they come with <Link href="/billing/get/documents_plus_12m" className="font-semibold text-teal-700 underline-offset-2 hover:underline">Documents Plus</Link>. You can always copy an invoice yourself for free from Documents.
-            </p>
+            d.automation ? (
+              <div className="flex flex-col gap-2">
+                <p className="text-[13px] text-neutral-700">
+                  Recurring drafts come with Ascend Automation: GHS {d.automation.amount.toLocaleString("en-GB")} for {d.automation.days} days, up to {d.automation.slots} running at once. It does not renew by itself.
+                </p>
+                <Link href="/billing/get/automation_30d?from=automation" className="tap inline-flex min-h-[44px] items-center self-start rounded-control bg-teal-700 px-4 text-[13.5px] font-bold text-white hover:bg-teal-800">
+                  Get Ascend Automation
+                </Link>
+                <p className="text-[12.5px] text-neutral-600">You can always copy an invoice yourself for free from Documents.</p>
+              </div>
+            ) : (
+              <p className="text-[13px] text-neutral-700">
+                Recurring drafts are part of Ascend Automation, which is not on sale yet. Until it is, they come with <Link href="/billing/get/documents_plus_12m" className="font-semibold text-teal-700 underline-offset-2 hover:underline">Documents Plus</Link>. You can always copy an invoice yourself for free from Documents.
+              </p>
+            )
           ) : (
             <>
               {d.recurring.map((r) => (
@@ -201,6 +218,10 @@ export default async function AutomationPage() {
               ))}
               {d.invoices.length === 0 ? (
                 <p className="text-[13px] text-neutral-600">Send an invoice first. A recurring draft copies one you sent before.</p>
+              ) : full ? (
+                <p className="border-t border-neutral-100 pt-3 text-[13px] text-neutral-700">
+                  All {d.automation?.slots ?? 3} are running. Pause or stop one to start another. Copying an invoice yourself in Documents is never limited.
+                </p>
               ) : (
                 <div className="border-t border-neutral-100 pt-3">
                   <WorkflowControls businessId={workspace.businessId} templateKey="invoice.recurring_draft" workflowId={null} status="not_set_up" config={{ day_of_month: 1 }} awaitingApproval={false} plus={d.plus} invoices={d.invoices} />

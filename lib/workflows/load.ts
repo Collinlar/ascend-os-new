@@ -38,6 +38,9 @@ export interface WorkflowsData {
   /** Recurring invoice drafts: Ascend Automation (0182), or Documents Plus
    *  while it still includes them. */
   drafts: boolean;
+  /** Ascend Automation from the price book, when it is sold (0184), and the
+   *  slots it gives: workflows running at once, of the kinds that take one. */
+  automation: { amount: number; days: number; slots: number } | null;
   invoiceReminders: WorkflowView;
   bookingReminders: WorkflowView;
   recurring: WorkflowView[];
@@ -73,7 +76,7 @@ function empty(key: WorkflowView["templateKey"]): WorkflowView {
 
 export async function loadWorkflows(businessId: string): Promise<WorkflowsData> {
   const db = supabaseServer();
-  const [rows, plus, drafts, invoices] = await Promise.all([
+  const [rows, plus, drafts, auto, invoices] = await Promise.all([
     db
       .from("workflow")
       .select("id, template_key, status, config, approved_config, approved_at, next_run_at, last_run_at, approver:approved_by(person:person_id(full_name))")
@@ -82,6 +85,7 @@ export async function loadWorkflows(businessId: string): Promise<WorkflowsData> 
     db.rpc("has_documents_plus", { p_business: businessId }),
     // Before 0182 runs the function is missing; Documents Plus decides then.
     db.rpc("has_recurring_drafts", { p_business: businessId }),
+    db.from("price_book_entry").select("amount, duration_days, capacity, offer_mode").eq("sku", "automation_30d").eq("country_code", "GH").eq("active", true).maybeSingle(),
     db
       .from("document")
       .select("id, number, total, customer:customer_id(display_name)")
@@ -133,6 +137,14 @@ export async function loadWorkflows(businessId: string): Promise<WorkflowsData> 
     ready,
     plus: plus.data === true,
     drafts: drafts.error ? plus.data === true : drafts.data === true,
+    automation:
+      auto.data && (auto.data as { offer_mode: string }).offer_mode === "buy"
+        ? {
+            amount: Number((auto.data as { amount: number }).amount),
+            days: Number((auto.data as { duration_days: number | null }).duration_days ?? 30),
+            slots: Number(((auto.data as { capacity: { workflows?: number } | null }).capacity ?? {}).workflows ?? 3),
+          }
+        : null,
     invoiceReminders: views.find((v) => v.templateKey === "invoice.reminders") ?? empty("invoice.reminders"),
     bookingReminders: views.find((v) => v.templateKey === "booking.reminders") ?? empty("booking.reminders"),
     recurring: views.filter((v) => v.templateKey === "invoice.recurring_draft" && v.status !== "stopped"),

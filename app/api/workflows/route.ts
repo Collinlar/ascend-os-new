@@ -35,6 +35,7 @@ const SAID: Array<[RegExp, string, number]> = [
   [/timing_needs_documents_plus/, "Choosing the timing comes with Documents Plus. The free weekly timing stays on without it.", 402],
   [/needs_documents_plus/, "Recurring invoice drafts come with Documents Plus.", 402],
   [/needs_automation/, "Recurring invoice drafts come with Ascend Automation.", 402],
+  [/automation_slots_full/, "Ascend Automation is already running as many as it includes. Pause or stop one first.", 409],
   [/every_days_out_of_range/, "Remind every 3 to 30 days.", 422],
   [/max_reminders_out_of_range/, "Send between 1 and 6 reminders.", 422],
   [/before_due_out_of_range/, "A nudge can go up to 3 days before the due date.", 422],

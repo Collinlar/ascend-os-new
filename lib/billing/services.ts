@@ -98,6 +98,13 @@ export const SERVICES: Service[] = [
     free: "Invoices, receipts and the due-date notice stay free.", cta: { kind: "quote" }, ctaLabel: "See the quote",
   },
   {
+    key: "automation", job: "team", icon: "clock", name: "Ascend Automation",
+    detail: "Routine jobs Ascend repeats for you, each running only the settings you approved.",
+    skus: ["automation_30d"], how: "30 days", productSet: "automation",
+    includes: ["Recurring invoice drafts you check and send", "Up to three running at once", "Pause or stop any of them whenever you like"],
+    free: "Invoice and booking reminders stay free.", cta: { kind: "quote" }, ctaLabel: "See the quote",
+  },
+  {
     key: "office_pass", job: "team", icon: "briefcase", name: "Office Team Pass",
     detail: "Attendance, leave and team scheduling.",
     skus: ["team_ops_5", "team_ops_15", "team_ops_30"], optionLabel: "Team size", how: "12 months", productSet: "office",

@@ -58,6 +58,7 @@ const USE: Record<string, { label: string; href: string }> = {
   advanced_inventory: { label: "Open Inventory", href: "/inventory" },
   office: { label: "Open your team", href: "/team" },
   customer_return: { label: "Open Customer Return", href: "/billing/customer-return" },
+  automation: { label: "Open Automation", href: "/automation" },
   readiness: { label: "Open Readiness", href: "/readiness" },
 };
 
