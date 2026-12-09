@@ -66,6 +66,16 @@ export default function DeviceManager({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
+  // Which till is being renamed, and the name being typed.
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [newName, setNewName] = useState("");
+  const [renameError, setRenameError] = useState<string | null>(null);
+  // Stopped tills pile up with every swap and every lost phone. They stay on
+  // record, out of the way, unless one still has a drawer to count.
+  const [showStopped, setShowStopped] = useState(false);
+  const isStopped = (d: DeviceRow) => d.status === "revoked" || d.status === "retired";
+  const tucked = devices.filter((d) => isStopped(d) && !d.leftOpen);
+  const shown = showStopped ? devices : devices.filter((d) => !isStopped(d) || d.leftOpen);
 
   function startSetup() {
     if (locations.length === 0) {
@@ -96,6 +106,30 @@ export default function DeviceManager({
     } finally {
       setBusy(false);
     }
+  }
+
+  function startRename(device: DeviceRow) {
+    setConfirming(null);
+    setRenameError(null);
+    setNewName(device.label);
+    setRenaming(device.id);
+  }
+
+  async function saveName(deviceId: string) {
+    setBusy(true);
+    setRenameError(null);
+    const result = await callApi<{ renamed: boolean; label: string }>("/api/devices/rename", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ deviceId, label: newName }),
+    });
+    setBusy(false);
+    if (!result.ok) {
+      setRenameError(result.error);
+      return;
+    }
+    setRenaming(null);
+    router.refresh();
   }
 
   async function stopDevice(deviceId: string) {
@@ -217,7 +251,12 @@ export default function DeviceManager({
         </div>
       )}
 
-      {devices.length === 0 ? (
+      {devices.length > 0 && shown.length === 0 ? (
+        <EmptyState
+          title="No working tills right now."
+          detail={`Every till you set up has been stopped. Set up a new one above, or show the ${tucked.length} stopped below.`}
+        />
+      ) : devices.length === 0 ? (
         <EmptyState
           title="No tills set up yet."
           detail="Create a code above, then type it on the selling device."
@@ -235,7 +274,7 @@ export default function DeviceManager({
             <span>Status</span>
             <span />
           </div>
-          {devices.map((device, i) => {
+          {shown.map((device, i) => {
             const stopped = device.status === "revoked" || device.status === "retired";
             const chip = statusChip(device, stopped);
             const phone = device.mode === "business_mobile";
@@ -278,8 +317,16 @@ export default function DeviceManager({
                     <span className="sr-only">Status: </span>
                     <span className={`whitespace-nowrap rounded-full px-2.5 py-[3px] text-[11.5px] font-bold ${chip.cls}`}>{chip.text}</span>
                   </span>
-                  <span className="ml-auto flex flex-none justify-end lg:ml-0">
-                    {!stopped && confirming !== device.id && (
+                  <span className="ml-auto flex flex-none flex-wrap justify-end gap-2 lg:ml-0">
+                    {renaming !== device.id && confirming !== device.id && (
+                      <button
+                        onClick={() => startRename(device)}
+                        className="tap flex items-center rounded-control border border-line-brand px-3.5 text-[13px] font-bold text-teal-800 hover:border-teal-brand"
+                      >
+                        Rename
+                      </button>
+                    )}
+                    {!stopped && confirming !== device.id && renaming !== device.id && (
                       <button
                         onClick={() => setConfirming(device.id)}
                         className="tap flex items-center rounded-control border border-line-brand px-3.5 text-[13px] font-bold text-danger-ink hover:border-danger-soft"
@@ -289,6 +336,41 @@ export default function DeviceManager({
                     )}
                   </span>
                 </div>
+                {renaming === device.id && (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      saveName(device.id);
+                    }}
+                    className="flex flex-wrap items-end justify-end gap-2 px-5 pb-3"
+                  >
+                    <label className="flex min-w-[220px] flex-1 flex-col gap-1 text-[13px] font-semibold text-ink sm:flex-none">
+                      What should this till be called?
+                      <input
+                        value={newName}
+                        onChange={(e) => setNewName(e.target.value.slice(0, 40))}
+                        placeholder="Front counter"
+                        autoFocus
+                        className="h-11 rounded-control border-[1.5px] border-line-brand bg-white px-3 text-[16px] font-normal text-ink placeholder:text-neutral-500 focus:border-teal focus:outline-none"
+                      />
+                    </label>
+                    <button type="submit" disabled={busy} className={`${primaryAction} disabled:opacity-60`}>
+                      {busy ? "Saving the name..." : "Save the name"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRenaming(null)}
+                      className="tap flex items-center rounded-control border border-line-brand px-3.5 text-[13px] font-bold text-teal-800"
+                    >
+                      Keep the old name
+                    </button>
+                    {renameError && (
+                      <p className="basis-full text-right text-[13px] font-semibold text-danger-ink" role="alert">
+                        {renameError}
+                      </p>
+                    )}
+                  </form>
+                )}
                 {stopped && device.leftOpen && (
                   <LeftOpenShift device={device} shift={device.leftOpen} onClosed={() => router.refresh()} />
                 )}
@@ -319,6 +401,14 @@ export default function DeviceManager({
           })}
         </Panel>
       )}
+
+      {tucked.length > 0 && (
+        <button onClick={() => setShowStopped((v) => !v)} className={secondaryAction}>
+          {showStopped
+            ? "Hide stopped tills"
+            : `Show ${tucked.length} stopped till${tucked.length === 1 ? "" : "s"}`}
+        </button>
+      )}
     </div>
   );
 }
@@ -334,7 +424,7 @@ function timeAgo(iso: string): string {
 
 // The design's device table, from 1024px: device, kind, today, last sync,
 // status, and the way to stop it.
-const COLS = "lg:grid lg:grid-cols-[minmax(0,1fr)_80px_120px_120px_150px_140px] lg:items-center lg:gap-4";
+const COLS = "lg:grid lg:grid-cols-[minmax(0,1fr)_80px_120px_120px_150px_220px] lg:items-center lg:gap-4";
 
 function statusChip(device: DeviceRow, stopped: boolean): { text: string; cls: string } {
   if (stopped) {

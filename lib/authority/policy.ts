@@ -177,6 +177,10 @@ export const ROUTE_POLICY: Record<string, Partial<Record<Method, Policy>>> = {
   },
   // Counting the drawer of a stopped till from the office; owner or manager
   // again in the route, and only for a till that is stopped.
+  // Renaming a till; owner or manager again in the route.
+  "devices/rename": {
+    POST: member({ table: "device_registration", bodyField: "deviceId" }, { permission: ["staff.manage"], capability: ["pos.tills"] }),
+  },
   "devices/close-shift": {
     POST: member({ table: "pos_shift", bodyField: "shiftId" }, { permission: ["staff.manage"], capability: ["pos.tills"] }),
   },
