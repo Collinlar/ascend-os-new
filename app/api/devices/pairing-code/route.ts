@@ -5,6 +5,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { currentPersonId } from "@/lib/auth/session";
 import { supabaseServer } from "@/lib/supabase";
 import { hashPairingCode, newPairingCode } from "@/lib/pos/device-auth";
+import { nextTillName } from "@/lib/pos/till-names";
 import { withAuthority } from "@/lib/authority/with-authority";
 
 const CODE_TTL_MINUTES = 30;
@@ -76,13 +77,17 @@ async function handlePOST(request: NextRequest) {
     );
   }
 
+  // Named within its place unless the owner typed a name (lib/pos/till-names).
+  const typed = (body.label ?? "").replace(/\s+/g, " ").trim().slice(0, 40);
+  const label = typed || (await nextTillName(db, body.businessId, body.locationId));
+
   const code = newPairingCode();
   const { error } = await db.from("device_pairing_code").insert({
     business_id: body.businessId,
     location_id: body.locationId,
     code_hash: hashPairingCode(code),
     mode: "terminal",
-    label: body.label ?? "Till",
+    label,
     created_by: context.membershipId,
     expires_at: new Date(Date.now() + CODE_TTL_MINUTES * 60_000).toISOString(),
   });
@@ -95,7 +100,7 @@ async function handlePOST(request: NextRequest) {
   }
 
   // Shown once, on this screen only.
-  return NextResponse.json({ code, expiresInMinutes: CODE_TTL_MINUTES });
+  return NextResponse.json({ code, label, expiresInMinutes: CODE_TTL_MINUTES });
 }
 
 async function handleDELETE(request: NextRequest) {

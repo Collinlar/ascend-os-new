@@ -39,7 +39,7 @@ async function handlePOST(request: NextRequest) {
   const db = supabaseServer();
   const { data: device } = await db
     .from("device_registration")
-    .select("id, business_id, label, status")
+    .select("id, business_id, location_id, label, status")
     .eq("id", body.deviceId)
     .maybeSingle();
   if (!device) return NextResponse.json({ error: "We could not find that till." }, { status: 404 });
@@ -58,19 +58,22 @@ async function handlePOST(request: NextRequest) {
 
   if (label === device.label) return NextResponse.json({ renamed: false, label });
 
-  // Two working tills with one name is the confusion renaming is for.
+  // Two working tills with one name in one place is the confusion renaming
+  // is for. Each place numbers its own (lib/pos/till-names), so "Till 1" at
+  // Osu and "Till 1" at Kumasi are both fine.
   const { data: others } = await db
     .from("device_registration")
-    .select("id, label, status")
+    .select("id, label, status, location_id")
     .eq("business_id", device.business_id);
   const taken = (others ?? []).find(
     (d) =>
       d.id !== device.id &&
+      d.location_id === device.location_id &&
       (d.status === "active" || d.status === "registered") &&
       String(d.label ?? "").toLowerCase() === label.toLowerCase()
   );
   if (taken) {
-    return NextResponse.json({ error: `Another till is already called ${taken.label}. Pick a different name.` }, { status: 409 });
+    return NextResponse.json({ error: `Another till is already called ${taken.label} at this place. Pick a different name.` }, { status: 409 });
   }
 
   const { error } = await db.from("device_registration").update({ label }).eq("id", device.id);

@@ -51,6 +51,8 @@ export default function DeviceManager({
   // the code is made, because the till is bound to its place for good.
   const [choosingPlace, setChoosingPlace] = useState(false);
   const [codePlace, setCodePlace] = useState<string | null>(null);
+  // What the server named the new till: numbered within its place.
+  const [codeName, setCodeName] = useState<string | null>(null);
   const manyPlaces = locations.length > 1;
   // Name each till's place whenever there is more than one to tell apart.
   const showPlace = manyPlaces || new Set(devices.map((d) => d.place)).size > 1;
@@ -91,10 +93,11 @@ export default function DeviceManager({
     setBusy(true);
     setError(null);
     try {
-      const result = await callApi<{ code: string }>("/api/devices/pairing-code", {
+      // The server names it, numbered within the place (lib/pos/till-names).
+      const result = await callApi<{ code: string; label?: string }>("/api/devices/pairing-code", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ businessId, locationId: place.id, label: `Till ${devices.length + 1}` }),
+        body: JSON.stringify({ businessId, locationId: place.id }),
       });
       if (!result.ok) {
         setError(result.error);
@@ -102,6 +105,7 @@ export default function DeviceManager({
       }
       setChoosingPlace(false);
       setCodePlace(place.name);
+      setCodeName(result.data.label ?? null);
       setCode(result.data.code);
     } finally {
       setBusy(false);
@@ -168,9 +172,16 @@ export default function DeviceManager({
           {/* A code alone is not instructions. The device that needs it has
               never been told to open the till, and its owner is standing in
               front of a marketing page wondering where to type. */}
-          {manyPlaces && codePlace && (
+          {(codeName || (manyPlaces && codePlace)) && (
             <p className="mb-3 text-sm text-teal-dark">
-              This till will sell at <span className="font-semibold">{codePlace}</span>, from its stock.
+              {codeName ? <span className="font-semibold">{codeName}</span> : "This till"}
+              {manyPlaces && codePlace ? (
+                <>
+                  {" "}will sell at <span className="font-semibold">{codePlace}</span>, from its stock.
+                </>
+              ) : (
+                ". You can rename it once it is set up."
+              )}
             </p>
           )}
           <p className="text-sm font-semibold text-teal-dark">
