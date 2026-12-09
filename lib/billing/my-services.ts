@@ -48,9 +48,9 @@ const dayLabel = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { ti
 
 /** Where each bought service is used. The product runs it; Billing only lists it. */
 const USE: Record<string, { label: string; href: string }> = {
-  intelligence: { label: "Open Reports", href: "/reports/advanced" },
-  reports_all: { label: "Open Reports", href: "/reports/advanced" },
-  reports_sales_stock: { label: "Open Reports", href: "/reports/advanced" },
+  intelligence: { label: "Open Reports", href: "/reports" },
+  reports_all: { label: "Open Reports", href: "/reports" },
+  reports_sales_stock: { label: "Open Reports", href: "/reports" },
   stock_watch: { label: "See your summaries", href: "/reports/summaries" },
   business_pulse: { label: "See your summaries", href: "/reports/summaries" },
   protect: { label: "See your summaries", href: "/reports/summaries" },
@@ -64,8 +64,8 @@ const USE: Record<string, { label: string; href: string }> = {
 const PACK_USE: Record<string, { label: string; href: string }> = {
   smart_setup: { label: "Add products from photos", href: "/products/add" },
   bulk_setup: { label: "Open Products and setup", href: "/products/setup" },
-  report_run: { label: "Open Reports", href: "/reports/advanced" },
-  review_run: { label: "Open Reports", href: "/reports/advanced" },
+  report_run: { label: "Open Reports", href: "/reports" },
+  review_run: { label: "Open Reports", href: "/reports" },
   win_back_sends: { label: "Open Customer Return", href: "/billing/customer-return" },
   whatsapp_sends: { label: "Open Customers", href: "/customers" },
   sms_sends: { label: "Open Customers", href: "/customers" },
@@ -90,6 +90,9 @@ export async function loadMyServices(
 ): Promise<MyServices> {
   const now = Date.now();
   const active: ServiceRow[] = [];
+  // Sales & Stock and Complete are no longer sold (0181): an ending one is
+  // renewed as Ascend Intelligence, which covers everything they did.
+  const RENEW_AS: Record<string, string> = { reports_all: "intelligence", reports_sales_stock: "intelligence" };
   const skuOf = (set: string) => d.offers.find((o) => o.productSet === set && o.mode === "buy")?.sku ?? null;
   const daysOf = (set: string) => d.offers.find((o) => o.productSet === set)?.days ?? null;
 
@@ -141,7 +144,7 @@ export async function loadMyServices(
   for (const p of held) {
     const use = USE[p.key] ?? null;
     if (p.until && ending(p.until, daysOf(p.key), now)) {
-      const sku = skuOf(p.key);
+      const sku = skuOf(RENEW_AS[p.key] ?? p.key);
       active.push({
         key: `held-${p.key}`,
         name: p.name,
@@ -149,7 +152,7 @@ export async function loadMyServices(
         state: "expiring",
         chip: daysLeft(p.until, now) <= 1 ? "Last day" : `${daysLeft(p.until, now)} days left`,
         tone: "warn",
-        action: sku ? { label: "Review renewal", href: `/billing/get/${sku}` } : use,
+        action: sku ? { label: RENEW_AS[p.key] ? "Review Ascend Intelligence" : "Review renewal", href: `/billing/get/${sku}` } : use,
       });
       continue;
     }

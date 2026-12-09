@@ -16,7 +16,7 @@ import { bankDetails, ghs, loadBilling } from "@/lib/billing/load";
 import { openQuote, type QuoteResult } from "@/lib/billing/quote";
 import { confirmOnlinePayment, onlinePaymentsReady } from "@/lib/billing/pay-online";
 import { dayLabel, todayInAccra } from "@/lib/reports/basic";
-import { WAY_SKU, covered, liveDef, loadAccess, loadCoverage, loadRuns, percent, reportDef, singleOf, statusOf, waysFor, type Way } from "@/lib/reports/advanced";
+import { AREA_NAME, AREA_OF, areaHref, covered, liveDef, loadAccess, loadCoverage, loadRuns, percent, reportDef, singleOf, statusOf } from "@/lib/reports/advanced";
 
 export const dynamic = "force-dynamic";
 
@@ -45,7 +45,7 @@ function Bar({ label, value, note }: { label: string; value: number; note?: stri
   );
 }
 
-export default async function AdvancedReportPage({ params, searchParams }: { params: { report: string }; searchParams: { place?: string; paid?: string; way?: string } }) {
+export default async function AdvancedReportPage({ params, searchParams }: { params: { report: string }; searchParams: { paid?: string } }) {
   await checkPageAccess("/reports/advanced");
   const found = reportDef(params.report);
   if (!found) notFound();
@@ -61,7 +61,9 @@ export default async function AdvancedReportPage({ params, searchParams }: { par
   }
   const scope = ctx.locationScope && ctx.locationScope.length > 0 ? ctx.locationScope : null;
   const places = workspace.places;
-  const placeId = places.length <= 1 && !scope ? null : places.some((p) => p.id === searchParams.place) ? (searchParams.place as string) : places[0]?.id ?? null;
+  // The place chosen in the top bar; with "All places" and several places, a
+  // report is made for the first (one place at a time).
+  const placeId = workspace.placeFilter ?? (places.length > 1 ? places[0]?.id ?? null : null);
   const placeName = placeId ? places.find((p) => p.id === placeId)?.name ?? "This place" : places[0]?.name ?? "Your business";
 
   const online = onlinePaymentsReady();
@@ -80,10 +82,16 @@ export default async function AdvancedReportPage({ params, searchParams }: { par
   const today = todayInAccra();
   const todays = runs.find((r) => r.reportKey === def.key && r.placeId === placeId && r.to === today);
   const one = singleOf(def, access);
-  const ways = waysFor(def).filter((w) => w === "one" || (w === "ss" ? access.prices.salesStockOnSale : access.prices.allOnSale));
-  const way: Way = ways.includes(searchParams.way as Way) ? (searchParams.way as Way) : "one";
-  const sku = way === "one" ? one.sku : WAY_SKU[way];
-  const REPORT_SKUS = ["report_single", "review_single", "reports_sales_stock_30d", "reports_all_30d"];
+  // A single report is bought here, in its own context; Intelligence is the
+  // quiet alternative (Reports amendment), never a comparison of passes.
+  const sku = one.sku;
+  const intelligence = access.prices.intelligenceOnSale && access.prices.intelligence !== null ? access.prices.intelligence : null;
+  const REPORT_SKUS = ["report_single", "review_single", "intelligence_30d"];
+  const area = AREA_OF[def.group];
+  const tabs = reportsTabs(areaHref(area), {
+    inventory: workspace.capabilities.has("inventory.basic") || workspace.capabilities.has("inventory.connection"),
+    operations: workspace.capabilities.has("pos.sell") || places.length > 1,
+  });
   const waiting = billing.orders.find((o) => o.status === "waiting" && o.sku !== null && REPORT_SKUS.includes(o.sku));
   const canBuy = ctx.permissions.has("business.settings");
   const returnPath = `/reports/advanced/${def.key}`;
@@ -98,10 +106,10 @@ export default async function AdvancedReportPage({ params, searchParams }: { par
   const missingCosts = coverage ? coverage.products - coverage.productsWithCost : 0;
 
   return (
-    <ModulePage identity={MODULES.reports} tabs={reportsTabs("/reports/advanced")} title={def.name}>
-      <Link href={`/reports/advanced${placeId ? `?place=${placeId}` : ""}`} className="tap mb-3 inline-flex min-h-[44px] items-center gap-1.5 text-[13.5px] font-semibold text-teal-700 hover:text-teal-800">
+    <ModulePage identity={MODULES.reports} tabs={tabs} title={def.name}>
+      <Link href={areaHref(area)} className="tap mb-3 inline-flex min-h-[44px] items-center gap-1.5 text-[13.5px] font-semibold text-teal-700 hover:text-teal-800">
         <Icon name="back" size={16} />
-        Advanced reports
+        {area === "overview" ? "Reports" : `${AREA_NAME[area]} reports`}
       </Link>
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
         <div className="flex min-w-0 flex-col gap-4">
@@ -181,20 +189,7 @@ export default async function AdvancedReportPage({ params, searchParams }: { par
                   <span className="flex justify-between gap-3"><span className="text-neutral-600">Location</span><span className="font-semibold text-ink">{placeName}</span></span>
                   <span className="flex justify-between gap-3"><span className="text-neutral-600">Period</span><span className="font-semibold text-ink">Last 90 days, {dayLabel(coverage.from)} to {dayLabel(coverage.to)}</span></span>
                 </div>
-                {places.length > 1 && (
-                  <div className="-mx-1 flex flex-wrap gap-1.5" role="group" aria-label="Place">
-                    {places.map((p) => (
-                      <Link
-                        key={p.id}
-                        href={`/reports/advanced/${def.key}?place=${p.id}`}
-                        aria-current={placeId === p.id ? "page" : undefined}
-                        className={`tap inline-flex min-h-[44px] items-center rounded-full border-[1.5px] px-3.5 text-[13px] font-semibold ${placeId === p.id ? "border-teal-700 bg-teal-50 text-teal-800" : "border-neutral-200 bg-white text-neutral-700"}`}
-                      >
-                        {p.name}
-                      </Link>
-                    ))}
-                  </div>
-                )}
+                {places.length > 1 && <p className="text-[12.5px] text-neutral-600">Pick another place in the top bar to make it for that place.</p>}
               </section>
             </>
           )}
@@ -265,44 +260,13 @@ export default async function AdvancedReportPage({ params, searchParams }: { par
             </section>
           ) : quote ? (
             <>
-              <section className={card} aria-labelledby="choose">
-                <h3 id="choose" className="font-heading text-[16px] font-bold text-ink-heading">Choose</h3>
-                <div className="flex flex-col gap-2" role="group" aria-label="Ways to get this report">
-                  {ways.map((w) => {
-                    const on = w === way;
-                    const [label, sub, price] =
-                      w === "one"
-                        ? [one.label, `${def.name}, this period`, one.price]
-                        : w === "ss"
-                          ? ["Sales & Stock Intelligence", "All 5 reports, refresh any time for 30 days", access.prices.salesStock]
-                          : ["Complete Business Intelligence", "Every released report for 30 days", access.prices.all];
-                    return (
-                      <Link
-                        key={w}
-                        href={`/reports/advanced/${def.key}?way=${w}${placeId ? `&place=${placeId}` : ""}`}
-                        aria-current={on ? "true" : undefined}
-                        className={`tap flex min-h-[56px] items-center justify-between gap-3 rounded-[14px] px-4 py-3 ${on ? "border-[1.5px] border-teal-700 bg-teal-50" : "border border-neutral-200 hover:border-teal-brand"}`}
-                      >
-                        <span className="flex flex-col">
-                          <span className="text-[14px] font-bold text-ink">{label}</span>
-                          <span className="text-[12.5px] text-neutral-600">{sub}</span>
-                        </span>
-                        <span className="num flex-none text-[14px] font-bold text-ink">{price !== null ? ghs(price) : ""}</span>
-                      </Link>
-                    );
-                  })}
-                </div>
-              </section>
               <QuoteSheet
                 businessId={workspace.businessId}
                 quote={{
                   id: quote.id,
                   reference: quote.reference,
-                  title: way === "one" ? `${def.name} quote` : `${quote.description.replace(/, 30 days$/, "")} quote`,
-                  lines:
-                    way === "one"
-                      ? [{ label: `${one.label}: ${def.name}`, amount: quote.amount, detail: `${placeName}, ${coverage ? `${dayLabel(coverage.from)} to ${dayLabel(coverage.to)}` : "last 90 days"}` }]
-                      : quote.lines,
+                  title: `Make this report once`,
+                  lines: [{ label: `${one.label}: ${def.name}`, amount: quote.amount, detail: `${placeName}, ${coverage ? `${dayLabel(coverage.from)} to ${dayLabel(coverage.to)}` : "last 90 days"}` }],
                   amount: quote.amount,
                   heldUntil: quote.heldUntil,
                   terms: quote.terms,
@@ -314,6 +278,11 @@ export default async function AdvancedReportPage({ params, searchParams }: { par
                 online={online}
                 returnPath={returnPath}
               />
+              {intelligence !== null && (
+                <Link href="/billing/get/intelligence_30d?from=reports" className="tap inline-flex min-h-[44px] items-center self-start text-[13.5px] font-semibold text-teal-700 hover:text-teal-800">
+                  Or Ascend Intelligence for 30 days, {ghs(intelligence)}
+                </Link>
+              )}
               <BalanceCard
                 b={{ available: billing.balance.available, own: billing.balance.own, sponsored: billing.balance.sponsored, reserved: billing.balance.reserved, sponsorUntil: billing.balance.sponsor?.until ?? null }}
                 compact

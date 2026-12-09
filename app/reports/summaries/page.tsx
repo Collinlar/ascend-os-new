@@ -144,7 +144,7 @@ export default async function ReportsPage() {
   const workspace = await currentWorkspace().catch(() => null);
   if (!workspace) {
     return (
-      <ModulePage identity={MODULES.reports} tabs={reportsTabs("/reports/summaries")}>
+      <ModulePage identity={MODULES.reports} tabs={reportsTabs("/reports/summaries")} title="Your summaries">
         <EmptyState title="Sign in to see this." detail="We send a code to the WhatsApp number your business is set up with." />
       </ModulePage>
     );
@@ -164,7 +164,7 @@ export default async function ReportsPage() {
   if (unread.length) await db.from("report_snapshot").update({ read_at: new Date().toISOString() }).in("id", unread);
 
   return (
-    <ModulePage identity={MODULES.reports} tabs={reportsTabs("/reports/summaries")}>
+    <ModulePage identity={MODULES.reports} tabs={reportsTabs("/reports/summaries")} title="Your summaries">
       <div className="flex max-w-[860px] flex-col gap-4">
         <p className="text-[13.5px] leading-relaxed text-neutral-600">
           Summaries from Stock Watch, Business Pulse and Protect My Business, one a week while they run. Each one says its week and what it could not see. Your stock pages, Needs attention and Today on Home stay free.

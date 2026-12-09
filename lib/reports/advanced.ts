@@ -47,6 +47,14 @@ export const REPORTS: ReportDef[] = [
 
 export const reportDef = (key: string) => REPORTS.find((r) => r.key === key) ?? null;
 
+/** The Reports workspace's tabs are business areas (Reports amendment).
+ *  Each report lives in the area whose question it answers; the Business
+ *  Decision Review, which looks across all of them, sits on Overview. */
+export type AreaKey = "overview" | "sales" | "inventory" | "customers" | "finance" | "operations";
+export const AREA_OF: Record<GroupKey, AreaKey> = { stock: "inventory", sales: "sales", money: "finance", customers: "customers", together: "overview" };
+export const areaHref = (a: AreaKey) => (a === "overview" ? "/reports" : `/reports/${a}`);
+export const AREA_NAME: Record<AreaKey, string> = { overview: "Overview", sales: "Sales", inventory: "Inventory", customers: "Customers", finance: "Finance", operations: "Operations" };
+
 export interface Coverage {
   from: string;
   to: string;
@@ -145,8 +153,9 @@ export interface Access {
   units: number;
   /** Business Decision Review units bought and not used. */
   reviewUnits: number;
-  /** One report, one review, and the passes when they are sold. */
-  prices: { single: number | null; review: number | null; salesStock: number | null; all: number | null; salesStockOnSale: boolean; allOnSale: boolean };
+  /** One report, one review, and Ascend Intelligence when it is sold.
+   *  Sales & Stock and Complete are no longer sold (0181), only held. */
+  prices: { single: number | null; review: number | null; intelligence: number | null; intelligenceOnSale: boolean };
   ready: boolean;
 }
 
@@ -162,7 +171,7 @@ export async function loadAccess(businessId: string): Promise<Access> {
     loadHoldings(businessId),
     db.rpc("units_left", { p_business: businessId, p_capability: "report_run" }),
     db.rpc("units_left", { p_business: businessId, p_capability: "review_run" }),
-    db.from("price_book_entry").select("sku, amount, offer_mode").in("sku", ["report_single", "review_single", "reports_sales_stock_30d", "reports_all_30d"]).eq("active", true).eq("country_code", "GH"),
+    db.from("price_book_entry").select("sku, amount, offer_mode").in("sku", ["report_single", "review_single", "intelligence_30d"]).eq("active", true).eq("country_code", "GH"),
   ]);
   // The same rule make_report_run uses (0179): a set that includes the
   // capability covers it. The set that covers every report wins.
@@ -183,10 +192,8 @@ export async function loadAccess(businessId: string): Promise<Access> {
     prices: {
       single: entry("report_single") ? num(entry("report_single")!.amount) : null,
       review: entry("review_single") ? num(entry("review_single")!.amount) : null,
-      salesStock: entry("reports_sales_stock_30d") ? num(entry("reports_sales_stock_30d")!.amount) : null,
-      all: entry("reports_all_30d") ? num(entry("reports_all_30d")!.amount) : null,
-      salesStockOnSale: entry("reports_sales_stock_30d")?.offer_mode === "buy",
-      allOnSale: entry("reports_all_30d")?.offer_mode === "buy",
+      intelligence: entry("intelligence_30d") ? num(entry("intelligence_30d")!.amount) : null,
+      intelligenceOnSale: entry("intelligence_30d")?.offer_mode === "buy",
     },
     ready: !book.error && !!entry("report_single"),
   };
@@ -213,14 +220,12 @@ export function liveDef(def: ReportDef, a: Access): ReportDef {
   return def.released && def.key !== "slow_stock" && a.prices.review === null ? { ...def, released: false } : def;
 }
 
-export type Way = "one" | "ss" | "all";
-
-/** The ways this report can be bought: Sales & Stock covers only its five. */
-export function waysFor(def: ReportDef): Way[] {
-  return def.salesStock ? ["one", "ss", "all"] : ["one", "all"];
+/** Released reports for one area, as this business can buy them now. */
+export function reportsFor(area: AreaKey, a: Access): ReportDef[] {
+  return REPORTS.filter((r) => AREA_OF[r.group] === area)
+    .map((r) => liveDef(r, a))
+    .filter((r) => r.released);
 }
-
-export const WAY_SKU: Record<Exclude<Way, "one">, string> = { ss: "reports_sales_stock_30d", all: "reports_all_30d" };
 
 export interface SlowRow {
   itemId: string;

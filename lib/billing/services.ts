@@ -126,11 +126,20 @@ export const SERVICES: Service[] = [
     free: "Today on Home and your reports stay free any time you open them.", cta: { kind: "quote" }, ctaLabel: "See the quote",
   },
   {
-    key: "advanced_reports", job: "numbers", icon: "clipboard", name: "Advanced reports",
-    detail: "Answers to one business question each: restock, slow stock, margins, who owes you.",
-    skus: ["report_single", "reports_sales_stock_30d", "reports_all_30d", "review_single"], optionLabel: "Choose", how: "Once, or a 30-day pass",
-    includes: ["Each report shows the records it used and what it leaves out", "Clear next steps you can take yourself", "Reports stay readable after a pass ends"],
-    free: "Basic reports, raw exports and safety alerts stay free.", cta: { kind: "page", href: "/reports/advanced" }, ctaLabel: "Open Reports",
+    key: "intelligence", job: "numbers", icon: "chart", name: "Ascend Intelligence",
+    detail: "Why your numbers move and what to do next: every released report, Stock Watch and Business Pulse.",
+    skus: ["intelligence_30d"], how: "30 days", productSet: "intelligence",
+    includes: ["Restock, slow stock, money tied up, sales, products and who owes you", "Your Business Decision Review", "Stock Watch and Business Pulse each week"],
+    free: "Your reports, records and exports stay free.", cta: { kind: "quote" }, ctaLabel: "See the quote",
+  },
+  {
+    // Single reports are bought from the report itself (Reports amendment):
+    // here only as a way into Reports.
+    key: "advanced_reports", job: "numbers", icon: "clipboard", name: "One report at a time",
+    detail: "Answers to one business question each: what to restock, what is not selling, who owes you.",
+    skus: ["report_single", "review_single"], optionLabel: "Choose", how: "Once",
+    includes: ["Each report shows the records it used and what it leaves out", "Clear next steps you can take yourself", "Reports stay readable after you get them"],
+    free: "Your reports, raw exports and safety alerts stay free.", cta: { kind: "page", href: "/reports" }, ctaLabel: "Open Reports",
   },
   {
     key: "protect", job: "numbers", icon: "shield", name: "Protect My Business",

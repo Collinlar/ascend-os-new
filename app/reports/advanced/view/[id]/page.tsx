@@ -12,7 +12,7 @@ import { checkPageAccess } from "@/lib/authority/page";
 import { resolveAuthority } from "@/lib/authority/context";
 import { supabaseServer } from "@/lib/supabase";
 import { dayLabel } from "@/lib/reports/basic";
-import { ACTION_LABEL, PASS_LABEL, loadRun, reportDef, toSlow } from "@/lib/reports/advanced";
+import { ACTION_LABEL, AREA_NAME, AREA_OF, PASS_LABEL, areaHref, loadRun, reportDef, toSlow } from "@/lib/reports/advanced";
 
 export const dynamic = "force-dynamic";
 
@@ -86,10 +86,10 @@ export default async function ReportViewPage({ params }: { params: { id: string 
   const products = c.products;
 
   return (
-    <ModulePage identity={MODULES.reports} tabs={reportsTabs("/reports/advanced")} title={def.name}>
-      <Link href="/reports/advanced" className="tap mb-3 inline-flex min-h-[44px] items-center gap-1.5 text-[13.5px] font-semibold text-teal-700 hover:text-teal-800 print:hidden">
+    <ModulePage identity={MODULES.reports} tabs={reportsTabs(areaHref(AREA_OF[def.group]))} title={def.name}>
+      <Link href={areaHref(AREA_OF[def.group])} className="tap mb-3 inline-flex min-h-[44px] items-center gap-1.5 text-[13.5px] font-semibold text-teal-700 hover:text-teal-800 print:hidden">
         <Icon name="back" size={16} />
-        Advanced reports
+        {AREA_OF[def.group] === "overview" ? "Reports" : `${AREA_NAME[AREA_OF[def.group]]} reports`}
       </Link>
       <div className="flex flex-col gap-4">
         <section className={card}>

@@ -101,7 +101,7 @@ export const MODULES = {
     kicker: "Ascend Reports",
     title: "Reports",
     icon: "chart",
-    tagline: "Basic reports are free. Advanced reports answer one business question each, when you need them.",
+    tagline: "What happened in your business, free. Why it happened and what to do next, when you want it.",
   },
   money: {
     kicker: "Ascend Money",
@@ -226,11 +226,18 @@ export function promotionsTabs(current: "/promote" | "/promote/new" | "/promote/
 
 /** Reports (round 8, R1). The summaries a business bought sit beside the
  *  free reports; advanced reports join in R2. */
-export function reportsTabs(current: "/reports" | "/reports/advanced" | "/reports/summaries"): ModuleTab[] {
+/** Reports (Reports & Intelligence amendment): one workspace whose tabs are
+ *  business areas, not access levels. Inventory shows only to a business
+ *  that counts stock, Operations only with tills or two places or more. A
+ *  page that is not a tab (a report, a summary) passes its own path. */
+export function reportsTabs(current: string, show: { inventory: boolean; operations: boolean } = { inventory: true, operations: true }): ModuleTab[] {
   return [
-    { label: "Basic reports", href: "/reports" },
-    { label: "Advanced reports", href: "/reports/advanced" },
-    { label: "Your summaries", href: "/reports/summaries" },
+    { label: "Overview", href: "/reports" },
+    { label: "Sales", href: "/reports/sales" },
+    ...(show.inventory ? [{ label: "Inventory", href: "/reports/inventory" }] : []),
+    { label: "Customers", href: "/reports/customers" },
+    { label: "Finance", href: "/reports/finance" },
+    ...(show.operations ? [{ label: "Operations", href: "/reports/operations" }] : []),
   ].map((t) => ({ ...t, current: t.href === current }));
 }
 

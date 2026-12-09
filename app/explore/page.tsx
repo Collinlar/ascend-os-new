@@ -80,7 +80,7 @@ export default async function ExplorePage() {
           ? `Reports from ${ghs(access.prices.single)} each`
           : "",
       included: !!access.pass?.covers.all,
-      action: access.pass?.covers.all ? { label: "Use now", href: "/reports/advanced" } : { label: "Explore Intelligence", href: "/reports/advanced" },
+      action: access.pass?.covers.all ? { label: "Use now", href: "/reports" } : { label: "Explore Intelligence", href: pass ? "/billing/get/intelligence_30d?from=explore" : "/reports" },
     });
   }
 

@@ -3,7 +3,7 @@
 // Advanced reports (round 8, R2): making a report that is already paid for,
 // the free "do not reorder" action, and printing a report to PDF.
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 
 async function post(body: Record<string, unknown>): Promise<{ ok: boolean; data: Record<string, unknown> }> {
@@ -191,41 +191,5 @@ export function PrintReport() {
     >
       Save as PDF
     </button>
-  );
-}
-
-const HIDE_KEY = "ascend.reports.invite.hiddenUntil";
-
-/** The Basic tab's one calm invitation (design screen 71), with "Keep using
- *  basic reports" putting it away for 30 days on this device. */
-export function ReportsInvite({ href, detail }: { href: string; detail: string }) {
-  const [show, setShow] = useState(false);
-  useEffect(() => {
-    const until = Number(window.localStorage.getItem(HIDE_KEY) ?? 0);
-    setShow(!until || until < Date.now());
-  }, []);
-  if (!show) return null;
-  return (
-    <section aria-label="Advanced reports" className="flex flex-col gap-3 rounded-[16px] border border-line-brand bg-white px-5 py-[18px] sm:flex-row sm:items-center sm:justify-between">
-      <p className="text-[14px] leading-relaxed text-ink">
-        <strong className="font-heading text-[15px] font-bold text-ink-heading">Know what to restock, what to stop buying and where your money is tied up. </strong>
-        {detail}
-      </p>
-      <div className="flex flex-none flex-col gap-2 sm:flex-row">
-        <a href={href} className="tap inline-flex min-h-[44px] items-center justify-center rounded-control bg-teal-700 px-4 text-[13.5px] font-bold text-white hover:bg-teal-800">
-          Explore Sales &amp; Stock Intelligence
-        </a>
-        <button
-          type="button"
-          onClick={() => {
-            window.localStorage.setItem(HIDE_KEY, String(Date.now() + 30 * 864e5));
-            setShow(false);
-          }}
-          className="tap inline-flex min-h-[44px] items-center justify-center rounded-control border-[1.5px] border-neutral-200 bg-white px-4 text-[13.5px] font-bold text-teal-700"
-        >
-          Keep using basic reports
-        </button>
-      </div>
-    </section>
   );
 }
