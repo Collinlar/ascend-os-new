@@ -54,7 +54,8 @@ export default async function PackagesPage() {
   }
   const d = await loadBilling(workspace.businessId);
   const offer = (sku: string): Offer | undefined => d.offers.find((o) => o.sku === sku);
-  const has = (set: string) => d.paid.some((p) => p.key === set);
+  // Bought, or every part covered by something else the business has (0179).
+  const has = (set: string) => d.paid.some((p) => p.key === set) || d.offers.some((o) => o.productSet === set && o.coveredBy !== null);
   const ask = (n: string) => ascendWhatsApp(d.manager, `Hello, this is ${d.businessName}. I would like to ask about ${n}.`);
 
   const plus = offer("documents_plus_12m");

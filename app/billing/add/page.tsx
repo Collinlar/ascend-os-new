@@ -91,8 +91,11 @@ export default async function AddPage({ searchParams }: { searchParams: { job?: 
     entries.set(r.sku as string, { sku: r.sku as string, name: r.name as string, amount: Number(r.amount), days: (r.duration_days as number) ?? null, mode: r.offer_mode as string });
   }
   const noted = new Set(((interest.data ?? []) as Array<{ service_key: string }>).map((r) => r.service_key));
-  const held = new Set(d.paid.map((p) => p.key));
-  const until = new Map(d.paid.map((p) => [p.key, p.until]));
+  // Held: bought, or every part covered by something else (Ascend
+  // Intelligence covers Stock Watch). Never offered twice (0179).
+  const covered = d.offers.filter((o) => o.productSet && o.coveredBy);
+  const held = new Set([...d.paid.map((p) => p.key), ...covered.map((o) => o.productSet as string)]);
+  const until = new Map<string, string | null>([...covered.map((o) => [o.productSet as string, o.activeUntil] as [string, string | null]), ...d.paid.map((p) => [p.key, p.until] as [string, string | null])]);
 
   // A service shows when its price book entries are there (or it is priced elsewhere).
   const services = SERVICES.map((s) => {

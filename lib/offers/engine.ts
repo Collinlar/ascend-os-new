@@ -17,11 +17,14 @@ import { ascendWhatsApp, ghs, loadBilling, type BillingData } from "@/lib/billin
 import { smartSetupLeft } from "@/lib/billing/packs";
 import { expiryRows, expirySummary } from "@/lib/domains/inventory";
 import { bestSeller, repeatedLows, slowStock } from "@/lib/offers/signals";
+import { loadRuleJobs } from "@/lib/commercial/presentation";
 
 export type Surface = "billing" | "shop" | "documents" | "inventory" | "team" | "products" | "customers";
 
 export interface OfferCardData {
   rule: string;
+  /** The merchant job it serves (0179): one card per job on a screen. */
+  job?: string;
   dismissKey: string;
   kicker: string;
   title: string;
@@ -359,20 +362,26 @@ export async function offersFor(surface: Surface, max = 1): Promise<{ businessId
         .map((x) => x.suggestion_key)
     );
 
-    const d = await loadBilling(workspace.businessId);
+    const [d, jobs] = await Promise.all([loadBilling(workspace.businessId), loadRuleJobs()]);
     if (!d.ready) return { businessId: workspace.businessId, cards: [] };
     const cards: OfferCardData[] = [];
+    // Two offers for the same need never sit side by side (PRD 8.1, step 5):
+    // the first that applies, in ORDER, speaks for its job.
+    const jobsShown = new Set<string>();
     for (const id of ORDER) {
       if (cards.length >= max) break;
       const rule = rules.find((r) => r.id === id);
       if (!rule || hidden.has(rule.dismiss_key)) continue;
+      const job = jobs[id];
+      if (job && jobsShown.has(job)) continue;
       const card = await EVALUATORS[id]({ businessId: workspace.businessId, d }).catch(() => null);
       if (!card) continue;
       if (ready) {
         const { data: allowed, error } = await db.rpc("record_offer_shown", { p: { business_id: workspace.businessId, rule_id: id, surface } });
         if (error || allowed !== true) continue;
       }
-      cards.push({ ...card, dismissKey: rule.dismiss_key });
+      cards.push({ ...card, dismissKey: rule.dismiss_key, job });
+      if (job) jobsShown.add(job);
     }
     return { businessId: workspace.businessId, cards };
   } catch {

@@ -14,10 +14,13 @@ import { supabaseServer } from "@/lib/supabase";
 import { expiryRows, expirySummary, isLow, isOut, stockLevels } from "@/lib/domains/inventory";
 import { coreDashboardFigures, coreSettlementFigures } from "@/lib/reporting/core-readers";
 import { repeatedLows } from "@/lib/offers/signals";
+import { CAP, setsGiving } from "@/lib/commercial/coverage";
 
 export type ReportKind = "stock_watch" | "business_pulse" | "protect";
 
-const SET: Record<ReportKind, string> = { stock_watch: "stock_watch", business_pulse: "business_pulse", protect: "protect" };
+/** The capability each summary needs. Any product set that includes it
+ *  (its own pass, or Ascend Intelligence from 0179) gets the summary. */
+const NEEDS: Record<ReportKind, string> = { stock_watch: CAP.stockWatch, business_pulse: CAP.businessPulse, protect: CAP.protect };
 const DAY = 864e5;
 const accraDay = (t: number) => new Date(t).toLocaleDateString("en-CA", { timeZone: "Africa/Accra" });
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -277,10 +280,18 @@ export async function buildReport(businessId: string, kind: ReportKind): Promise
 export async function buildDueReports(limit = 5, onlyBusiness?: string): Promise<number> {
   const db = supabaseServer();
   const nowIso = new Date().toISOString();
+  // Which product sets give which summaries; each kind's own set always
+  // counts, even if the registry cannot be read just now.
+  const giving = await setsGiving(Object.values(NEEDS));
+  const kindsOf = new Map<string, ReportKind[]>();
+  for (const kind of Object.keys(NEEDS) as ReportKind[]) {
+    const sets = new Set([kind as string, ...Array.from(giving.entries()).filter(([, caps]) => caps.includes(NEEDS[kind])).map(([set]) => set)]);
+    for (const set of Array.from(sets)) kindsOf.set(set, [...(kindsOf.get(set) ?? []), kind]);
+  }
   let query = db
     .from("entitlement")
     .select("business_id, product_set_key, expires_at, status")
-    .in("product_set_key", Object.values(SET))
+    .in("product_set_key", Array.from(kindsOf.keys()))
     .in("status", ["active", "grace"])
     // A minute of slack: a pass bought a moment ago is not "in the future"
     // because the app's clock and the database's differ by a second.
@@ -289,8 +300,11 @@ export async function buildDueReports(limit = 5, onlyBusiness?: string): Promise
   if (onlyBusiness) query = query.eq("business_id", onlyBusiness);
   const { data: ents, error } = await query;
   if (error || !ents) return 0;
+  // A summary stops at the end date; a grace period does not send more.
   const live = (ents as Array<{ business_id: string; product_set_key: string; expires_at: string | null }>).filter((e) => !e.expires_at || e.expires_at > nowIso);
-  const pairs = Array.from(new Set(live.map((e) => `${e.business_id}|${e.product_set_key}`))).map((s) => s.split("|") as [string, ReportKind]);
+  const pairs = Array.from(new Set(live.flatMap((e) => (kindsOf.get(e.product_set_key) ?? []).map((kind) => `${e.business_id}|${kind}`)))).map(
+    (s) => s.split("|") as [string, ReportKind],
+  );
   if (pairs.length === 0) return 0;
   const weekAgo = accraDay(Date.now() - 7 * DAY);
   const { data: recent } = await db

@@ -8,6 +8,7 @@ import "server-only";
 // exports and expiry warnings stay free.
 
 import { supabaseServer } from "@/lib/supabase";
+import { CAP, holds, loadHoldings } from "@/lib/commercial/coverage";
 
 export type ReportKey = "restock" | "slow_stock" | "tied_up" | "sales" | "products" | "margin" | "owed" | "repeat" | "review";
 export type GroupKey = "stock" | "sales" | "money" | "customers" | "together";
@@ -137,8 +138,9 @@ export function statusOf(def: ReportDef, c: Coverage | null): Status {
 }
 
 export interface Access {
-  /** A pass in force, the better one first. */
-  pass: { key: "reports_sales_stock" | "reports_all"; name: string; until: string | null } | null;
+  /** A pass in force, the one that covers most first: Ascend Intelligence,
+   *  Complete, Sales & Stock, or anything else that gives these reports. */
+  pass: { key: string; name: string; until: string | null; covers: { salesStock: boolean; all: boolean; review: boolean } } | null;
   /** Single report units bought and not used. */
   units: number;
   /** Business Decision Review units bought and not used. */
@@ -148,30 +150,34 @@ export interface Access {
   ready: boolean;
 }
 
-const PASS_NAME = { reports_all: "Complete Business Intelligence", reports_sales_stock: "Sales & Stock Intelligence" } as const;
+const PASS_NAME: Record<string, string> = {
+  intelligence: "Ascend Intelligence",
+  reports_all: "Complete Business Intelligence",
+  reports_sales_stock: "Sales & Stock Intelligence",
+};
 
 export async function loadAccess(businessId: string): Promise<Access> {
   const db = supabaseServer();
-  const nowIso = new Date().toISOString();
-  const [ents, units, reviewUnits, book] = await Promise.all([
-    db
-      .from("entitlement")
-      .select("product_set_key, expires_at, grace_until")
-      .eq("business_id", businessId)
-      .in("product_set_key", ["reports_sales_stock", "reports_all"])
-      .in("status", ["active", "grace"])
-      .lte("starts_at", nowIso),
+  const [held, units, reviewUnits, book] = await Promise.all([
+    loadHoldings(businessId),
     db.rpc("units_left", { p_business: businessId, p_capability: "report_run" }),
     db.rpc("units_left", { p_business: businessId, p_capability: "review_run" }),
     db.from("price_book_entry").select("sku, amount, offer_mode").in("sku", ["report_single", "review_single", "reports_sales_stock_30d", "reports_all_30d"]).eq("active", true).eq("country_code", "GH"),
   ]);
-  const live = ((ents.data ?? []) as Array<{ product_set_key: "reports_sales_stock" | "reports_all"; expires_at: string | null; grace_until: string | null }>).filter(
-    (e) => !e.expires_at || e.expires_at > nowIso || (e.grace_until !== null && e.grace_until > nowIso)
-  );
-  const best = live.find((e) => e.product_set_key === "reports_all") ?? live[0] ?? null;
+  // The same rule make_report_run uses (0179): a set that includes the
+  // capability covers it. The set that covers every report wins.
+  const best = holds(held, CAP.reportsAll) ?? holds(held, CAP.reportsSalesStock);
+  const gives = (cap: string) => !!best && (held.capsOf.get(best.key) ?? []).includes(cap);
   const entry = (sku: string) => ((book.data ?? []) as Array<{ sku: string; amount: number; offer_mode: string }>).find((b) => b.sku === sku) ?? null;
   return {
-    pass: best ? { key: best.product_set_key, name: PASS_NAME[best.product_set_key], until: live.filter((e) => e.product_set_key === best.product_set_key).map((e) => e.expires_at).sort().pop() ?? null } : null,
+    pass: best
+      ? {
+          key: best.key,
+          name: PASS_NAME[best.key] ?? best.name,
+          until: best.until,
+          covers: { salesStock: gives(CAP.reportsSalesStock), all: gives(CAP.reportsAll), review: gives(CAP.decisionReview) },
+        }
+      : null,
     units: units.error ? 0 : num(units.data),
     reviewUnits: reviewUnits.error ? 0 : num(reviewUnits.data),
     prices: {
@@ -188,7 +194,7 @@ export async function loadAccess(businessId: string): Promise<Access> {
 
 /** Whether a report is covered right now without paying again. */
 export function covered(def: ReportDef, a: Access): "pass" | "unit" | null {
-  if (a.pass && (a.pass.key === "reports_all" || def.salesStock)) return "pass";
+  if (a.pass && (def.key === "review" ? a.pass.covers.review : def.salesStock ? a.pass.covers.salesStock || a.pass.covers.all : a.pass.covers.all)) return "pass";
   if (def.key === "review" ? a.reviewUnits > 0 : a.units > 0) return "unit";
   return null;
 }

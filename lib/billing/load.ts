@@ -7,6 +7,8 @@ import "server-only";
 
 import { supabaseServer } from "@/lib/supabase";
 import { loadBalance } from "@/lib/promote/load";
+import { coveredBy, resolveHoldings } from "@/lib/commercial/coverage";
+import { loadPresentation, type Presentation } from "@/lib/commercial/presentation";
 
 export type OfferMode = "buy" | "ask" | "coming";
 export type Section = "run" | "packs" | "devices" | "grow" | "bundle" | "setup";
@@ -22,9 +24,15 @@ export interface Offer {
   section: Section;
   mode: OfferMode;
   productSet: string | null;
-  /** Running on the business now (bought, sponsored or given). */
+  /** Running on the business now (bought, sponsored or given), or every
+   *  part of it already covered by something the business has (0179). */
   active: boolean;
   activeUntil: string | null;
+  /** The product set that covers it when that is not its own, e.g. Ascend
+   *  Intelligence covering Stock Watch. Null when it is its own or not held. */
+  coveredBy: string | null;
+  /** Family, visibility and job (0179); contextual before it runs. */
+  presentation: Presentation;
 }
 
 export interface Holding {
@@ -94,6 +102,7 @@ const SOURCE_KIND: Record<string, string> = {
 
 const SET_NAME: Record<string, string> = {
   reports_sales_stock: "Sales & Stock Intelligence",
+  intelligence: "Ascend Intelligence",
   reports_all: "Complete Business Intelligence",
   office: "Office Team Pass",
   advanced_inventory: "Multi-location inventory",
@@ -124,7 +133,7 @@ export async function loadBilling(businessId: string): Promise<BillingData> {
     .order("sort");
   const ready = !fullBook.error;
 
-  const [biz, grants, orders, manager, products, customers, services, places, people, balance, phones] = await Promise.all([
+  const [biz, grants, orders, manager, products, customers, services, places, people, balance, phones, psc, presentation] = await Promise.all([
     db.from("business").select("name, country_code").eq("id", businessId).maybeSingle(),
     db
       .from("entitlement")
@@ -165,6 +174,8 @@ export async function loadBilling(businessId: string): Promise<BillingData> {
     db.from("business_membership").select("id", { count: "exact", head: true }).eq("business_id", businessId).eq("status", "active"),
     loadBalance(businessId),
     db.from("device_registration").select("id", { count: "exact", head: true }).eq("business_id", businessId).eq("mode", "business_mobile").in("status", ["registered", "active"]),
+    db.from("product_set_capability").select("product_set_key, capability_key"),
+    loadPresentation().catch(() => new Map<string, Presentation>()),
   ]);
 
   const counts = {
@@ -215,6 +226,15 @@ export async function loadBilling(businessId: string): Promise<BillingData> {
     if (!had || (had.until !== null && (row.until === null || row.until > had.until))) paidMap.set(key, row);
   }
   for (const f of free) f.detail = FREE[f.key].detail(counts);
+
+  // What is covered by something else the business has: the one rule in
+  // lib/commercial/coverage.ts. Free-start grants are not counted.
+  const holdings = resolveHoldings(
+    live.filter((g) => g.source !== "free_start") as Array<{ product_set_key: string; expires_at: string | null; grace_until: string | null }>,
+    psc.error ? [] : ((psc.data ?? []) as Array<{ product_set_key: string; capability_key: string }>),
+    [],
+    nowIso,
+  );
   free.push({ key: "crm", name: "CRM basics", detail: `${counts.customers.toLocaleString("en-GB")} customer${counts.customers === 1 ? "" : "s"}. Records, history and what they bought.`, kind: "Free", until: null, endingSoon: false });
 
   const country = (biz.data?.country_code as string) ?? "GH";
@@ -223,6 +243,8 @@ export async function loadBilling(businessId: string): Promise<BillingData> {
         .filter((o) => o.country_code === country && o.section)
         .map((o) => {
           const set = (o.product_set_key as string) ?? null;
+          const own = set !== null && runningUntil.has(set);
+          const other = set !== null && !own ? coveredBy(holdings, set) : null;
           return {
             id: o.id as string,
             sku: o.sku as string,
@@ -234,8 +256,10 @@ export async function loadBilling(businessId: string): Promise<BillingData> {
             section: o.section as Section,
             mode: o.offer_mode as OfferMode,
             productSet: set,
-            active: set !== null && runningUntil.has(set),
-            activeUntil: set !== null ? (runningUntil.get(set) ?? null) : null,
+            active: own || other !== null,
+            activeUntil: own ? (runningUntil.get(set as string) ?? null) : (other?.until ?? null),
+            coveredBy: other?.key ?? null,
+            presentation: presentation.get(o.sku as string) ?? { family: "contextual", visibility: "contextual", job: null },
           };
         })
     : [];

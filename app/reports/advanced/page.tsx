@@ -221,7 +221,7 @@ export default async function AdvancedReportsPage({ searchParams }: { searchPara
                 </span>
                 {!onSale ? (
                   <span className="mt-1 text-[12.5px] font-semibold text-neutral-500">Opens when its reports are ready. Nothing to buy yet.</span>
-                ) : access.pass && (access.pass.key === "reports_all" || n.startsWith("Sales")) ? (
+                ) : access.pass && (access.pass.covers.all || n.startsWith("Sales")) ? (
                   <span className="mt-1 text-[12.5px] font-semibold text-success-ink">You have it</span>
                 ) : readyFor(n.startsWith("Sales") ? "ss" : "all") ? (
                   <Link
