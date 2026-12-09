@@ -3,14 +3,16 @@
 // @contrast-surface navy
 // A till the owner stopped from Devices.
 //
-// It cannot sell, and what it never sent can never be sent: the server
-// refuses this device for good. What is left is to say so plainly, name the
-// sales the owner has to account for, and let the device be set up again
-// without wiping the browser (which used to be the only way out, and lost
-// the sales' record with it).
+// It cannot sell. What it made before the owner stopped it still goes to
+// the office, by itself, as soon as this screen opens with network
+// (/api/pos/sync-before-stop); anything made after the stop is refused. What
+// is left is to say so plainly, name the sales that could not be sent, and
+// let the device be set up again without wiping the browser (which used to
+// be the only way out, and lost the sales' record with it).
 import { useEffect, useState } from "react";
 import { Eyebrow } from "@/components/brand/Mark";
 import { formatGHS } from "@/lib/money";
+import { sendMadeBeforeStop, type BeforeStopOutcome } from "@/lib/pos/outbox";
 import {
   clearRegistration,
   pullCatalogue,
@@ -33,9 +35,23 @@ export default function TillStopped({
   const [checking, setChecking] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [sentNote, setSentNote] = useState<string | null>(null);
+
+  // Sends what was made before the stop, then counts what is still here.
+  async function sendWhatWeCan() {
+    setSending(true);
+    try {
+      const outcome = await sendMadeBeforeStop().catch(() => ({ sent: 0, refused: 0, problem: "office" }) as BeforeStopOutcome);
+      setSentNote(describe(outcome));
+    } finally {
+      setUnsent(await unsentHere().catch(() => []));
+      setSending(false);
+    }
+  }
 
   useEffect(() => {
-    unsentHere().then(setUnsent).catch(() => setUnsent([]));
+    sendWhatWeCan();
   }, []);
 
   const name = label ?? "This till";
@@ -45,6 +61,7 @@ export default function TillStopped({
     setChecking(true);
     setNote(null);
     try {
+      await sendWhatWeCan();
       // An accepted answer marks the till working again and this screen
       // goes away on its own (lib/pos/registration, markActive).
       const { ok } = await pullCatalogue();
@@ -80,7 +97,11 @@ export default function TillStopped({
         <Eyebrow tone="mint">{name}</Eyebrow>
         <h1 className="mt-3 text-xl font-extrabold">The owner stopped this till.</h1>
         <p className="mt-2 text-sm text-on-dark">
-          It cannot sell any more. Sales it sent before it was stopped are safe in the office.
+          It cannot sell any more. Sales it made before it was stopped go to the office.
+        </p>
+
+        <p className="mt-3 text-sm text-on-dark" role="status">
+          {sending ? "Sending the sales made before the stop..." : sentNote}
         </p>
 
         {hasUnsent && (
@@ -89,7 +110,7 @@ export default function TillStopped({
               {unsent!.length} sale{unsent!.length === 1 ? "" : "s"} never reached the office ({formatGHS(owed)}).
             </p>
             <p className="mt-1">
-              They are kept on this device, but a stopped till cannot send them. Give the owner these receipt numbers:
+              They are kept on this device. Give the owner these receipt numbers:
             </p>
             <ul className="num mt-2 space-y-0.5">
               {unsent!.slice(0, SHOWN).map((s) => (
@@ -130,7 +151,7 @@ export default function TillStopped({
           <>
             <button
               onClick={() => setConfirming(true)}
-              disabled={unsent === null}
+              disabled={unsent === null || sending}
               className="tap mt-6 w-full rounded-control bg-teal py-3.5 font-semibold disabled:opacity-60"
             >
               Set this device up as a new till
@@ -147,4 +168,16 @@ export default function TillStopped({
       </div>
     </main>
   );
+}
+
+function describe(outcome: BeforeStopOutcome): string | null {
+  const sales = (n: number) => `${n} sale${n === 1 ? "" : "s"}`;
+  if (outcome.problem === "no_network") return "No network just now. Sales made before the stop go to the office once you connect.";
+  if (outcome.problem === "too_late") return "This till was stopped too long ago to send anything now.";
+  if (outcome.problem === "office") return "We could not reach the office just now. Tap Ask the office again.";
+  if (outcome.problem === "not_stopped") return null;
+  const parts: string[] = [];
+  if (outcome.sent > 0) parts.push(`${sales(outcome.sent)} made before the stop reached the office.`);
+  if (outcome.refused > 0) parts.push(`${sales(outcome.refused)} came after the stop and were refused.`);
+  return parts.length > 0 ? parts.join(" ") : null;
 }

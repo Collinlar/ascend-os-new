@@ -156,6 +156,7 @@ export const ROUTE_POLICY: Record<string, Partial<Record<Method, Policy>>> = {
   "pos/retire": { POST: { kind: "device", why: "Paired till, device token: retires only itself, before becoming another till" } },
   "pos/staff": { GET: { kind: "device", why: "Paired till, device token" } },
   "pos/sync": { POST: { kind: "device", why: "Paired till, device token" } },
+  "pos/sync-before-stop": { POST: { kind: "device", why: "Stopped till, its own device token: only sales and shifts it made before the stop, within the lease after it" } },
   "admin/discover": { POST: { kind: "admin", why: "Platform moderation" } },
   "admin/billing": { POST: { kind: "admin", why: "Recording money paid to Ascend and assigning Account Managers; checked again in the database" } },
   "admin/partners": { POST: { kind: "admin", why: "Creating, checking and pausing field partners (admins only); checked again in the database" } },

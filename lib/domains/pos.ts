@@ -9,7 +9,11 @@ import type { CompleteSaleInput, CompleteSaleResult, UUID } from "./types";
 // Validates scope then applies the sale atomically and idempotently via the
 // complete_pos_sale Postgres function (POS-SYN-001..006).
 export async function completeSale(
-  input: CompleteSaleInput
+  input: CompleteSaleInput,
+  // A stopped till sending a sale it made before the stop. The caller has
+  // already checked when it was made (lib/pos/apply-sync); a till set aside
+  // for another device (retired) is still refused.
+  options: { madeBeforeStop?: boolean } = {}
 ): Promise<CompleteSaleResult> {
   const db = supabaseServer();
 
@@ -27,7 +31,8 @@ export async function completeSale(
       throw new SyncRejection("device_out_of_scope", "permanent");
     }
     // A revoked device cannot sync new transactions (OFL-013, POS-022).
-    if (device.status === "revoked" || device.status === "retired") {
+    const allowed = options.madeBeforeStop && device.status === "revoked";
+    if (!allowed && (device.status === "revoked" || device.status === "retired")) {
       await audit(input.businessId, "sync.rejected.device_revoked", input.clientRef);
       throw new SyncRejection("device_revoked", "permanent");
     }

@@ -291,7 +291,8 @@ export default function DeviceManager({
                   <div className="flex flex-wrap items-center justify-end gap-2 px-5 pb-3">
                     <span className="text-[13px] text-neutral-600">
                       Stop {device.label}? It locks the next time it reaches the network, and cannot be switched back on.
-                      {device.pendingCount > 0 ? ` It last said ${device.pendingCount} sale${device.pendingCount === 1 ? " was" : "s were"} waiting to send; those will not arrive.` : ""}
+                      {" "}Sales it made before you stop it still come in when it next has network, for up to 14 days.
+                      {device.pendingCount > 0 ? ` It last said ${device.pendingCount} sale${device.pendingCount === 1 ? " was" : "s were"} waiting to send.` : ""}
                     </span>
                     <button
                       onClick={() => stopDevice(device.id)}

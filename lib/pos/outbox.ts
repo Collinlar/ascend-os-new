@@ -401,3 +401,64 @@ async function shiftIsNotComing(
     lastError: "shift never synced, sending the sale on its own",
   };
 }
+
+export interface BeforeStopOutcome {
+  /** Sales that reached the office now (or had already). */
+  sent: number;
+  /** Sales refused for good: made after the stop. */
+  refused: number;
+  /** Why nothing could be asked, when nothing could. */
+  problem?: "no_network" | "too_late" | "not_stopped" | "office";
+}
+
+/**
+ * A stopped till sending what it made before the stop
+ * (/api/pos/sync-before-stop). Everything still queued goes in one batch,
+ * in the order it was made; the office takes the sales and shifts from
+ * before the stop and refuses the rest, which stays here, marked refused,
+ * until the device is set up again and it is set aside as not sent.
+ */
+export async function sendMadeBeforeStop(): Promise<BeforeStopOutcome> {
+  const none = (problem: BeforeStopOutcome["problem"]) => ({ sent: 0, refused: 0, problem });
+  if (typeof navigator !== "undefined" && !navigator.onLine) return none("no_network");
+  const token = await getDeviceToken();
+  if (!token) return none("not_stopped");
+  const queued = (await getAll<OutboxItem>(STORE.outbox))
+    .filter((i) => i.state !== "synced")
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  if (queued.length === 0) return { sent: 0, refused: 0 };
+
+  let response: Response;
+  try {
+    response = await fetch(apiUrl("/api/pos/sync-before-stop"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ items: queued.map((i) => ({ kind: i.kind, payload: i.payload })) }),
+    });
+  } catch {
+    return none("no_network");
+  }
+  if (response.status === 410) return none("too_late");
+  if (response.status === 409 || response.status === 401) return none("not_stopped");
+  if (!response.ok) return none("office");
+
+  const body = (await response.json().catch(() => ({}))) as {
+    results?: Array<{ clientRef: string; status: string; serverId?: string; error?: string }>;
+  };
+  const byRef = new Map(queued.map((i) => [i.clientRef, i]));
+  let sent = 0;
+  let refused = 0;
+  for (const result of body.results ?? []) {
+    const item = byRef.get(result.clientRef);
+    if (!item) continue;
+    if (result.status === "accepted" || result.status === "duplicate") {
+      await markSynced(item, result.serverId);
+      if (item.kind === "sale.completed") sent += 1;
+    } else if (result.status === "rejected_permanent") {
+      await markPermanent(item, result.error ?? "refused after stop");
+      if (item.kind === "sale.completed") refused += 1;
+    }
+    // A temporary refusal stops the batch; what is left is asked again.
+  }
+  return { sent, refused };
+}
