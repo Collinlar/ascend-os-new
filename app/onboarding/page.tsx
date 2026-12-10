@@ -14,10 +14,12 @@ const PATH_COPY: Record<
   { headline: string; firstValue: string; cta: string; destination: string }
 > = {
   pos: {
-    headline: "Let's set up your selling counter.",
-    firstValue: "You will complete a test sale before this session ends.",
+    headline: "Let's get you selling.",
+    firstValue: "Add what you sell, set up your till and make your first sale today.",
     cta: "Set up my counter",
-    destination: "/pos",
+    // The dashboard, not the till: a new owner has no products and no
+    // paired till yet, and its first-sale steps walk them through both.
+    destination: "/dashboard",
   },
   shop: {
     headline: "Let's build your Shop from your product photos.",
@@ -56,6 +58,7 @@ function OnboardingInner() {
   const [devCode, setDevCode] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [resent, setResent] = useState<string | null>(null);
 
   async function requestCode(e: React.FormEvent) {
     e.preventDefault();
@@ -82,6 +85,31 @@ function OnboardingInner() {
       }
       setDevCode(data.devCode ?? null);
       setStep("code");
+    } catch {
+      setError("We could not reach the network just now. Tap send again in a moment.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function sendAgain() {
+    setError(null);
+    setResent(null);
+    setBusy(true);
+    try {
+      const res = await fetch("/api/auth/request-otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error ?? "That did not go through. Tap send again in a minute.");
+        return;
+      }
+      setDevCode(data.devCode ?? null);
+      setCode("");
+      setResent("A new code is on its way. The old one no longer works.");
     } catch {
       setError("We could not reach the network just now. Tap send again in a moment.");
     } finally {
@@ -225,6 +253,7 @@ function OnboardingInner() {
                 inputMode="numeric"
               />
               {error && <p className="text-sm text-gold-dark">{error}</p>}
+              {resent && !error && <p className="text-sm text-ink-muted">{resent}</p>}
               <button
                 type="submit"
                 disabled={busy || code.trim().length !== 6}
@@ -238,6 +267,14 @@ function OnboardingInner() {
                 className="tap w-full text-sm font-medium text-teal-dark"
               >
                 Use a different number
+              </button>
+              <button
+                type="button"
+                onClick={sendAgain}
+                disabled={busy}
+                className="tap w-full text-sm font-medium text-teal-dark disabled:opacity-50"
+              >
+                No code yet? Send it again
               </button>
             </form>
           </>

@@ -603,14 +603,14 @@ export default function CounterLayout({ till, onCloseShift }: { till: Till; onCl
               {/* @contrast-surface white */}
               <div className={`flex items-center gap-3 rounded-[14px] p-3.5 ${printNote ? "bg-gold-100 text-gold-700" : "bg-neutral-50 text-ink"}`}>
                 <span className="flex flex-1 flex-col">
-                  <span className="text-[14px] font-bold">{printNote ? "The receipt did not print" : "Receipt sent to the printer"}</span>
-                  <span className="text-[12.5px]">{printNote ?? "The sale is saved either way."}</span>
+                  <span className="text-[14px] font-bold">{printNote ? "The receipt did not print" : till.autoPrinted ? "Receipt sent to the printer" : "Sale saved"}</span>
+                  <span className="text-[12.5px]">{printNote ?? (till.autoPrinted ? "The sale is saved either way." : "Print a receipt if they want one.")}</span>
                 </span>
                 <button
                   onClick={() => till.printReceipt(lastReceipt.doc)}
                   className="tap flex items-center rounded-control px-3 text-[13.5px] font-bold text-teal-700"
                 >
-                  Print again
+                  {till.autoPrinted || printNote ? "Print again" : "Print receipt"}
                 </button>
               </div>
               <p className="flex items-center gap-2 text-[13px] text-neutral-600">

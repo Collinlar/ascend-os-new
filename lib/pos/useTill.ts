@@ -108,6 +108,9 @@ export function useTill() {
   const [storage, setStorage] = useState<StorageHealth | null>(null);
   const [lastReceipt, setLastReceipt] = useState<LastReceipt | null>(null);
   const [printNote, setPrintNote] = useState<string | null>(null);
+  // Whether the last receipt went to a printer by itself, or waits for
+  // someone to tap Print (a phone or browser, which has no receipt roll).
+  const [autoPrinted, setAutoPrinted] = useState(false);
   const [cashier, setCashier] = useState<ActiveCashier | undefined>();
   const [held, setHeld] = useState<HeldSale[]>([]);
   // Sales the server refused outright. They stay on the till, so they are
@@ -426,8 +429,19 @@ export function useTill() {
 
       setLastReceipt({ number: sale.receiptNumber, total: sale.total, doc });
       // Printing follows the sale, it never gates it: the money is taken
-      // and the record is on disk whatever the printer does.
-      printReceipt(doc);
+      // and the record is on disk whatever the printer does. Only a real
+      // receipt printer prints by itself. The browser's print dialog is not
+      // one: on a phone it covered the till after every sale, so there it
+      // waits for the Print button on the done screen.
+      setAutoPrinted(false);
+      getPrinter()
+        .then((printer) => {
+          if (printer.kind !== "web" && printer.kind !== "none") {
+            setAutoPrinted(true);
+            printReceipt(doc);
+          }
+        })
+        .catch(() => {});
       setHeld(await listHeld());
       resetSale();
       refreshStatus();
@@ -618,6 +632,7 @@ export function useTill() {
     stuck,
     lastReceipt,
     printNote,
+    autoPrinted,
     cashier,
     setCashier,
     held,

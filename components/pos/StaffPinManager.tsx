@@ -400,7 +400,13 @@ export default function StaffPinManager({
             </div>
 
             {editing === person.membershipId && (
-              <div className="mt-3 flex gap-2">
+              <form
+                className="mt-3 flex flex-wrap gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!busy) savePin(person.membershipId);
+                }}
+              >
                 <input
                   autoFocus
                   value={pin}
@@ -409,16 +415,17 @@ export default function StaffPinManager({
                   type="password"
                   placeholder="4 digits"
                   aria-label={`Till PIN for ${person.displayName}`}
-                  className="num w-32 rounded-control border border-line px-4 py-2 tracking-[0.4em] focus:border-teal focus:outline-none"
+                  className="num w-28 shrink-0 rounded-control border border-line px-3 py-2 text-base tracking-[0.3em] placeholder:tracking-normal focus:border-teal focus:outline-none"
                 />
                 <button
-                  onClick={() => savePin(person.membershipId)}
+                  type="submit"
                   disabled={busy}
-                  className="tap rounded-control bg-teal px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+                  className="tap whitespace-nowrap rounded-control bg-teal px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
                 >
                   {busy ? "Saving..." : "Save this PIN"}
                 </button>
                 <button
+                  type="button"
                   onClick={() => {
                     setEditing(null);
                     setPin("");
@@ -428,7 +435,7 @@ export default function StaffPinManager({
                 >
                   Cancel
                 </button>
-              </div>
+              </form>
             )}
 
             {done === person.membershipId && (
