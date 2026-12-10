@@ -62,7 +62,7 @@ export default async function MyPackagePage({ params }: { params: { id: string }
         </header>
 
         {p.waiting.length > 0 && (
-          <Card className="border-gold bg-gold-light">
+          <Card className="!border-gold !bg-gold-light">
             <h3 className="font-heading text-[16px] font-bold text-ink-heading">Ascend is waiting for this from you</h3>
             <ul className="mt-2 flex flex-col gap-2">
               {p.waiting.map((w, i) => (
@@ -80,7 +80,7 @@ export default async function MyPackagePage({ params }: { params: { id: string }
         )}
 
         {p.request?.readyAt && !p.request.deliveredAt && (
-          <Card className="border-gold bg-gold-light">
+          <Card className="!border-gold !bg-gold-light">
             <h3 className="font-heading text-[16px] font-bold text-ink-heading">Ascend has finished your setup</h3>
             <p className="mt-1 text-[13.5px] text-ink">Check what was done. When you accept it, the parts that wait for your setup start that day.</p>
             <Link href={`/billing/ask/${p.request.sku}`} className={`${secondaryAction} mt-3`}>
