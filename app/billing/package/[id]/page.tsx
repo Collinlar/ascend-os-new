@@ -12,7 +12,8 @@ import { loadPackages, packageSummary } from "@/lib/billing/package";
 import { PACK_USE, USE } from "@/lib/billing/my-services";
 import { setupChecklist } from "@/lib/billing/setup-check";
 import { QuoteSheet } from "@/components/commercial/QuoteSheet";
-import { loadBilling } from "@/lib/billing/load";
+import { bankDetails, loadBilling } from "@/lib/billing/load";
+import { CancelOrder, PayOnline } from "@/components/billing/BillingActions";
 import { onlinePaymentsReady } from "@/lib/billing/pay-online";
 
 export const dynamic = "force-dynamic";
@@ -92,9 +93,30 @@ export default async function MyPackagePage({ params }: { params: { id: string }
                 <span className="text-[14.5px] font-bold text-ink">{a.title}</span>
                 <Pill tone="info">Payment pending</Pill>
               </span>
-              <p className="mt-1 text-[13px] text-neutral-600">
-                {ghsExact(a.amount)}, quote {a.reference}. Its parts switch on when your payment is confirmed.
-              </p>
+              {a.order?.onlineStatus === "needs_a_person" ? (
+                <p className="mt-2 rounded-[12px] bg-gold-light px-3 py-2 text-[13px] text-ink">Paystack took a payment for this addition that Ascend is checking. You do not need to pay again.</p>
+              ) : (
+                <>
+                  {a.order && onlinePaymentsReady() && (
+                    <div className="mt-2">
+                      <PayOnline businessId={workspace.businessId} orderId={a.order.id} returnPath={`/billing/package/${p.orderId}`} label={`Pay ${ghsExact(a.amount)} by MoMo or card`} />
+                    </div>
+                  )}
+                  {a.order && (
+                    <div className="mt-3 flex flex-col gap-2">
+                      <span className="text-[11px] font-bold uppercase tracking-eyebrow text-neutral-500">Your transfer reference</span>
+                      <p className="num font-mono text-[20px] font-bold text-ink-heading">{a.order.reference}</p>
+                      <p className="text-[13.5px] leading-relaxed text-ink">
+                        Pay <strong>{ghsExact(a.amount)}</strong> to Ascend and put <strong>{a.order.reference}</strong> as the reference.{" "}
+                        {bankDetails() ? "" : "Ascend sends you the account details on WhatsApp the same working day."}
+                      </p>
+                      {bankDetails() && <p className="whitespace-pre-line rounded-[12px] bg-neutral-50 px-3 py-2 text-[13px] text-ink">{bankDetails()}</p>}
+                    </div>
+                  )}
+                </>
+              )}
+              <p className="mt-2 text-[12.5px] text-neutral-600">Its parts switch on as soon as Ascend records the money. Quote {a.reference}.</p>
+              {a.order && a.order.onlineStatus !== "needs_a_person" && <CancelOrder businessId={workspace.businessId} orderId={a.order.id} />}
             </Card>
           ))}
 

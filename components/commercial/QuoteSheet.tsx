@@ -131,7 +131,7 @@ export function QuoteSheet({
               <span className="text-ink">{l.label}</span>
               {l.detail && <span className="text-[12px] text-neutral-500">{l.detail}</span>}
             </span>
-            <span className="num font-semibold text-ink">{ghsExact(l.amount)}</span>
+            <span className="num shrink-0 whitespace-nowrap font-semibold text-ink">{ghsExact(l.amount)}</span>
           </div>
         ))}
         <div className="flex justify-between gap-3 border-t border-neutral-100 pt-2 font-bold">

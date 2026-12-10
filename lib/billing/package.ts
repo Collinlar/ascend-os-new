@@ -37,8 +37,9 @@ export interface PendingAddition {
   terms: string[];
   scope: { included: string[]; excluded: string[]; ownerProvides: string[]; estimate: string };
   note: string | null;
-  /** Accepted, money not arrived yet. */
+  /** Accepted, money not arrived yet: the order to pay, by transfer or online. */
   paying: boolean;
+  order: { id: string; reference: string; onlineStatus: string | null } | null;
 }
 
 export interface BusinessPackage {
@@ -143,9 +144,9 @@ export async function loadPackages(businessId: string, orderId?: string): Promis
   const openRows = (open ?? []) as Array<Record<string, unknown>>;
   const waitingIds = openRows.filter((x) => x.status === "accepted" && x.order_id).map((x) => x.order_id as string);
   const { data: waitingOrders } = waitingIds.length
-    ? await db.from("ascend_order").select("id, status").in("id", waitingIds)
+    ? await db.from("ascend_order").select("id, status, reference, online_status").in("id", waitingIds)
     : { data: [] as Array<Record<string, unknown>> };
-  const waitingSet = new Set(((waitingOrders ?? []) as Array<{ id: string; status: string }>).filter((x) => x.status === "waiting").map((x) => x.id));
+  const waitingById = new Map(((waitingOrders ?? []) as Array<{ id: string; status: string; reference: string; online_status: string | null }>).filter((x) => x.status === "waiting").map((x) => [x.id, x]));
   const list = (x: unknown) => (Array.isArray(x) ? x.map(String) : []);
   const linesOf = (v: unknown) => (Array.isArray(v) ? (v as Array<Record<string, unknown>>) : []).map((x) => ({ label: String(x.label ?? ""), amount: Number(x.amount ?? 0), detail: (x.detail as string) ?? null }));
 
@@ -215,7 +216,7 @@ export async function loadPackages(businessId: string, orderId?: string): Promis
     });
     const pending: PendingAddition[] = openRows
       .filter((x) => x.change_of_order_id === g)
-      .filter((x) => (x.status === "open" ? new Date(x.held_until as string).getTime() > now : waitingSet.has(x.order_id as string)))
+      .filter((x) => (x.status === "open" ? new Date(x.held_until as string).getTime() > now : waitingById.has(x.order_id as string)))
       .map((x) => {
         const sc = (x.scope ?? {}) as Record<string, unknown>;
         return {
@@ -229,6 +230,10 @@ export async function loadPackages(businessId: string, orderId?: string): Promis
           scope: { included: list(sc.included), excluded: list(sc.excluded), ownerProvides: list(sc.owner_provides), estimate: String(sc.estimate ?? "") },
           note: (sc.note as string) ?? null,
           paying: x.status === "accepted",
+          order: (() => {
+            const w = waitingById.get(x.order_id as string);
+            return w ? { id: w.id, reference: w.reference, onlineStatus: w.online_status } : null;
+          })(),
         };
       });
     out.push({
