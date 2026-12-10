@@ -151,7 +151,8 @@ export async function loadPackages(businessId: string, orderId?: string): Promis
     .order("created_at")
     .then((r) => (r.error ? { data: [] as Array<Record<string, unknown>> } : r));
   const refundsOf = (id: string) => ((refundRows ?? []) as Array<Record<string, unknown>>).filter((x) => x.line_id === id);
-  const HOW: Record<string, string> = { balance: "to your Ascend Balance", momo: "sent back by MoMo", bank_transfer: "sent back by bank transfer", card: "back to your card" };
+  const HOW: Record<string, string> = { balance: "to your Ascend Balance", momo: "by MoMo", bank_transfer: "by bank transfer", card: "to your card" };
+  const SENT: Record<string, string> = { balance: "Back to your Ascend Balance", momo: "Sent back by MoMo", bank_transfer: "Sent back by bank transfer", card: "Back to your card" };
   const refundWords = (id: string) => {
     const rs = refundsOf(id);
     if (!rs.length) return null;
@@ -240,7 +241,7 @@ export async function loadPackages(businessId: string, orderId?: string): Promis
     }
     const scope = (qr?.scope ?? null) as Record<string, unknown> | null;
     const refunds: PartRefundView[] = mine.flatMap((l) =>
-      refundsOf(l.id as string).map((x) => ({ label: l.label as string, amount: Number(x.amount), at: x.created_at as string, how: HOW[x.way as string] ?? "", reason: (x.reason as string) ?? "" })),
+      refundsOf(l.id as string).map((x) => ({ label: l.label as string, amount: Number(x.amount), at: x.created_at as string, how: SENT[x.way as string] ?? "Refunded", reason: (x.reason as string) ?? "" })),
     );
     const additions = Array.from(new Set(mine.filter((l) => l.order_id !== g).map((l) => l.order_id as string))).map((id) => {
       const ao = orderById.get(id);

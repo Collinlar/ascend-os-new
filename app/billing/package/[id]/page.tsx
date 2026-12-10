@@ -207,7 +207,7 @@ export default async function MyPackagePage({ params }: { params: { id: string }
                         <span className="num text-ink">{ghsExact(r.amount)}</span>
                       </span>
                       <span className="text-[12.5px] text-neutral-600">
-                        {r.how ? `${r.how[0].toUpperCase()}${r.how.slice(1)}` : "Refunded"} on {dayLabel(r.at)}. {r.reason}
+                        {r.how} on {dayLabel(r.at)}. {r.reason}{/[.!?]$/.test(r.reason) ? "" : "."}
                       </span>
                     </li>
                   ))}
