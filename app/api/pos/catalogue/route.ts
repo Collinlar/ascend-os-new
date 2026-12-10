@@ -6,6 +6,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { authenticateDevice } from "@/lib/pos/device-auth";
 import { supabaseServer } from "@/lib/supabase";
 import { withAuthority } from "@/lib/authority/with-authority";
+import { tillShowsServices } from "@/lib/pos/till-services";
 
 export const dynamic = "force-dynamic";
 
@@ -41,13 +42,21 @@ async function handleGET(request: NextRequest) {
 
   const BASE_COLUMNS = "id, name, base_price, track_stock, barcode, category";
 
+  // Services at the till (0198): the owner's choice, or the kind of business
+  // until they make one. Before 0198 the column is missing and services show,
+  // as they always did.
+  const kind = await db.from("business").select("archetype, till_shows_services").eq("id", device.businessId).maybeSingle();
+  const kindRow = kind.data as { archetype: string | null; till_shows_services: boolean | null } | null;
+  const withServices = kind.error ? true : tillShowsServices(kindRow?.till_shows_services, kindRow?.archetype);
+
   async function fetchItems(columns: string) {
-    return db
+    const q = db
       .from("catalogue_item")
       .select(columns)
       .eq("business_id", device!.businessId)
       .eq("active", true)
       .not("base_price", "is", null);
+    return withServices ? q : q.neq("kind", "service");
   }
 
   let result = await fetchItems(`${BASE_COLUMNS}, photo_url, stock_enforcement`);

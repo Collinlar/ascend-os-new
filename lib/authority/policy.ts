@@ -184,6 +184,10 @@ export const ROUTE_POLICY: Record<string, Partial<Record<Method, Policy>>> = {
   "devices/rename": {
     POST: member({ table: "device_registration", bodyField: "deviceId" }, { permission: ["staff.manage"], capability: ["pos.tills"] }),
   },
+  // Whether the tills show services (0198): whoever manages products.
+  "devices/till-services": {
+    POST: member("body", { permission: ["catalogue.manage"] }),
+  },
   "devices/close-shift": {
     POST: member({ table: "pos_shift", bodyField: "shiftId" }, { permission: ["staff.manage"], capability: ["pos.tills"] }),
   },

@@ -3,6 +3,8 @@ import { currentPersonId } from "@/lib/auth/session";
 import { activeMembership } from "@/lib/auth/active-business";
 import DeviceManager, { type DeviceRow } from "@/components/pos/DeviceManager";
 import StaffPinManager, { type StaffRow } from "@/components/pos/StaffPinManager";
+import TillServices from "@/components/pos/TillServices";
+import { kindLabel, tillShowsServices } from "@/lib/pos/till-services";
 import { EmptyState, PageHeader, PageShell } from "@/components/shell/Page";
 import { OfferSlot } from "@/components/commercial/OfferSlot";
 import { checkPageAccess } from "@/lib/authority/page";
@@ -21,6 +23,8 @@ interface PageData {
   locations: Array<{ id: string; name: string }>;
   devices: DeviceRow[];
   staff: StaffRow[];
+  /** Services at the till (0198); null before it is run. */
+  tillServices: { choice: boolean | null; shows: boolean; kind: string | null; services: number; canChange: boolean } | null;
 }
 
 async function load(): Promise<PageData | null> {
@@ -42,9 +46,24 @@ async function load(): Promise<PageData | null> {
       .eq("active", true)
       .order("created_at");
     // A manager limited to some places sets tills up for those only.
-    const scope = await resolveAuthority(personId, membership.business_id)
-      .then((a) => (a.locationScope?.length ? a.locationScope : null))
-      .catch(() => null);
+    const authority = await resolveAuthority(personId, membership.business_id).catch(() => null);
+    const scope = authority?.locationScope?.length ? authority.locationScope : null;
+
+    // Services at the till: the choice, the kind of business and how many services it affects.
+    const [biz, svc] = await Promise.all([
+      db.from("business").select("archetype, till_shows_services").eq("id", membership.business_id).maybeSingle(),
+      db.from("catalogue_item").select("id", { count: "exact", head: true }).eq("business_id", membership.business_id).eq("kind", "service").eq("active", true).not("base_price", "is", null),
+    ]);
+    const bizRow = biz.data as { archetype: string | null; till_shows_services: boolean | null } | null;
+    const tillServices = biz.error || !bizRow
+      ? null
+      : {
+          choice: bizRow.till_shows_services,
+          shows: tillShowsServices(bizRow.till_shows_services, bizRow.archetype),
+          kind: kindLabel(bizRow.archetype),
+          services: svc.count ?? 0,
+          canChange: !!authority?.permissions.has("catalogue.manage"),
+        };
     const locations = (places ?? [])
       .filter((p) => !scope || scope.includes(p.id as string))
       .map((p) => ({ id: p.id as string, name: (p.name as string) ?? "Your shop" }));
@@ -129,6 +148,7 @@ async function load(): Promise<PageData | null> {
       businessId: membership.business_id,
       locations,
       staff,
+      tillServices,
       devices: (devices ?? []).map((d) => ({
         id: d.id,
         label: d.label ?? "Till",
@@ -177,6 +197,7 @@ export default async function Devices() {
             devices={data.devices}
           />
           <StaffPinManager businessId={data.businessId} staff={data.staff} />
+          {data.tillServices && <TillServices businessId={data.businessId} {...data.tillServices} />}
         </div>
       )}
       {/* An offer, if the rules allow one: a checkout problem the team
