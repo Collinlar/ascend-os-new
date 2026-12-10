@@ -56,6 +56,12 @@ On **Offers and delivery**:
 
 Do not run `offers_v1` until every box here is ticked and the numbers are written in.
 
+**Parked, 10 December 2026.** Collins decided to leave `offers_v1` off until there are real merchants to measure. On that date the live database held 31 businesses, and only one of them (CLASmart) was a real merchant; the other 30 were placeholders entered by hand. None had signed up in the previous three months, and offer cards had been shown to one business in the previous 30 days. A 10% holdout would have been about three businesses, so no result could mean anything.
+
+Off means every business sees offers. Nothing is held back from anyone while it waits.
+
+- [ ] Starting condition met: at least ____ real businesses (not placeholders or ZZ test businesses) signed up in the previous 30 days. Collins sets the number.
+
 - [ ] Product and Finance agree the guardrails, written here:
   - Activation (first sale or first invoice within 14 days of sign-up) may not fall by more than ____ points in either arm.
   - Successful checkout (quotes paid of quotes with a payment started) may not fall below ____%.
@@ -96,6 +102,10 @@ Holdout businesses are chosen from their Business ID alone and keep their arm fo
 
 ## 5. Still waiting on a decision
 
-- Run 0185 after 0184: Documents Plus stops including recurring drafts for new buyers; holders when it runs keep them until their Documents Plus ends.
-- Managed packages (E7): waits for the Package Builder work.
-- Recorded expenses on the Finance tab (D4) and a per-business pilot flag (D5).
+- `offers_v1`: parked until the starting condition in section 3 is met, then the guardrail numbers.
+
+Settled since this list was written:
+
+- 0184 and 0185 ran on 9 December 2026. Documents Plus no longer includes recurring drafts for new buyers; holders at that point keep them until their Documents Plus ends.
+- Managed packages (E7): the Package Builder is built and live (migrations 0186 to 0197). CLASmart bought the first package, Counter Starter, on 10 December 2026.
+- Recorded expenses on the Finance tab (D4) are live. The per-business pilot flag (D5) was closed by Collins on 9 December 2026 and will not be built.
