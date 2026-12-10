@@ -31,6 +31,8 @@ export interface Quote {
   /** A quote Ascend wrote for a request (round 6, S1): what is and is not
    *  included, what the owner provides, and an estimate for this job. */
   scope: QuoteScope | null;
+  /** A package a sponsor pays for (0195): the owner accepts it, never pays. */
+  paidBySponsor: boolean;
 }
 
 export interface QuoteScope {
@@ -61,6 +63,7 @@ function toQuote(r: Record<string, unknown>): Quote {
     delivery: (r.delivery as string) ?? "switches_on",
     heldUntil: r.held_until as string,
     scope: toScope(r.scope),
+    paidBySponsor: !!r.sponsor_contract_id,
   };
 }
 

@@ -15,7 +15,7 @@ import { startOnlinePayment } from "@/lib/billing/pay-online";
 export const dynamic = "force-dynamic";
 
 interface Body {
-  action?: "request" | "cancel" | "dismiss" | "pay_online" | "pay_quote" | "approve" | "report_checkout" | "ask_quote" | "withdraw_request" | "decide_operator" | "revoke_operator" | "accept_setup" | "request_correction" | "notify_me";
+  action?: "request" | "cancel" | "dismiss" | "pay_online" | "pay_quote" | "approve" | "report_checkout" | "ask_quote" | "withdraw_request" | "decide_operator" | "revoke_operator" | "accept_setup" | "request_correction" | "notify_me" | "accept_sponsored";
   /** decide_operator and revoke_operator (round 6, S2): the assignment,
    *  and approve or decline. Only someone who may authorise outside access
    *  (the owner) can; the database checks it. */
@@ -229,6 +229,27 @@ async function handlePOST(request: NextRequest) {
     return NextResponse.json(data);
   }
 
+  if (body.action === "accept_sponsored") {
+    if (!body.quoteId) return NextResponse.json({ error: "We could not tell which quote." }, { status: 422 });
+    const { data, error } = await db.rpc("accept_sponsored_quote", {
+      p: { business_id: business, actor_membership_id: membership.id, quote_id: body.quoteId },
+    });
+    if (error) {
+      const denied = deniedByDatabase(error);
+      if (denied) return denied;
+      const said: Array<[RegExp, string, number]> = [
+        [/sponsor_funds_short/, "Your sponsor's money for this has not reached Ascend yet. Ascend will message you on WhatsApp when it can switch on.", 409],
+        [/sponsor_offer_not_open|quote_not_open/, "This package was already accepted or taken back. Refresh the page to see where it is.", 409],
+        [/quote_expired/, "This offer is no longer held. Ask Ascend on WhatsApp to give it again.", 409],
+        [/quote_not_found|quote_not_sponsored/, "We could not find that package. Refresh the page.", 404],
+        [/function .* does not exist|Could not find the function/, "Sponsored packages switch on after this week's update.", 503],
+      ];
+      const hit = said.find(([re]) => re.test(error.message));
+      return NextResponse.json({ error: hit?.[1] ?? "That did not go through. Tap again." }, { status: hit?.[2] ?? 500 });
+    }
+    return NextResponse.json(data);
+  }
+
   if (body.action === "pay_quote") {
     if (!body.quoteId) return NextResponse.json({ error: "We could not tell which quote." }, { status: 422 });
     const funding = body.funding === "balance" ? "balance" : "direct";
@@ -247,6 +268,7 @@ async function handlePOST(request: NextRequest) {
         return NextResponse.json({ error: `A payment for order ${waiting[1]} is already under way. Wait for it to be confirmed, so you are not charged twice.` }, { status: 409 });
       }
       const said: Array<[RegExp, string, number]> = [
+        [/quote_sponsored/, "A sponsor pays for this package. Accept it instead, there is nothing for you to pay.", 409],
         [/quote_expired/, "This price is no longer held. Refresh the page to see the current price.", 409],
         [/quote_not_open/, "This quote was already used. Refresh the page to see where it is.", 409],
         [/quote_not_found/, "We could not find that quote. Refresh the page.", 404],

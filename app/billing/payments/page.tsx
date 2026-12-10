@@ -20,7 +20,7 @@ export const dynamic = "force-dynamic";
 // and every purchase with payment and delivery shown apart. A receipt
 // shows payment, never delivery.
 
-const PAID_WITH: Record<string, string> = { bank_transfer: "Bank transfer", momo: "MoMo", cash: "Cash", card: "Card", momo_online: "MoMo, in the app", card_online: "Card, in the app", balance: "Ascend Balance" };
+const PAID_WITH: Record<string, string> = { bank_transfer: "Bank transfer", momo: "MoMo", cash: "Cash", card: "Card", momo_online: "MoMo, in the app", card_online: "Card, in the app", balance: "Ascend Balance", sponsor: "Paid by your sponsor" };
 const DELIVERY: Record<string, { label: string; tone: "ok" | "warn" | "info" | "teal" }> = {
   running: { label: "Running", tone: "ok" },
   awaiting_approval: { label: "Waiting for your approval", tone: "warn" },

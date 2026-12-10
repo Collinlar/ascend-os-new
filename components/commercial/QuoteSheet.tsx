@@ -23,6 +23,8 @@ export interface SheetQuote {
   freeAlternativeHref: string | null;
   /** A quote Ascend wrote for this business (round 6, S1). */
   scope?: { included: string[]; excluded: string[]; ownerProvides: string[]; estimate: string } | null;
+  /** A package a sponsor pays for (0195): accepted, never paid by the owner. */
+  paidBySponsor?: boolean;
 }
 
 type Funding = "balance" | "online" | "transfer";
@@ -88,6 +90,19 @@ export function QuoteSheet({
 
   const cta =
     funding === "balance" ? `Pay ${ghsExact(quote.amount)} from my Balance` : funding === "online" ? `Pay ${ghsExact(quote.amount)} by MoMo or card` : "Get my transfer reference";
+
+  // The sponsor's words ride on the quote's terms (allocate_sponsored_package).
+  const sponsorLines = quote.paidBySponsor ? quote.terms.filter((t) => t.startsWith("Paid for by ") || t.startsWith("When it ends: ")) : [];
+  const terms = quote.paidBySponsor ? quote.terms.filter((t) => !sponsorLines.includes(t)) : quote.terms;
+
+  async function accept() {
+    setBusy(true);
+    setError(null);
+    const r = await post({ action: "accept_sponsored", businessId, quoteId: quote.id });
+    setBusy(false);
+    if (!r.ok) return setError((r.data.error as string) ?? "That did not go through. Tap again.");
+    router.refresh();
+  }
 
   async function confirm() {
     if (short) {
@@ -172,6 +187,15 @@ export function QuoteSheet({
         </div>
       )}
 
+      {quote.paidBySponsor ? (
+        <div className="mt-4 flex flex-col gap-1.5 rounded-[14px] bg-teal-50 px-3.5 py-3">
+          {sponsorLines.map((t) => (
+            <p key={t} className={t.startsWith("Paid for by ") ? "text-[13.5px] font-bold text-teal-900" : "text-[13px] text-ink"}>
+              {t}
+            </p>
+          ))}
+        </div>
+      ) : (
       <fieldset className="mt-4">
         <legend className="text-[12px] font-bold uppercase tracking-eyebrow text-neutral-500">Pay with</legend>
         <div className="mt-2 flex flex-col gap-2">
@@ -195,15 +219,16 @@ export function QuoteSheet({
           })}
         </div>
       </fieldset>
+      )}
 
-      {funding === "balance" && covers && (
+      {!quote.paidBySponsor && funding === "balance" && covers && (
         <dl className="mt-3 flex flex-col gap-1 rounded-[12px] bg-neutral-50 px-3 py-2 text-[13px]">
           <div className="flex justify-between gap-3"><dt className="text-neutral-600">From your money</dt><dd className="num font-semibold text-ink">{ghsExact(quote.amount)}</dd></div>
           <div className="flex justify-between gap-3"><dt className="text-neutral-600">Your money left after</dt><dd className="num font-semibold text-ink">{ghsExact(ownAvailable - quote.amount)}</dd></div>
         </dl>
       )}
 
-      {short && (
+      {!quote.paidBySponsor && short && (
         <div role="status" className="mt-3 flex flex-col gap-2 rounded-[12px] bg-gold-light px-3 py-2.5">
           <p className="text-[13px] text-ink">
             Your Balance covers {ghsExact(ownAvailable)} of {ghsExact(quote.amount)}. Top up, or pay the full amount directly.
@@ -219,9 +244,9 @@ export function QuoteSheet({
         </div>
       )}
 
-      {quote.terms.length > 0 && (
+      {terms.length > 0 && (
         <ul className="mt-4 flex flex-col gap-1.5">
-          {quote.terms.map((t) => (
+          {terms.map((t) => (
             <li key={t} className="flex gap-2 text-[12.5px] text-neutral-700">
               <svg className="mt-[2px] flex-none text-teal-700" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5" /></svg>
               {t}
@@ -230,6 +255,16 @@ export function QuoteSheet({
         </ul>
       )}
 
+      {quote.paidBySponsor ? (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={accept}
+          className="tap mt-4 inline-flex min-h-[48px] w-full items-center justify-center rounded-[12px] bg-teal-700 px-4 text-[14.5px] font-bold text-white hover:bg-teal-800 disabled:opacity-60"
+        >
+          {busy ? "Switching on your package" : "Accept my package"}
+        </button>
+      ) : (
       <button
         type="button"
         disabled={busy || short}
@@ -240,6 +275,7 @@ export function QuoteSheet({
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 11h14v10H5z" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>
         {busy ? (funding === "online" ? "Opening Paystack" : funding === "balance" ? "Paying from your Balance" : "Making your reference") : cta}
       </button>
+      )}
       {error && <p role="alert" className="mt-2 text-[13px] text-danger-ink">{error}</p>}
 
       {quote.freeAlternative && (

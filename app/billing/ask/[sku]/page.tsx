@@ -240,6 +240,7 @@ export default async function AskPage({ params, searchParams }: { params: { sku:
                   freeAlternative: liveQuote.freeAlternative,
                   freeAlternativeHref: liveQuote.freeAlternativeHref,
                   scope: liveQuote.scope,
+                  paidBySponsor: liveQuote.paidBySponsor,
                 }}
                 ownAvailable={d.balance.ownAvailable}
                 sponsored={d.balance.sponsored}

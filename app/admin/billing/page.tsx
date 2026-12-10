@@ -16,7 +16,7 @@ export const dynamic = "force-dynamic";
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { timeZone: "Africa/Accra", day: "numeric", month: "short", year: "numeric" });
 const RECENT = "id, reference, kind, description, amount, recorded_at, paid_with, payment_reference, business:business_id(id, name)";
 const REFUND_WAY: Record<string, string> = { balance: "to their Balance", momo: "by MoMo", bank_transfer: "by bank transfer", card: "to their card" };
-const PAID_WITH: Record<string, string> = { bank_transfer: "Bank transfer", momo: "MoMo", cash: "Cash", card: "Card", momo_online: "MoMo online", card_online: "Card online", balance: "Balance" };
+const PAID_WITH: Record<string, string> = { bank_transfer: "Bank transfer", momo: "MoMo", cash: "Cash", card: "Card", momo_online: "MoMo online", card_online: "Card online", balance: "Balance", sponsor: "Sponsor" };
 
 export default async function AdminBilling() {
   const admin = await currentAdmin();

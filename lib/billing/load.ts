@@ -287,7 +287,7 @@ export async function loadBilling(businessId: string): Promise<BillingData> {
     approvedAt: (o.approved_at as string) ?? null,
   }));
   // Money that came to Ascend: a purchase paid from the Balance was already counted as its top-up.
-  const paidThisYear = orderRows.filter((o) => o.status === "paid" && o.paidWith !== "balance" && (o.recordedAt ?? "") >= yearStart).reduce((n, o) => n + o.amount, 0);
+  const paidThisYear = orderRows.filter((o) => o.status === "paid" && o.paidWith !== "balance" && o.paidWith !== "sponsor" && (o.recordedAt ?? "") >= yearStart).reduce((n, o) => n + o.amount, 0);
 
   return {
     ready,
