@@ -96,6 +96,46 @@ export async function pairTerminal(code: string): Promise<PairResult> {
   }
 }
 
+// "Sell from this phone": the signed-in owner or manager makes the phone in
+// their hand a till in one request (api/devices/this-phone), with no code to
+// read off one screen and type into another. Stored exactly as pairTerminal
+// stores a paired till.
+export async function pairThisPhone(businessId: string, locationId: string): Promise<PairResult> {
+  try {
+    const response = await fetch(apiUrl("/api/devices/this-phone"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        businessId,
+        locationId,
+        label: "Phone",
+        deviceFingerprint: await deviceFingerprint(),
+        model: navigator.userAgent.slice(0, 120),
+      }),
+    });
+    const data = await response.json();
+    if (!response.ok) {
+      return { ok: false, error: data.error ?? "We could not set up this phone just now. Tap again in a moment." };
+    }
+    const context: DeviceContext = {
+      deviceId: data.deviceId,
+      businessId: data.businessId,
+      locationId: data.locationId,
+      label: "Phone",
+      leaseExpiresAt: data.leaseExpiresAt,
+      deviceNumber: data.deviceNumber ?? null,
+    };
+    await secureSet(TOKEN_KEY, data.token);
+    await setMeta(DEVICE_KEY, context);
+    return { ok: true, context };
+  } catch {
+    return {
+      ok: false,
+      error: "We could not reach the network. This phone needs network once to become a till.",
+    };
+  }
+}
+
 // Pulls prices and stock for this till's business and location. Called
 // after pairing and on each successful sync window (POS-SYN-007).
 export async function pullCatalogue(): Promise<{ ok: boolean; count: number }> {

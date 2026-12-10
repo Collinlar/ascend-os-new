@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { EmptyState } from "@/components/shell/Page";
 import { derivePin } from "@/lib/pos/staff";
+import { proveAgainstTeam, randomSalt, tooEasy } from "@/lib/pos/till-pin";
 
 // Who can open a till, and with which four digits.
 //
@@ -25,37 +26,6 @@ const ROLES: Array<{ key: "cashier" | "manager"; label: string; detail: string }
     detail: "Sells, and approves refunds and discounts",
   },
 ];
-
-// Four identical digits, or four in a row either way, are the ones a cashier
-// standing behind someone guesses first.
-function tooEasy(pin: string): boolean {
-  return /^(\d)\1{3}$/.test(pin) || "0123456789".includes(pin) || "9876543210".includes(pin);
-}
-
-// The new PIN derived once against each colleague's salt, so the server can
-// tell whether anyone already has it without ever seeing the digits
-// (lib/team/pin-clash). Null when the team's salts did not load.
-async function proveAgainstTeam(
-  businessId: string,
-  pin: string,
-  except?: string
-): Promise<Array<{ membershipId: string; hash: string }> | null> {
-  const query = new URLSearchParams({ businessId, ...(except ? { except } : {}) });
-  const res = await fetch(`/api/staff/pin?${query}`, { cache: "no-store" });
-  if (!res.ok) return null;
-  const { salts } = (await res.json()) as { salts: Array<{ membershipId: string; salt: string }> };
-  return Promise.all(
-    salts.map(async ({ membershipId, salt }) => ({ membershipId, hash: await derivePin(pin, salt) }))
-  );
-}
-
-function randomSalt(): string {
-  const bytes = new Uint8Array(16);
-  crypto.getRandomValues(bytes);
-  return Array.from(bytes)
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
-}
 
 export default function StaffPinManager({
   businessId,

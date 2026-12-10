@@ -16,6 +16,8 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { currentPersonId } from "@/lib/auth/session";
+import { activeMembership } from "@/lib/auth/active-business";
+import { currentPlaceChoice } from "@/lib/auth/current-place";
 import { supabaseServer } from "@/lib/supabase";
 import { withAuthority } from "@/lib/authority/with-authority";
 import {
@@ -142,4 +144,42 @@ async function handlePOST(request: NextRequest) {
   });
 }
 
+// Whether the person signed in on this browser may make it a till, and for
+// which business and place. The till's setup screen asks this to offer
+// "Sell from this phone" instead of only a pairing code box. The place is
+// the one they are looking at on the dashboard when it is a live place of
+// the business, otherwise the first.
+async function handleGET() {
+  const none = NextResponse.json({ canUse: false });
+  const personId = await currentPersonId();
+  if (!personId) return none;
+  const membership = await activeMembership<{ business_id: string }>(personId);
+  if (!membership) return none;
+  const businessId = membership.business_id;
+  const seller = await sellerContext(personId, businessId);
+  if (!seller) return none;
+
+  const db = supabaseServer();
+  const [{ data: places }, { data: business }] = await Promise.all([
+    db.from("location").select("id, name").eq("business_id", businessId).eq("active", true).order("created_at"),
+    db.from("business").select("name").eq("id", businessId).maybeSingle(),
+  ]);
+  const list = (places ?? []) as { id: string; name: string }[];
+  if (list.length === 0) return none;
+  const chosen = currentPlaceChoice();
+  const place = list.find((p) => p.id === chosen) ?? list[0];
+
+  return NextResponse.json({
+    canUse: true,
+    businessId,
+    // Their own membership, so a till they just set up can take their PIN.
+    membershipId: seller.membershipId,
+    locationId: place.id,
+    placeName: place.name,
+    businessName: (business as { name: string } | null)?.name ?? null,
+    places: list.length,
+  });
+}
+
+export const GET = withAuthority("devices/this-phone", "GET", handleGET);
 export const POST = withAuthority("devices/this-phone", "POST", handlePOST);

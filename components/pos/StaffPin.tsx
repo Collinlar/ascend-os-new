@@ -14,6 +14,7 @@ import {
   type ActiveCashier,
 } from "@/lib/pos/staff";
 import TillNotReady from "./TillNotReady";
+import OwnTillPin from "./OwnTillPin";
 import { leaveThisTill } from "@/lib/pos/registration";
 import { describeWaiting, waitingCounts, waitingTotal, type WaitingCounts } from "@/lib/pos/outbox";
 
@@ -216,11 +217,17 @@ export default function StaffPin({
   if (hasRoster === false) {
     return (
       <main className="flex min-h-screen flex-col bg-navy text-white">
-        <TillNotReady
-          reason="no_roster"
+        <OwnTillPin
           businessLabel={businessLabel}
-          onRetry={recheck}
-          retrying={recheckingRoster}
+          onSaved={recheck}
+          fallback={
+            <TillNotReady
+              reason="no_roster"
+              businessLabel={businessLabel}
+              onRetry={recheck}
+              retrying={recheckingRoster}
+            />
+          }
         />
       </main>
     );

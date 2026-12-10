@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { formatGHS } from "@/lib/money";
 import { EmptyState, Panel, primaryAction, secondaryAction } from "@/components/shell/Page";
 import { Icon } from "@/components/shell/icons";
+import ThisPhoneTill from "@/components/pos/ThisPhoneTill";
 
 export interface DeviceRow {
   id: string;
@@ -50,6 +51,8 @@ export default function DeviceManager({
   // With more than one place, which one the new till is for. Asked before
   // the code is made, because the till is bound to its place for good.
   const [choosingPlace, setChoosingPlace] = useState(false);
+  // The "Sell from this phone" offer is on screen: the code button steps back.
+  const [oneTap, setOneTap] = useState(false);
   const [codePlace, setCodePlace] = useState<string | null>(null);
   // What the server named the new till: numbered within its place.
   const [codeName, setCodeName] = useState<string | null>(null);
@@ -254,11 +257,14 @@ export default function DeviceManager({
           </button>
         </div>
       ) : (
+        <div className="space-y-3">
+          <ThisPhoneTill onShown={() => setOneTap(true)} />
         <div className="flex justify-end">
-          <button onClick={startSetup} disabled={busy} className={`${primaryAction} w-full justify-center disabled:opacity-60 sm:w-auto`}>
+          <button onClick={startSetup} disabled={busy} className={`${oneTap ? secondaryAction : primaryAction} w-full justify-center disabled:opacity-60 sm:w-auto`}>
             <Icon name="plus" size={16} />
             {busy ? "Creating your code..." : "Set up a new till"}
           </button>
+        </div>
         </div>
       )}
 

@@ -195,6 +195,7 @@ export const ROUTE_POLICY: Record<string, Partial<Record<Method, Policy>>> = {
   // phone is pos.sell, so a business that has not been sold till management
   // can still use the free Mobile POS (Mobile App PRD §11, §23).
   "devices/this-phone": {
+    GET: { kind: "session", why: "Says whether the signed-in owner or manager may make this phone a till, and for which place; makes nothing" },
     POST: member("body", { permission: ["staff.manage"], capability: ["pos.sell"], location: "body" }),
   },
 

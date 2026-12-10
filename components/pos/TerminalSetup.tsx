@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { pairTerminal, pullCatalogue } from "@/lib/pos/registration";
 import TillFrame, { tillInput, tillPrimary } from "@/components/pos/TillFrame";
+import ThisPhoneTill from "@/components/pos/ThisPhoneTill";
 
 // One-time setup on a new till (IDN-006). Needs network once; after this
 // the terminal sells offline until its lease runs out.
@@ -71,6 +72,8 @@ export default function TerminalSetup({ onPaired }: { onPaired: () => void }) {
         </>
       }
     >
+      {/* The owner on their own phone: one tap, no code. Hidden for anyone else. */}
+      <ThisPhoneTill tone="till" onPaired={onPaired} />
       <form onSubmit={submit}>
         <label htmlFor="code" className="mt-6 block text-[13.5px] font-semibold text-ink">
           Pairing code
