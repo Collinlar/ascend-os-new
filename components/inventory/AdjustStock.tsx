@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { MENU_ITEM } from "./menu";
+import { useSheetItems } from "./useSheetItems";
 import { useRouter } from "next/navigation";
 import { secondaryAction } from "@/components/shell/Page";
 import { Icon } from "@/components/shell/icons";
@@ -28,19 +29,21 @@ export interface AdjustItem {
 export default function AdjustStock({
   businessId,
   places,
-  items,
+  items: given,
   startWith,
   menu,
 }: {
   businessId: string;
   places: { id: string; name: string }[];
-  items: AdjustItem[];
+  /** Left out, the sheet fetches the list when it first opens. */
+  items?: AdjustItem[];
   startWith?: string;
   /** Draw the trigger as a Stock actions menu row with this label. */
   menu?: string;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const { items, loading: itemsLoading, failed: itemsFailed, retry: retryItems } = useSheetItems(given, open, businessId);
   const [itemId, setItemId] = useState(startWith ?? "");
   const [placeId, setPlaceId] = useState(places[0]?.id ?? "");
   const [kind, setKind] = useState<Kind>("count_correction");
@@ -139,13 +142,22 @@ export default function AdjustStock({
           </button>
         </div>
 
+        {itemsFailed && (
+          <p role="alert" className="mb-4 rounded-control bg-danger-tint px-3 py-2.5 text-[13.5px] text-danger-ink">
+            {itemsFailed}{" "}
+            <button type="button" onClick={retryItems} className="tap font-bold underline">
+              Fetch my products again
+            </button>
+          </p>
+        )}
         {done && <p className="mb-4 rounded-control bg-teal-50 px-3 py-2.5 text-[13.5px] font-semibold text-teal-800">{done}</p>}
 
         <div className="flex flex-col gap-4">
           <label className="text-[13px] font-semibold text-neutral-700">
             Which product?
-            <select value={itemId} onChange={(e) => { setItemId(e.target.value); setDone(null); }} className={field}>
-              <option value="">Pick a product</option>
+            <select
+                      key={items.length} value={itemId} onChange={(e) => { setItemId(e.target.value); setDone(null); }} className={field}>
+              <option value="">{itemsLoading ? "Getting your products..." : "Pick a product"}</option>
               {items.map((i) => (
                 <option key={i.id} value={i.id}>
                   {i.name}

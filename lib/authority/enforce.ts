@@ -38,6 +38,7 @@ const ROUTE_GROUP: Record<string, string> = {
   // Whether tills show services (0198) is a products decision: owners and managers.
   "devices/till-services": "catalogue",
   "inventory/receive": "catalogue",
+  "inventory/items": "catalogue",
   "inventory/count": "catalogue",
   "inventory/count/decide": "catalogue",
   "inventory/rule": "catalogue",

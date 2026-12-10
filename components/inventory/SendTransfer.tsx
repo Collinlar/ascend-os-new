@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { MENU_ITEM } from "./menu";
+import { useSheetItems } from "./useSheetItems";
 import { useRouter } from "next/navigation";
 import { secondaryAction } from "@/components/shell/Page";
 import { Icon } from "@/components/shell/icons";
@@ -23,17 +24,19 @@ const qty = (n: number) => (Number.isInteger(n) ? n.toLocaleString("en-GH") : n.
 export default function SendTransfer({
   businessId,
   places,
-  items,
+  items: given,
   menu,
 }: {
   businessId: string;
   places: { id: string; name: string }[];
-  items: { id: string; name: string; onHand: Record<string, number> }[];
+  /** Left out, the sheet fetches the list when it first opens. */
+  items?: { id: string; name: string; onHand: Record<string, number> }[];
   /** Draw the trigger as a Stock actions menu row with this label. */
   menu?: string;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const { items, loading: itemsLoading, failed: itemsFailed, retry: retryItems } = useSheetItems(given, open, businessId);
   const [fromId, setFromId] = useState(places[0]?.id ?? "");
   const [toId, setToId] = useState(places[1]?.id ?? "");
   const [lines, setLines] = useState<Line[]>([blank()]);
@@ -139,6 +142,14 @@ export default function SendTransfer({
           </button>
         </div>
 
+        {itemsFailed && (
+          <p role="alert" className="mb-4 rounded-control bg-danger-tint px-3 py-2.5 text-[13.5px] text-danger-ink">
+            {itemsFailed}{" "}
+            <button type="button" onClick={retryItems} className="tap font-bold underline">
+              Fetch my products again
+            </button>
+          </p>
+        )}
         {done && <p className="mb-4 rounded-control bg-teal-50 px-3 py-2.5 text-[13.5px] font-semibold text-teal-800">{done}</p>}
 
         <div className="flex flex-col gap-4">
@@ -177,12 +188,13 @@ export default function SendTransfer({
                 <div key={l.key} className="rounded-control border border-line-brand p-3">
                   <div className="flex items-center gap-2">
                     <select
+                      key={items.length}
                       aria-label={`Product on line ${i + 1}`}
                       value={l.itemId}
                       onChange={(e) => setLine(l.key, { itemId: e.target.value })}
                       className="h-11 min-w-0 flex-1 rounded-control border-[1.5px] border-line-brand bg-white px-3 text-[16px] text-ink focus:border-teal focus:outline-none"
                     >
-                      <option value="">Pick a product</option>
+                      <option value="">{itemsLoading ? "Getting your products..." : "Pick a product"}</option>
                       {items.map((it) => (
                         <option key={it.id} value={it.id}>
                           {it.name}

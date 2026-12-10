@@ -28,9 +28,6 @@ import ExpirySwitch from "@/components/inventory/ExpirySwitch";
 import WriteOffExpired from "@/components/inventory/WriteOffExpired";
 import { orderMessage, whatsappLink } from "@/lib/inventory/order-message";
 import {
-  isBelowZero,
-  isLow,
-  isOut,
   KIND_LABEL,
   stockCounts,
   stockOrders,
@@ -43,6 +40,11 @@ import {
   productMargins,
   recentMovements,
   stockLevels,
+  stockPage,
+  memoryStockPage,
+  readAll,
+  type StockPage as StockPageData,
+  type StockPageRow,
   type ExpiryRow,
   type ExpirySummary,
   type Movement,
@@ -184,7 +186,6 @@ export default async function Inventory({ searchParams }: { searchParams: Params
   const itemId = /^[0-9a-f-]{36}$/i.test(searchParams.item ?? "") ? searchParams.item : undefined;
   const attentionAll = searchParams.attention === "all";
 
-  let full: { places: { id: string; name: string }[]; lines: StockLine[] };
   let moves: Movement[] = [];
   let counts: StockCountView[] = [];
   let transfers: StockTransferView[] = [];
@@ -195,32 +196,86 @@ export default async function Inventory({ searchParams }: { searchParams: Params
   let margins: ProductMargin[] = [];
   let expiry: ExpiryRow[] = [];
   let expirySum: ExpirySummary | null = null;
-  // Each place's own low mark for a product (0135), "place|item".
-  const placeMarks = new Map<string, number>();
-  // Products that keep expiry dates (0137), so Receive stock asks for them.
-  const expiring = new Set<string>();
   // The last 30 days, Accra time, for margins (0138).
   const valueTo = new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Accra" });
   const valueFrom = new Date(Date.now() - 29 * 86400000).toLocaleDateString("en-CA", { timeZone: "Africa/Accra" });
   const placeFilter = workspace?.placeFilter ?? null;
   const showsDetail = tab === "stock" && !!itemId;
+  const db = supabaseServer();
+
+  // ---- Scope: the place chosen in the top bar, or every place this
+  // membership reaches. Summary, attention, tables and links all use it
+  // (spec INV-A04), so the selector and the table can no longer disagree.
+  let reachable: { id: string; name: string }[] = workspace?.places ?? [];
+  if (!reachable.length) {
+    const { data } = await db.from("location").select("id, name").eq("business_id", businessId).eq("active", true).order("created_at");
+    reachable = (data ?? []).map((l) => ({ id: l.id as string, name: (l.name as string | null) ?? "Main place" }));
+  }
+  const places = placeFilter ? reachable.filter((p) => p.id === placeFilter) : reachable;
+  const placeIds = new Set(places.map((p) => p.id));
+  const placeNames = new Set(places.map((p) => p.name));
+  const placeName = new Map(places.map((p) => [p.id, p.name]));
+  const scoped = placeFilter !== null;
+  const multi = places.length > 1;
+  const scopeName = places.length === 1 ? places[0].name : `all ${places.length} places`;
+
+  // ---- Stock, a page at a time, worked out in the database (0199). Before
+  // 0199 runs, the same answer is worked out from a full read.
+  let fullRead: Promise<{ places: { id: string; name: string }[]; lines: StockLine[] }> | null = null;
+  let marksRead: Promise<Map<string, number>> | null = null;
+  const stock = async (o: Omit<Parameters<typeof stockPage>[0], "businessId" | "placeIds" | "placeMarks">): Promise<StockPageData> => {
+    const fast = await stockPage({ businessId, placeIds: places.map((p) => p.id), placeMarks: canBuy, ...o });
+    if (fast) return fast;
+    fullRead ??= stockLevels(businessId);
+    marksRead ??= canBuy
+      ? readAll<{ location_id: string; item_id: string; low_at: number | string }>((a, b) =>
+          db.from("place_low_mark").select("location_id, item_id, low_at").eq("business_id", businessId).order("location_id").order("item_id").range(a, b)
+        ).then((r) => new Map(r.data.map((m) => [`${m.location_id}|${m.item_id}`, Number(m.low_at)])))
+      : Promise.resolve(new Map());
+    return memoryStockPage(await fullRead, { placeIds: places.map((p) => p.id), ...o }, await marksRead);
+  };
+
+  let summary: StockPageData | null = null;
+  let list: StockPageData | null = null;
+  let detail: StockPageRow | null = null;
+  let detailPlaceIds: string[] = [];
+  let hasProducts = false;
+  let anyExpiring = false;
+  let itemCost: number | null = null;
+  let itemExpiring = false;
+  const listPage = page;
 
   try {
-    full = await stockLevels(businessId);
+    const [{ data: anyItem }] = await Promise.all([
+      db.from("catalogue_item").select("id").eq("business_id", businessId).eq("active", true).or("track_stock.eq.true,kind.neq.service").limit(1),
+    ]);
+    hasProducts = (anyItem ?? []).length > 0;
     counts = await stockCounts(businessId);
     if (canMove && (tab === "overview" || tab === "activity")) transfers = await stockTransfers(businessId);
     if (canBuy) supplierList = await loadSuppliers(businessId);
     if (canBuy && (tab === "overview" || tab === "purchasing")) [orders, reorder] = await Promise.all([stockOrders(businessId), reorderGroups(businessId)]);
-    if (canBuy) {
-      const { data: pm } = await supabaseServer().from("place_low_mark").select("location_id, item_id, low_at").eq("business_id", businessId);
-      for (const m of pm ?? []) placeMarks.set(`${m.location_id}|${m.item_id}`, Number(m.low_at));
-    }
     if (canValue && tab === "overview") values = await stockValue(businessId);
     if (canValue && tab === "stock" && stockView === "value") [values, margins] = await Promise.all([stockValue(businessId), productMargins(businessId, valueFrom, valueTo)]);
-    if (canExpiry) {
+    if (canExpiry && (tab === "overview" || (tab === "stock" && stockView === "expiry"))) {
       [expiry, expirySum] = await Promise.all([expiryRows(businessId, 30), expirySummary(businessId)]);
-      const { data: ex } = await supabaseServer().from("catalogue_item").select("id").eq("business_id", businessId).eq("tracks_expiry", true);
-      for (const r of ex ?? []) expiring.add(r.id as string);
+      const { data: ex } = await db.from("catalogue_item").select("id").eq("business_id", businessId).eq("tracks_expiry", true).limit(1);
+      anyExpiring = (ex ?? []).length > 0;
+    }
+    if (hasProducts && tab === "overview") summary = await stock({ sort: "urgency", limit: 6 });
+    if (hasProducts && tab === "stock" && !showsDetail && (stockView === "levels" || stockView === "places")) {
+      list = await stock({ q, category: cat, show, sort, limit: PAGE_SIZE, offset: (listPage - 1) * PAGE_SIZE });
+      // A page past the end shows the last one.
+      if (list.rows.length === 0 && list.total > 0) list = await stock({ q, category: cat, show, sort, limit: PAGE_SIZE, offset: Math.floor((list.total - 1) / PAGE_SIZE) * PAGE_SIZE });
+    }
+    if (itemId && (showsDetail || tab === "activity")) {
+      const d = await stock({ itemId, limit: 1 });
+      detail = d.rows[0] ?? null;
+      detailPlaceIds = d.placeIds;
+      if (showsDetail && detail) {
+        const { data: one } = await db.from("catalogue_item").select("average_cost, tracks_expiry").eq("id", detail.itemId).maybeSingle();
+        itemCost = canAdjust && one?.average_cost !== null && one?.average_cost !== undefined ? Number(one.average_cost) : null;
+        itemExpiring = Boolean(one?.tracks_expiry);
+      }
     }
     if (tab === "activity" && activityView === "moves") moves = await recentMovements(businessId, { itemId, placeId: placeFilter ?? undefined, limit: 150 });
     if (showsDetail) moves = await recentMovements(businessId, { itemId, placeId: placeFilter ?? undefined, limit: 12 });
@@ -232,21 +287,6 @@ export default async function Inventory({ searchParams }: { searchParams: Params
     );
   }
 
-  // ---- Scope: the place chosen in the top bar, or every place this
-  // membership reaches. Summary, attention, tables and links all use it
-  // (spec INV-A04), so the selector and the table can no longer disagree.
-  const reachable = workspace?.places?.length ? workspace.places : full.places;
-  const inScope = placeFilter ? reachable.filter((p) => p.id === placeFilter) : reachable;
-  const idx = inScope.map((p) => full.places.findIndex((fp) => fp.id === p.id)).filter((i) => i >= 0);
-  const places = idx.map((i) => full.places[i]);
-  const placeIds = new Set(places.map((p) => p.id));
-  const placeNames = new Set(places.map((p) => p.name));
-  const scoped = placeFilter !== null || places.length < full.places.length;
-  const lines: StockLine[] = full.lines.map((l) => {
-    const at = idx.map((i) => l.at[i]);
-    const sum = (f: (x: (typeof at)[number]) => number) => at.reduce((n, x) => n + f(x), 0);
-    return { ...l, at, onHand: sum((x) => x.onHand), held: sum((x) => x.held), available: sum((x) => x.available) };
-  });
   if (scoped) {
     counts = counts.filter((c) => placeNames.has(c.place));
     transfers = transfers.filter((t) => placeIds.has(t.fromId) || placeIds.has(t.toId));
@@ -255,41 +295,15 @@ export default async function Inventory({ searchParams }: { searchParams: Params
     expiry = expiry.filter((r) => placeIds.has(r.placeId));
     values = values.filter((v) => placeIds.has(v.placeId));
   }
-  const multi = places.length > 1;
-  const scopeName = places.length === 1 ? places[0].name : `all ${places.length} places`;
 
-  // The sheets: places this person may act at, the one being looked at first.
-  const formPlaces = placeFilter ? [...reachable.filter((p) => p.id === placeFilter), ...reachable.filter((p) => p.id !== placeFilter)] : reachable;
-  const formPlaceIds = new Set(formPlaces.map((p) => p.id));
-  const actPlaces = full.places.filter((p) => formPlaceIds.has(p.id)).sort((a, b) => formPlaces.findIndex((x) => x.id === a.id) - formPlaces.findIndex((x) => x.id === b.id));
+  // The sheets: places this person may act at, the one being looked at
+  // first. Their product lists are fetched when a sheet opens.
+  const actPlaces = placeFilter ? [...reachable.filter((p) => p.id === placeFilter), ...reachable.filter((p) => p.id !== placeFilter)] : reachable;
 
   const businessName = canBuy
-    ? (((await supabaseServer().from("business").select("name").eq("id", businessId).maybeSingle()).data?.name as string | undefined) ?? "")
+    ? (((await db.from("business").select("name").eq("id", businessId).maybeSingle()).data?.name as string | undefined) ?? "")
     : "";
-  // Recorded average cost (0125), only for people who may see costs.
-  const costs = new Map<string, number>();
-  if (canAdjust) {
-    const { data: rows } = await supabaseServer().from("catalogue_item").select("id, average_cost").eq("business_id", businessId).not("average_cost", "is", null);
-    for (const r of (rows ?? []) as { id: string; average_cost: number | string }[]) costs.set(r.id, Number(r.average_cost));
-  }
 
-  // ---- Figures, all in the same scope and the same unit: products.
-  const tracked = lines.filter((l) => l.tracked);
-  const untrackedLines = lines.filter((l) => !l.tracked);
-  // With two or more places a product is low when it is low at any one of
-  // them, against that place's own mark (0135) or else the product's.
-  const lowAt = (placeId: string, l: StockLine) => placeMarks.get(`${placeId}|${l.itemId}`) ?? l.lowAt;
-  const lowSomewhere = (l: StockLine) =>
-    multi
-      ? l.tracked && !isOut(l) && places.some((p, j) => { const m = lowAt(p.id, l); return m !== null && l.at[j].available > 0 && l.at[j].available <= m; })
-      : places.length === 1
-        ? l.tracked && l.available > 0 && (lowAt(places[0].id, l) ?? -1) >= l.available
-        : isLow(l);
-  const low = tracked.filter(lowSomewhere);
-  const out = tracked.filter(isOut);
-  const held = tracked.reduce((n, l) => n + l.held, 0);
-  const heldLines = tracked.filter((l) => l.held > 0);
-  const belowZero = tracked.filter(isBelowZero);
   const waiting = counts.filter((c) => c.status === "waiting");
   const onTheWay = transfers.filter((t) => t.status === "sent");
   const openOrders = orders.filter((o) => o.status === "open");
@@ -298,37 +312,25 @@ export default async function Inventory({ searchParams }: { searchParams: Params
   // Products, not product-and-place pairs: rice due at two places is one product.
   const dueCount = new Set(reorder.flatMap((g) => g.lines.map((l) => l.itemId))).size;
   const owedTotal = supplierList.reduce((n, s) => n + s.owed, 0);
-  // Out at one place while another still has some: worth a move, not a reorder.
-  const outSomewhere = multi ? tracked.filter((l) => !isOut(l) && l.at.some((a) => a.available <= 0)).length : 0;
   const expiredRows = expiry.filter((r) => r.daysLeft < 0);
   const soonRows = expiry.filter((r) => r.daysLeft >= 0);
   const expiredValue = expiredRows.reduce((n, r) => n + r.value, 0);
-  const lowSet = new Set(low.map((l) => l.itemId));
-
-  const adjustItems = full.lines.map((l) => ({
-    id: l.itemId,
-    name: l.name,
-    onHand: Object.fromEntries(full.places.map((p, i) => [p.id, l.at[i]?.onHand ?? 0])),
-  }));
-  const receiveItems = full.lines.map((l) => ({ id: l.itemId, name: l.name, averageCost: costs.get(l.itemId) ?? null, tracksExpiry: expiring.has(l.itemId) }));
   const supplierChoices = supplierList.map((s) => ({ id: s.id, name: s.name, phone: s.phone }));
 
   // ---- The header: one primary action and one menu (spec 4.2). Only what
   // this person may do; a cashier sees neither.
   const headerAction =
-    canAdjust && full.lines.length > 0 ? (
+    canAdjust && hasProducts ? (
       <>
         <StockActions>
           <Link href="/inventory/count" role="menuitem" className={MENU_ITEM}>
             Count stock
           </Link>
-          {canMove && actPlaces.length > 1 && <SendTransfer businessId={businessId} places={actPlaces} items={adjustItems} menu="Transfer stock" />}
-          <AdjustStock businessId={businessId} places={actPlaces} items={adjustItems} startWith={showsDetail ? itemId : undefined} menu="Adjust stock" />
-          {canBuy && (
-            <PlaceOrder businessId={businessId} businessName={businessName} places={actPlaces} items={receiveItems} suppliers={supplierChoices} menu="Create purchase order" />
-          )}
+          {canMove && actPlaces.length > 1 && <SendTransfer businessId={businessId} places={actPlaces} menu="Transfer stock" />}
+          <AdjustStock businessId={businessId} places={actPlaces} startWith={showsDetail ? itemId : undefined} menu="Adjust stock" />
+          {canBuy && <PlaceOrder businessId={businessId} businessName={businessName} places={actPlaces} suppliers={supplierChoices} menu="Create purchase order" />}
         </StockActions>
-        <ReceiveStock businessId={businessId} places={actPlaces} items={receiveItems} supplierNames={canBuy ? supplierList.map((s) => s.name) : undefined} />
+        <ReceiveStock businessId={businessId} places={actPlaces} supplierNames={canBuy ? supplierList.map((s) => s.name) : undefined} />
       </>
     ) : null;
 
@@ -339,7 +341,7 @@ export default async function Inventory({ searchParams }: { searchParams: Params
 
   return (
     <ModulePage identity={MODULES.inventory} tabs={inventoryTabs(caps, tab)} action={headerAction}>
-      {full.lines.length === 0 ? (
+      {!hasProducts ? (
         <EmptyState
           title="Add your products first."
           detail="Stock is counted against the products you sell."
@@ -351,7 +353,7 @@ export default async function Inventory({ searchParams }: { searchParams: Params
         />
       ) : (
         <>
-          {(full.places.length > 1 || scoped) && (
+          {(reachable.length > 1 || scoped) && (
             <p className="-mt-1 mb-3 text-[12.5px] text-neutral-600">
               Showing <strong className="font-semibold text-ink">{scopeName}</strong>
               {workspace?.canSeeAll ? ". Change the place at the top of the page." : "."}
@@ -373,16 +375,18 @@ export default async function Inventory({ searchParams }: { searchParams: Params
   // ===================================================================
   // Overview: the business first, then the actions (spec section 5).
   function Overview() {
+    const c = summary?.counts;
+    if (!summary || !c) return null;
     const recorded = values.reduce((n, v) => n + v.atCost, 0);
     const uncosted = values.reduce((n, v) => n + v.uncosted, 0);
     const showValue = canValue && canAdjust && values.length > 0 && recorded > 0;
 
     const attention: AttentionItem[] = [];
-    if (belowZero.length)
+    if (c.belowZero)
       attention.push({
         key: "below",
         severity: "now",
-        title: belowZero.length === 1 ? `${belowZero[0].name} sold more than Ascend had on record.` : `${belowZero.length} products sold more than Ascend had on record.`,
+        title: c.belowZero === 1 ? `${c.firstBelow} sold more than Ascend had on record.` : `${c.belowZero} products sold more than Ascend had on record.`,
         detail: "A till sold offline, or goods came in that were never received. Count them so the figure is true again.",
         action: canAdjust ? { label: "Count stock", href: "/inventory/count" } : { label: "Review stock", href: invHref({ tab: "stock", show: "out" }) },
       });
@@ -391,7 +395,7 @@ export default async function Inventory({ searchParams }: { searchParams: Params
         key: "expired",
         severity: "now",
         title: "Recorded stock has passed its expiry date.",
-        detail: `${expiredRows.length} ${expiredRows.length === 1 ? "batch" : "batches"}${expiredValue > 0 ? `, ${formatGHS(expiredValue)} at cost` : ""}, still on the shelf.`,
+        detail: `${expiredRows.length} ${expiredRows.length === 1 ? "batch" : "batches"}${expiredValue > 0 && canAdjust ? `, ${formatGHS(expiredValue)} at cost` : ""}, still on the shelf.`,
         action: { label: "Review batches", href: invHref({ tab: "stock", view: "expiry" }) },
       });
     if (waiting.length && canAdjust)
@@ -402,11 +406,11 @@ export default async function Inventory({ searchParams }: { searchParams: Params
         detail: "Check what was counted against the record before it changes your stock.",
         action: { label: "Review count", href: invHref({ tab: "activity", view: "counts" }) },
       });
-    if (out.length)
+    if (c.out)
       attention.push({
         key: "out",
         severity: "review",
-        title: out.length === 1 ? `${out[0].name} is out of stock.` : `${out.length} products are out of stock.`,
+        title: c.out === 1 ? `${c.firstOut} is out of stock.` : `${c.out} products are out of stock.`,
         detail: "Nothing left to sell. Customers asking for them leave without buying.",
         action: { label: "See what is out", href: invHref({ tab: "stock", show: "out" }) },
       });
@@ -418,11 +422,11 @@ export default async function Inventory({ searchParams }: { searchParams: Params
         detail: "Ascend has drafted what to order from each supplier.",
         action: { label: "Review what to order", href: invHref({ tab: "purchasing" }) },
       });
-    else if (low.length)
+    else if (c.low)
       attention.push({
         key: "low",
         severity: "review",
-        title: low.length === 1 ? `${low[0].name} is running low.` : `${low.length} products are running low.`,
+        title: c.low === 1 ? `${c.firstLow} is running low.` : `${c.low} products are running low.`,
         detail: "At or under the low mark you set.",
         action: { label: "Review stock", href: invHref({ tab: "stock", show: "low" }) },
       });
@@ -450,21 +454,18 @@ export default async function Inventory({ searchParams }: { searchParams: Params
         detail: "It counts at the other place once someone there receives it.",
         action: { label: onTheWay.length === 1 ? "View transfer" : "View transfers", href: invHref({ tab: "activity", view: "transfers" }) },
       });
-    if (untrackedLines.length && tracked.length)
+    if (c.untracked && c.counted)
       attention.push({
         key: "untracked",
         severity: "note",
-        title: untrackedLines.length === 1 ? "1 product is not counted yet." : `${untrackedLines.length} products are not counted yet.`,
+        title: c.untracked === 1 ? "1 product is not counted yet." : `${c.untracked} products are not counted yet.`,
         detail: "Ascend does not know how many you have. Receive stock for one and it is counted from then on.",
         action: { label: "Set up stock", href: invHref({ tab: "stock", show: "untracked" }) },
       });
 
     // A short list, not a second table: what needs you first, then the
-    // latest changes.
-    const urgency = (l: StockLine) => (isBelowZero(l) ? 0 : isOut(l) ? 1 : lowSet.has(l.itemId) ? 2 : 3);
-    const preview = [...tracked]
-      .sort((a, b) => urgency(a) - urgency(b) || (b.lastMovedAt ?? "").localeCompare(a.lastMovedAt ?? "") || a.name.localeCompare(b.name))
-      .slice(0, 6);
+    // latest changes (stock_page's urgency order).
+    const preview = summary.rows;
 
     return (
       <>
@@ -472,8 +473,8 @@ export default async function Inventory({ searchParams }: { searchParams: Params
           figures={[
             {
               label: "Tracked products",
-              value: qty(tracked.length),
-              sub: untrackedLines.length ? `${qty(untrackedLines.length)} not counted yet` : multi ? `Across ${places.length} places` : "Every product is counted",
+              value: qty(c.counted),
+              sub: c.untracked ? `${qty(c.untracked)} not counted yet` : multi ? `Across ${places.length} places` : "Every product is counted",
             },
             showValue
               ? {
@@ -481,13 +482,13 @@ export default async function Inventory({ searchParams }: { searchParams: Params
                   value: formatGHS(recorded),
                   sub: uncosted ? `At cost. ${uncosted} ${uncosted === 1 ? "product has" : "products have"} no cost yet` : "At the cost you recorded",
                 }
-              : { label: "Held for Shop orders", value: qty(held), sub: held ? `Units across ${heldLines.length} ${heldLines.length === 1 ? "product" : "products"}` : "Nothing set aside right now" },
-            { label: "Low stock", value: qty(low.length), sub: low.length ? "Products need review" : "Nothing running low", tone: low.length ? "warn" : undefined },
+              : { label: "Held for Shop orders", value: qty(c.heldUnits), sub: c.heldUnits ? `Units across ${c.held} ${c.held === 1 ? "product" : "products"}` : "Nothing set aside right now" },
+            { label: "Low stock", value: qty(c.low), sub: c.low ? "Products need review" : "Nothing running low", tone: c.low ? "warn" : undefined },
             {
               label: "Out of stock",
-              value: qty(out.length),
-              sub: outSomewhere ? `${outSomewhere} more out at one place` : out.length ? "Products with nothing to sell" : "Everything has stock",
-              tone: out.length ? "bad" : undefined,
+              value: qty(c.out),
+              sub: c.outSomewhere ? `${c.outSomewhere} more out at one place` : c.out ? "Products with nothing to sell" : "Everything has stock",
+              tone: c.out ? "bad" : undefined,
             },
           ]}
         />
@@ -519,7 +520,7 @@ export default async function Inventory({ searchParams }: { searchParams: Params
               Find it
             </button>
           </form>
-          {tracked.length === 0 ? (
+          {c.counted === 0 ? (
             <EmptyState title="You are not counting any products yet." detail="Tap Receive stock when goods come in. From then on every sale takes from the count." />
           ) : (
             <Panel>
@@ -537,7 +538,7 @@ export default async function Inventory({ searchParams }: { searchParams: Params
                   <span className="truncate text-[14px] font-semibold text-ink">{l.name}</span>
                   <span className="num text-right font-heading text-[16px] font-extrabold text-ink-heading">{qty(l.available)}</span>
                   <span className="flex justify-end">
-                    <StatusPill line={l} low={lowSet.has(l.itemId)} />
+                    <StatusPill line={l} low={l.isLow} />
                   </span>
                 </Link>
               ))}
@@ -551,7 +552,7 @@ export default async function Inventory({ searchParams }: { searchParams: Params
         {/* One commercial entry per view, after the useful information
             (spec 9.1 and 9.3). When Intelligence is offered here, the offer
             slot stays empty; when it is already held, the slot may speak. */}
-        {insight && tracked.length > 0 && <IntelligenceEntry held={insight.held} />}
+        {insight && c.counted > 0 && <IntelligenceEntry held={insight.held} />}
         {canAdjust && (!insight || insight.held) && <OfferSlot surface="inventory" className="mt-6" />}
       </>
     );
@@ -582,29 +583,23 @@ export default async function Inventory({ searchParams }: { searchParams: Params
   }
 
   function StockTable({ byPlace }: { byPlace: boolean }) {
-    const needle = q.toLowerCase();
-    const categories = Array.from(new Set(lines.map((l) => l.category).filter((c): c is string => !!c))).sort((a, b) => a.localeCompare(b));
-    const base = show === "untracked" ? untrackedLines : show === "low" ? low : show === "out" ? out : show === "held" ? heldLines : tracked;
-    const matched = base.filter(
-      (l) =>
-        (!needle || l.name.toLowerCase().includes(needle) || (l.sku ?? "").toLowerCase().includes(needle) || (l.barcode ?? "").toLowerCase() === needle || (l.barcode ?? "").toLowerCase().includes(needle)) &&
-        (!cat || l.category === cat)
-    );
-    const sorted = [...matched].sort((a, b) =>
-      sort === "available" ? a.available - b.available || a.name.localeCompare(b.name) : sort === "recent" ? (b.lastMovedAt ?? "").localeCompare(a.lastMovedAt ?? "") || a.name.localeCompare(b.name) : a.name.localeCompare(b.name)
-    );
-    const pages = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
-    const at = Math.min(page, pages);
-    const rows = sorted.slice((at - 1) * PAGE_SIZE, at * PAGE_SIZE);
+    if (!list) return null;
+    const c = list.counts;
+    const categories = list.categories;
+    const rows = list.rows;
+    const pages = Math.max(1, Math.ceil(list.total / PAGE_SIZE));
+    const at = Math.min(listPage, pages);
     const keep = { ...listState, page: undefined };
+    const cols3 = list.placeIds.map((id) => ({ id, name: placeName.get(id) ?? "A place" }));
     const chips: Array<[Show, string, boolean]> = [
-      ["all", `Counted ${qty(tracked.length)}`, true],
-      ["low", `Low ${qty(low.length)}`, true],
-      ["out", `Out ${qty(out.length)}`, true],
-      ["held", `Held for Shop ${qty(heldLines.length)}`, heldLines.length > 0 || show === "held"],
-      ["untracked", `Not counted ${qty(untrackedLines.length)}`, untrackedLines.length > 0 || show === "untracked"],
+      ["all", `Counted ${qty(c.counted)}`, true],
+      ["low", `Low ${qty(c.low)}`, true],
+      ["out", `Out ${qty(c.out)}`, true],
+      ["held", `Held for Shop ${qty(c.held)}`, c.held > 0 || show === "held"],
+      ["untracked", `Not counted ${qty(c.untracked)}`, c.untracked > 0 || show === "untracked"],
     ];
-    const cols = byPlace ? `minmax(0,1fr) ${places.map(() => "minmax(96px,128px)").join(" ")} 100px 96px` : "minmax(0,1fr) 92px 80px 100px 96px";
+    const inShow = show === "untracked" ? c.untracked : show === "low" ? c.low : show === "out" ? c.out : show === "held" ? c.held : c.counted;
+    const cols = byPlace ? `minmax(0,1fr) ${cols3.map(() => "minmax(96px,128px)").join(" ")} 100px 96px` : "minmax(0,1fr) 92px 80px 100px 96px";
     const field = "h-11 rounded-control border-[1.5px] border-line-brand bg-white px-3 text-base text-ink focus:border-teal focus:outline-none sm:text-[14px]";
 
     return (
@@ -623,9 +618,9 @@ export default async function Inventory({ searchParams }: { searchParams: Params
                 <span className="sr-only">Category</span>
                 <select name="cat" defaultValue={cat} className={`${field} w-full sm:w-[180px]`}>
                   <option value="">Every category</option>
-                  {categories.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
+                  {categories.map((x) => (
+                    <option key={x} value={x}>
+                      {x}
                     </option>
                   ))}
                 </select>
@@ -662,7 +657,7 @@ export default async function Inventory({ searchParams }: { searchParams: Params
             ))}
         </div>
 
-        {base.length === 0 ? (
+        {inShow === 0 ? (
           show === "all" ? (
             <EmptyState title="You are not counting any products yet." detail="Tap Receive stock when goods come in. From then on every sale takes from the count." />
           ) : (
@@ -690,7 +685,7 @@ export default async function Inventory({ searchParams }: { searchParams: Params
             >
               <span>Product</span>
               {byPlace ? (
-                places.map((p) => (
+                cols3.map((p) => (
                   <span key={p.id} className="truncate text-right" title={`Available at ${p.name}`}>
                     {p.name}
                   </span>
@@ -720,12 +715,12 @@ export default async function Inventory({ searchParams }: { searchParams: Params
                   </span>
                   <span className="flex flex-none items-center gap-2 lg:hidden">
                     {l.tracked && <span className="num font-heading text-[18px] font-extrabold text-ink-heading">{qty(l.available)}</span>}
-                    <StatusPill line={l} low={lowSet.has(l.itemId)} />
+                    <StatusPill line={l} low={l.isLow} />
                   </span>
                 </span>
                 {!l.tracked ? (
                   <>
-                    {(byPlace ? places : [0, 1]).map((_, j) => (
+                    {(byPlace ? cols3 : [0, 1]).map((_, j) => (
                       <span key={j} className="hidden text-right text-[13px] text-neutral-500 lg:block">
                         Unknown
                       </span>
@@ -733,9 +728,9 @@ export default async function Inventory({ searchParams }: { searchParams: Params
                     <span className="hidden text-right text-[13px] text-neutral-500 lg:block">Unknown</span>
                   </>
                 ) : byPlace ? (
-                  places.map((p, j) => {
+                  cols3.map((p, j) => {
                     const a = l.at[j];
-                    const mark = lowAt(p.id, l);
+                    const mark = l.lowAtPlace[j];
                     const tone = a.available <= 0 ? "font-semibold text-danger-ink" : mark !== null && a.available <= mark ? "font-semibold text-gold-700" : "text-neutral-700";
                     return (
                       <span key={p.id} className="num flex justify-between text-[13px] lg:block lg:text-right">
@@ -760,13 +755,13 @@ export default async function Inventory({ searchParams }: { searchParams: Params
                 )}
                 {l.tracked && <span className="num hidden text-right font-heading text-[16px] font-extrabold text-ink-heading lg:block">{qty(l.available)}</span>}
                 <span className="hidden justify-end lg:flex">
-                  <StatusPill line={l} low={lowSet.has(l.itemId)} />
+                  <StatusPill line={l} low={l.isLow} />
                 </span>
               </Link>
             ))}
           </Panel>
         )}
-        <Pager page={at} total={sorted.length} href={(n) => invHref({ ...listState, page: n })} />
+        <Pager page={at} total={list.total} href={(n) => invHref({ ...listState, page: n })} />
         <p className="mt-2 text-[12.5px] leading-[1.6] text-neutral-600">
           {byPlace
             ? "Each place shows what it can sell. Units held for Shop orders are already taken off and shown under the figure."
@@ -779,7 +774,7 @@ export default async function Inventory({ searchParams }: { searchParams: Params
 
   // Each product: its quantities, its rules, its latest changes (spec 6.4).
   async function ItemDetail() {
-    const l = lines.find((x) => x.itemId === itemId);
+    const l = detail;
     const back = (
       <Link href={invHref({ ...listState, item: undefined })} className="tap -mt-1 mb-2 inline-flex min-h-[44px] items-center gap-1 text-[13.5px] font-semibold text-teal-800">
         <span aria-hidden>‹</span> Back to stock
@@ -795,12 +790,14 @@ export default async function Inventory({ searchParams }: { searchParams: Params
     }
     const rule =
       canBuy && canAdjust
-        ? ((await supabaseServer().from("catalogue_item").select("reorder_quantity, preferred_supplier_id").eq("id", l.itemId).maybeSingle()).data as {
+        ? ((await db.from("catalogue_item").select("reorder_quantity, preferred_supplier_id").eq("id", l.itemId).maybeSingle()).data as {
             reorder_quantity: number | string | null;
             preferred_supplier_id: string | null;
           } | null)
         : null;
-    const cost = canAdjust ? costs.get(l.itemId) : undefined;
+    const marks = canBuy && multi ? (await db.from("place_low_mark").select("location_id, low_at").eq("item_id", l.itemId).eq("business_id", businessId)).data ?? [] : [];
+    const markAt = new Map(marks.map((m) => [m.location_id as string, Number(m.low_at)]));
+    const rowPlaces = detailPlaceIds.map((id) => ({ id, name: placeName.get(id) ?? "A place" }));
     return (
       <>
         {back}
@@ -812,7 +809,7 @@ export default async function Inventory({ searchParams }: { searchParams: Params
                 {[l.sku ? `SKU ${l.sku}` : null, l.barcode ? `Barcode ${l.barcode}` : null, l.category, l.tracked ? "Counted" : "Not counted yet"].filter(Boolean).join(" · ")}
               </p>
             </div>
-            <StatusPill line={l} low={lowSet.has(l.itemId)} />
+            <StatusPill line={l} low={l.isLow} />
           </div>
           {l.tracked ? (
             <div className="mt-3 overflow-hidden rounded-control border border-neutral-100">
@@ -822,7 +819,7 @@ export default async function Inventory({ searchParams }: { searchParams: Params
                 <span className="text-right">Held</span>
                 <span className="text-right">Available</span>
               </div>
-              {places.map((p, j) => (
+              {rowPlaces.map((p, j) => (
                 <div key={p.id} className="grid grid-cols-[minmax(0,1fr)_repeat(3,72px)] gap-2 border-t border-neutral-100 px-3 py-2.5 text-[13.5px] sm:grid-cols-[minmax(0,1fr)_repeat(3,96px)]">
                   <span className="truncate text-ink">{p.name}</span>
                   <span className="num text-right text-neutral-700">{qty(l.at[j].onHand)}</span>
@@ -835,7 +832,7 @@ export default async function Inventory({ searchParams }: { searchParams: Params
             <p className="mt-3 text-[13.5px] text-neutral-700">Ascend does not know how many of these you have. Receive stock for it once and every sale takes from the count after that.</p>
           )}
           <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-neutral-600">
-            {cost !== undefined && <span>Average cost {formatGHS(cost)}</span>}
+            {itemCost !== null && <span>Average cost {formatGHS(itemCost)}</span>}
             {l.lowAt !== null && <span>Low at {qty(l.lowAt)}</span>}
             <Link href="/products" className="tap inline-flex min-h-[44px] items-center font-semibold text-teal-800">
               Change its name, price or photo in Products
@@ -843,7 +840,7 @@ export default async function Inventory({ searchParams }: { searchParams: Params
           </div>
           {canAdjust && (
             <div className="mt-2 flex flex-wrap gap-2">
-              <AdjustStock businessId={businessId} places={actPlaces} items={adjustItems} startWith={l.itemId} />
+              <AdjustStock businessId={businessId} places={actPlaces} startWith={l.itemId} />
               <Link href="/inventory/count" className="tap inline-flex min-h-[44px] items-center rounded-control px-3 text-[13.5px] font-semibold text-teal-800 hover:bg-teal-50">
                 Count stock
               </Link>
@@ -864,7 +861,7 @@ export default async function Inventory({ searchParams }: { searchParams: Params
             suppliers={supplierList.map((x) => ({ id: x.id, name: x.name }))}
           />
         )}
-        {canExpiry && canAdjust && <ExpirySwitch key={`expiry-${l.itemId}`} businessId={businessId} itemId={l.itemId} itemName={l.name} on={expiring.has(l.itemId)} />}
+        {canExpiry && canAdjust && <ExpirySwitch key={`expiry-${l.itemId}`} businessId={businessId} itemId={l.itemId} itemName={l.name} on={itemExpiring} />}
         {rule && multi && (
           <PlaceLowMarks
             key={`marks-${l.itemId}`}
@@ -872,7 +869,7 @@ export default async function Inventory({ searchParams }: { searchParams: Params
             itemId={l.itemId}
             itemName={l.name}
             productMark={l.lowAt}
-            places={places.map((pl) => ({ id: pl.id, name: pl.name, mark: placeMarks.get(`${pl.id}|${l.itemId}`) ?? null }))}
+            places={places.map((pl) => ({ id: pl.id, name: pl.name, mark: markAt.get(pl.id) ?? null }))}
           />
         )}
 
@@ -920,9 +917,9 @@ export default async function Inventory({ searchParams }: { searchParams: Params
       <>
         {expiry.length === 0 ? (
           <EmptyState
-            title={expiring.size === 0 ? "No product keeps expiry dates yet." : "Nothing expires in the next 30 days."}
+            title={!anyExpiring ? "No product keeps expiry dates yet." : "Nothing expires in the next 30 days."}
             detail={
-              expiring.size === 0
+              !anyExpiring
                 ? "Open a product from Stock levels and switch on Has expiry dates. From then on Receive stock asks for the date on the box."
                 : "Batches that expire within 30 days show here, oldest first, so you can sell them or move them in time."
             }
@@ -1059,7 +1056,7 @@ export default async function Inventory({ searchParams }: { searchParams: Params
   // ===================================================================
   // Activity: what changed (spec 7.2).
   function Activity() {
-    const filtered = itemId ? full.lines.find((x) => x.itemId === itemId) : undefined;
+    const filtered = detail ?? undefined;
     return (
       <>
         <ViewSwitch
@@ -1167,7 +1164,7 @@ export default async function Inventory({ searchParams }: { searchParams: Params
   }
 
   function Transfers() {
-    if (full.places.length < 2) return <EmptyState title="Moving stock needs a second place." detail="Once your business has two places, send stock between them here. Talk to us to add one." />;
+    if (reachable.length < 2) return <EmptyState title="Moving stock needs a second place." detail="Once your business has two places, send stock between them here. Talk to us to add one." />;
     if (transfers.length === 0) return <EmptyState title="No stock has moved between your places yet." detail="Open Stock actions and choose Transfer stock. Someone at the other place counts the goods in." />;
     return (
       <div className="flex flex-col gap-3">
@@ -1260,7 +1257,6 @@ export default async function Inventory({ searchParams }: { searchParams: Params
                       businessId={businessId}
                       businessName={businessName}
                       places={actPlaces}
-                      items={receiveItems}
                       suppliers={supplierChoices}
                       draft={{ supplierId: g.supplierId, placeId: g.placeId, lines: g.lines.map((l) => ({ itemId: l.itemId, quantity: l.quantity, unitCost: l.unitCost })) }}
                     />
@@ -1321,7 +1317,6 @@ export default async function Inventory({ searchParams }: { searchParams: Params
                       <ReceiveStock
                         businessId={businessId}
                         places={actPlaces}
-                        items={receiveItems}
                         order={{
                           id: o.id,
                           number: o.number,

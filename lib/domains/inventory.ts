@@ -13,6 +13,8 @@ export interface Place {
 export interface StockLine {
   itemId: string;
   name: string;
+  /** product or service: a service nobody counts is not stock. */
+  kind: string | null;
   category: string | null;
   sku: string | null;
   barcode: string | null;
@@ -53,13 +55,35 @@ export const KIND_LABEL: Record<string, string> = {
   reservation_release: "Shop hold released",
 };
 
+/** The API hands back at most 1,000 rows a request, so a read that can be
+ *  longer comes in pages of 1,000 until a short page says it is done. Each
+ *  query is ordered on a unique key, so no row is skipped or read twice. */
+export async function readAll<T>(
+  page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>
+): Promise<{ data: T[]; error: unknown }> {
+  const SIZE = 1000;
+  const all: T[] = [];
+  for (let from = 0; ; from += SIZE) {
+    const { data, error } = await page(from, from + SIZE - 1);
+    if (error) return { data: all, error };
+    all.push(...(data ?? []));
+    if (!data || data.length < SIZE) return { data: all, error: null };
+  }
+}
+
 export async function stockLevels(businessId: string): Promise<{ places: Place[]; lines: StockLine[] }> {
   const db = supabaseServer();
   const [locs, items, bal, res] = await Promise.all([
     db.from("location").select("id, name").eq("business_id", businessId).eq("active", true).order("created_at"),
-    db.from("catalogue_item").select("id, name, category, sku, barcode, track_stock, low_stock_threshold, stock_enforcement").eq("business_id", businessId).eq("active", true).order("name"),
-    db.from("stock_balance").select("location_id, item_id, quantity_on_hand, last_movement_at").eq("business_id", businessId).is("variant_id", null),
-    db.from("stock_reserved").select("location_id, item_id, quantity_reserved").eq("business_id", businessId).is("variant_id", null),
+    readAll<Record<string, unknown> & { id: string }>((a, b) =>
+      db.from("catalogue_item").select("id, kind, name, category, sku, barcode, track_stock, low_stock_threshold, stock_enforcement").eq("business_id", businessId).eq("active", true).order("name").order("id").range(a, b)
+    ),
+    readAll<Record<string, unknown>>((a, b) =>
+      db.from("stock_balance").select("location_id, item_id, quantity_on_hand, last_movement_at").eq("business_id", businessId).is("variant_id", null).order("location_id").order("item_id").range(a, b)
+    ),
+    readAll<Record<string, unknown>>((a, b) =>
+      db.from("stock_reserved").select("location_id, item_id, quantity_reserved").eq("business_id", businessId).is("variant_id", null).order("location_id").order("item_id").range(a, b)
+    ),
   ]);
   if (locs.error || items.error || bal.error || res.error) throw new Error("stock_unavailable");
   const places = (locs.data ?? []).map((l) => ({ id: l.id as string, name: l.name as string }));
@@ -67,14 +91,14 @@ export async function stockLevels(businessId: string): Promise<{ places: Place[]
   const onHand = new Map<string, number>();
   const last = new Map<string, string>();
   for (const b of bal.data ?? []) {
-    onHand.set(key(b.location_id, b.item_id), Number(b.quantity_on_hand));
+    onHand.set(key(b.location_id as string, b.item_id as string), Number(b.quantity_on_hand));
     const prev = last.get(b.item_id as string);
-    if (b.last_movement_at && (!prev || b.last_movement_at > prev)) last.set(b.item_id as string, b.last_movement_at as string);
+    if (b.last_movement_at && (!prev || (b.last_movement_at as string) > prev)) last.set(b.item_id as string, b.last_movement_at as string);
   }
   // Holds are written negative and releases positive, so the open hold is
   // the negated sum, never below zero.
   const held = new Map<string, number>();
-  for (const r of res.data ?? []) held.set(key(r.location_id, r.item_id), Math.max(0, -Number(r.quantity_reserved)));
+  for (const r of res.data ?? []) held.set(key(r.location_id as string, r.item_id as string), Math.max(0, -Number(r.quantity_reserved)));
 
   const lines = (items.data ?? []).map((it) => {
     const at = places.map((p) => {
@@ -86,6 +110,7 @@ export async function stockLevels(businessId: string): Promise<{ places: Place[]
     return {
       itemId: it.id as string,
       name: it.name as string,
+      kind: (it.kind as string | null) ?? null,
       category: (it.category as string | null) ?? null,
       sku: (it.sku as string | null) ?? null,
       barcode: (it.barcode as string | null) ?? null,
@@ -100,6 +125,119 @@ export async function stockLevels(businessId: string): Promise<{ places: Place[]
     };
   });
   return { places, lines };
+}
+
+/** Counts over every product in view, as stock_page works them out. */
+export interface StockCounts {
+  counted: number;
+  low: number;
+  out: number;
+  /** Products with units held for Shop orders. */
+  held: number;
+  heldUnits: number;
+  untracked: number;
+  belowZero: number;
+  /** Out at one place while another still has some. */
+  outSomewhere: number;
+  firstLow: string | null;
+  firstOut: string | null;
+  firstBelow: string | null;
+}
+
+export interface StockPageRow extends StockLine {
+  /** Low at one of the places in view, against that place's own mark. */
+  isLow: boolean;
+  /** Each place's mark in force, in the order of the page's places. */
+  lowAtPlace: (number | null)[];
+}
+
+export interface StockPage {
+  placeIds: string[];
+  counts: StockCounts;
+  categories: string[];
+  total: number;
+  rows: StockPageRow[];
+}
+
+/** One page of stock worked out in the database (0199): search, category,
+ *  status, order and page, with the counts for every product in view.
+ *  Null until 0199 has run, so the page can fall back to reading it all. */
+export async function stockPage(p: {
+  businessId: string;
+  placeIds: string[];
+  q?: string;
+  category?: string;
+  show?: "all" | "low" | "out" | "held" | "untracked";
+  sort?: "name" | "available" | "recent" | "urgency";
+  limit?: number;
+  offset?: number;
+  placeMarks: boolean;
+  itemId?: string;
+}): Promise<StockPage | null> {
+  const { data, error } = await supabaseServer().rpc("stock_page", {
+    p: {
+      business_id: p.businessId,
+      location_ids: p.placeIds,
+      q: p.q ?? "",
+      category: p.category ?? "",
+      show: p.show ?? "all",
+      sort: p.sort ?? "name",
+      limit: p.limit ?? 50,
+      offset: p.offset ?? 0,
+      place_marks: p.placeMarks,
+      item_id: p.itemId ?? null,
+    },
+  });
+  if (error) {
+    // Before 0199 the function does not exist yet.
+    if (error.code === "PGRST202" || /stock_page/.test(error.message ?? "")) return null;
+    throw new Error("stock_unavailable");
+  }
+  const d = data as {
+    places: string[];
+    counts: Record<string, number | string | null> | null;
+    categories: string[];
+    total: number;
+    rows: Array<Record<string, unknown> & { at: Array<Record<string, number | string | null>> }>;
+  };
+  const n = (v: unknown) => Number(v ?? 0);
+  const c = d.counts ?? {};
+  return {
+    placeIds: d.places ?? [],
+    categories: d.categories ?? [],
+    total: n(d.total),
+    counts: {
+      counted: n(c.counted),
+      low: n(c.low),
+      out: n(c.out),
+      held: n(c.held),
+      heldUnits: n(c.held_units),
+      untracked: n(c.untracked),
+      belowZero: n(c.below_zero),
+      outSomewhere: n(c.out_somewhere),
+      firstLow: (c.first_low as string | null) ?? null,
+      firstOut: (c.first_out as string | null) ?? null,
+      firstBelow: (c.first_below as string | null) ?? null,
+    },
+    rows: (d.rows ?? []).map((r) => ({
+      itemId: r.item_id as string,
+      name: r.name as string,
+      kind: null,
+      category: (r.category as string | null) ?? null,
+      sku: (r.sku as string | null) ?? null,
+      barcode: (r.barcode as string | null) ?? null,
+      tracked: Boolean(r.tracked),
+      lowAt: r.low_at === null || r.low_at === undefined ? null : Number(r.low_at),
+      rule: (r.rule === "soft" || r.rule === "hard" ? r.rule : "none") as StockLine["rule"],
+      at: r.at.map((a) => ({ onHand: n(a.on_hand), held: n(a.held), available: n(a.available) })),
+      lowAtPlace: r.at.map((a) => (a.low_at === null || a.low_at === undefined ? null : Number(a.low_at))),
+      onHand: n(r.on_hand),
+      held: n(r.held),
+      available: n(r.available),
+      lastMovedAt: (r.last_moved_at as string | null) ?? null,
+      isLow: Boolean(r.is_low),
+    })),
+  };
 }
 
 export function isLow(l: StockLine) {
@@ -676,4 +814,76 @@ export async function productMargins(businessId: string, from: string, to: strin
       margin: n(r.margin),
     }))
     .sort((a, b) => (a.margin === null ? 1 : b.margin === null ? -1 : b.margin - a.margin) || b.sales - a.sales);
+}
+
+/** stock_page worked out in memory from a full read, for a database where
+ *  0199 has not run yet. Same rules, same shape; the page cannot tell. */
+export function memoryStockPage(
+  full: { places: Place[]; lines: StockLine[] },
+  p: {
+    placeIds: string[];
+    q?: string;
+    category?: string;
+    show?: "all" | "low" | "out" | "held" | "untracked";
+    sort?: "name" | "available" | "recent" | "urgency";
+    limit?: number;
+    offset?: number;
+    itemId?: string;
+  },
+  marks: Map<string, number>
+): StockPage {
+  const idx = full.places.map((pl, i) => (p.placeIds.includes(pl.id) ? i : -1)).filter((i) => i >= 0);
+  const placeIds = idx.map((i) => full.places[i].id);
+  const rows: StockPageRow[] = full.lines
+    .filter((l) => (l.tracked || l.kind !== "service") && (!p.itemId || l.itemId === p.itemId))
+    .map((l) => {
+      const at = idx.map((i) => l.at[i]);
+      const lowAtPlace = placeIds.map((id) => marks.get(`${id}|${l.itemId}`) ?? l.lowAt);
+      const sum = (f: (x: (typeof at)[number]) => number) => at.reduce((n, x) => n + f(x), 0);
+      const available = sum((x) => x.available);
+      const lowSomewhere = at.some((a, j) => lowAtPlace[j] !== null && a.available > 0 && a.available <= (lowAtPlace[j] as number));
+      const lastMovedAt = l.lastMovedAt;
+      return { ...l, at, lowAtPlace, onHand: sum((x) => x.onHand), held: sum((x) => x.held), available, lastMovedAt, isLow: l.tracked && available > 0 && lowSomewhere };
+    });
+  const isOutRow = (r: StockPageRow) => r.tracked && r.available <= 0;
+  const isBelow = (r: StockPageRow) => r.tracked && r.at.some((a) => a.onHand < 0);
+  const first = (xs: StockPageRow[]) => (xs.length ? xs.map((x) => x.name).sort()[0] : null);
+  const tracked = rows.filter((r) => r.tracked);
+  const counts: StockCounts = {
+    counted: tracked.length,
+    low: rows.filter((r) => r.isLow).length,
+    out: rows.filter(isOutRow).length,
+    held: tracked.filter((r) => r.held > 0).length,
+    heldUnits: tracked.reduce((n, r) => n + r.held, 0),
+    untracked: rows.length - tracked.length,
+    belowZero: rows.filter(isBelow).length,
+    outSomewhere: placeIds.length > 1 ? tracked.filter((r) => !isOutRow(r) && r.at.some((a) => a.available <= 0)).length : 0,
+    firstLow: first(rows.filter((r) => r.isLow)),
+    firstOut: first(rows.filter(isOutRow)),
+    firstBelow: first(rows.filter(isBelow)),
+  };
+  const needle = (p.q ?? "").trim().toLowerCase();
+  const show = p.show ?? "all";
+  const matched = rows.filter(
+    (r) =>
+      (!needle || r.name.toLowerCase().includes(needle) || (r.sku ?? "").toLowerCase().includes(needle) || (r.barcode ?? "").toLowerCase().includes(needle)) &&
+      (!p.category || r.category === p.category) &&
+      (show === "low" ? r.isLow : show === "out" ? isOutRow(r) : show === "held" ? r.tracked && r.held > 0 : show === "untracked" ? !r.tracked : r.tracked || !!p.itemId)
+  );
+  const urgency = (r: StockPageRow) => (isBelow(r) ? 0 : isOutRow(r) ? 1 : r.isLow ? 2 : 3);
+  const byName = (a: StockPageRow, b: StockPageRow) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()) || a.itemId.localeCompare(b.itemId);
+  const recent = (a: StockPageRow, b: StockPageRow) => (b.lastMovedAt ?? "").localeCompare(a.lastMovedAt ?? "");
+  const sort = p.sort ?? "name";
+  matched.sort((a, b) =>
+    sort === "urgency" ? urgency(a) - urgency(b) || recent(a, b) || byName(a, b) : sort === "available" ? a.available - b.available || byName(a, b) : sort === "recent" ? recent(a, b) || byName(a, b) : byName(a, b)
+  );
+  const offset = p.offset ?? 0;
+  const limit = Math.min(Math.max(p.limit ?? 50, 1), 200);
+  return {
+    placeIds,
+    counts,
+    categories: Array.from(new Set(rows.map((r) => r.category).filter((c): c is string => !!c))).sort(),
+    total: matched.length,
+    rows: matched.slice(offset, offset + limit),
+  };
 }

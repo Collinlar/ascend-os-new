@@ -39,6 +39,7 @@ export const OPERATOR_ROUTES: ReadonlySet<string> = new Set([
   "inventory/count/decide",
   "inventory/expiry",
   "inventory/receive",
+  "inventory/items",
   "inventory/rule",
   "inventory/place-marks",
   "shop/catalogue",

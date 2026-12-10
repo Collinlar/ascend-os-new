@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { MENU_ITEM } from "./menu";
+import { useSheetItems } from "./useSheetItems";
 import { useRouter } from "next/navigation";
 import { secondaryAction } from "@/components/shell/Page";
 import { Icon } from "@/components/shell/icons";
@@ -36,7 +37,7 @@ export default function PlaceOrder({
   businessId,
   businessName,
   places,
-  items,
+  items: given,
   suppliers,
   draft,
   menu,
@@ -44,7 +45,8 @@ export default function PlaceOrder({
   businessId: string;
   businessName: string;
   places: { id: string; name: string }[];
-  items: { id: string; name: string; averageCost: number | null }[];
+  /** Left out, the sheet fetches the list when it first opens. */
+  items?: { id: string; name: string; averageCost: number | null }[];
   suppliers: { id: string; name: string; phone: string | null }[];
   draft?: OrderDraft;
   /** Draw the trigger as a Stock actions menu row with this label. */
@@ -52,6 +54,7 @@ export default function PlaceOrder({
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const { items, loading: itemsLoading, failed: itemsFailed, retry: retryItems } = useSheetItems(given, open, businessId);
   // A draft for products with no usual supplier starts with nobody picked,
   // so the order cannot go to the first name on the list by accident.
   const startSupplier = (d?: OrderDraft) => (d ? d.supplierId ?? "" : suppliers[0]?.id ?? NEW);
@@ -180,6 +183,14 @@ export default function PlaceOrder({
           </button>
         </div>
 
+        {itemsFailed && (
+          <p role="alert" className="mb-4 rounded-control bg-danger-tint px-3 py-2.5 text-[13.5px] text-danger-ink">
+            {itemsFailed}{" "}
+            <button type="button" onClick={retryItems} className="tap font-bold underline">
+              Fetch my products again
+            </button>
+          </p>
+        )}
         {done ? (
           <div className="flex flex-col gap-3">
             <p className="rounded-control bg-teal-50 px-3 py-2.5 text-[14px] font-semibold text-teal-800">
@@ -244,12 +255,13 @@ export default function PlaceOrder({
                 <div key={l.key} className="rounded-control border border-line-brand p-3">
                   <div className="flex items-center gap-2">
                     <select
+                      key={items.length}
                       aria-label={`Product on line ${i + 1}`}
                       value={l.itemId}
                       onChange={(e) => pickItem(l.key, e.target.value)}
                       className="h-11 min-w-0 flex-1 rounded-control border-[1.5px] border-line-brand bg-white px-3 text-[16px] text-ink focus:border-teal focus:outline-none"
                     >
-                      <option value="">Pick a product</option>
+                      <option value="">{itemsLoading ? "Getting your products..." : "Pick a product"}</option>
                       {items.map((it) => (
                         <option key={it.id} value={it.id}>
                           {it.name}

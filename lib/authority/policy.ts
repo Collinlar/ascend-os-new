@@ -224,6 +224,8 @@ export const ROUTE_POLICY: Record<string, Partial<Record<Method, Policy>>> = {
   "inventory/rule": { POST: member("body", { permission: ["inventory.manage"], capability: ["inventory.basic", "inventory.connection"] }) },
   "inventory/count": { POST: member("body", { capability: ["inventory.basic", "inventory.connection"], location: "body" }) },
   "inventory/count/decide": { POST: member("body", { permission: ["inventory.manage"], capability: ["inventory.basic", "inventory.connection"] }) },
+  // The product list a stock sheet picks from, fetched when it opens.
+  "inventory/items": { GET: member("query", { permission: ["inventory.manage"], capability: ["inventory.basic", "inventory.connection"] }) },
   "inventory/receive": { POST: member("body", { permission: ["inventory.manage"], capability: ["inventory.basic", "inventory.connection"], location: "body" }) },
   // Advanced Inventory purchasing (0132): owners and managers only.
   "inventory/supplier": { POST: member("body", { permission: ["inventory.manage"], capability: ["inventory.purchasing"] }) },
