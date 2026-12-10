@@ -114,6 +114,7 @@ export const ROUTE_POLICY: Record<string, Partial<Record<Method, Policy>>> = {
   "business/place": { POST: member("active", { location: "body" }) },
   "auth/step-up": { POST: { kind: "session", why: "Confirming a fresh code for a sensitive action" } },
   "business/create": { POST: { kind: "session", why: "Creating a business makes you its owner" } },
+  claim: { POST: { kind: "session", why: "Claiming a package Ascend prepared: makes the business and its quote; the database checks the number is the one it was prepared for" } },
   // Session, not member: a suspended business is refused every change at the
   // member layer, and its appeal must still get through. The database checks
   // that the person owns the business.

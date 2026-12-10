@@ -48,6 +48,8 @@ const BARE_PREFIXES = [
   // they are not.
   "/admin",
   "/onboarding",
+  // A package Ascend prepared before the business was on Ascend (0194).
+  "/claim/",
   "/offline",
   "/b/",
   "/s/",

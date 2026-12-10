@@ -4,6 +4,7 @@ import { currentAdmin } from "@/lib/auth/admin";
 import { supabaseServer } from "@/lib/supabase";
 import { EmptyState, PageHeader, PageShell, Panel } from "@/components/shell/Page";
 import { versionPerformance, type PerfOrder, type PerfQuote } from "@/lib/billing/package-performance";
+import { ProspectForm, WithdrawProspect } from "@/components/admin/PackageDesk";
 import { BlockerForm, ChangeQuoter, ClearBlocker, CostForm, PackageEditor, PartRefund, StepTick, VersionAction, VoidCost, costKindLabel, type Saleable } from "@/components/admin/PackageDesk";
 import { ghsText, partSummary, toVersion, type PackageVersion } from "@/lib/billing/packages";
 
@@ -81,6 +82,15 @@ export default async function AdminPackages() {
   const perfOf = (id: string) => versionPerformance(id, perfQuotes, perfOrderById, refundsByPackage, costsByPackage);
   const pct = (x: number | null) => (x === null ? "" : `${Math.round(x * 100)}%`);
   const twoAdmins = (admins.data ?? []).length > 1;
+
+  // Packages prepared for businesses not on Ascend yet (0194); none before it.
+  const [prospectRes, setupRes] = await Promise.all([
+    db.from("package_prospect").select("id, reference, business_name, city, owner_name, phone_e164, amount, status, expires_at, created_at, claimed_at, business_id, withdraw_reason, version_id").order("created_at", { ascending: false }).limit(50).then((r) => (r.error ? { data: null } : r)),
+    db.from("price_book_entry").select("sku, name").eq("country_code", "GH").eq("active", true).eq("offer_mode", "ask").eq("section", "setup").order("sort"),
+  ]);
+  const prospects = (prospectRes.data ?? null) as Array<Record<string, unknown>> | null;
+  const setups = ((setupRes.data ?? []) as Array<{ sku: string; name: string }>);
+  const quotable = all.filter((v) => v.status === "approved");
   const canChange = admin.role === "admin";
   const tpl = (templates.data ?? []) as Array<{ key: string; name: string; description: string | null }>;
 
@@ -168,6 +178,46 @@ export default async function AdminPackages() {
               </p>
               <PackageEditor saleable={saleable} newTemplate label="Draft a new package" />
             </div>
+          </Panel>
+        )}
+
+        {prospects && (
+          <Panel>
+            <div className="flex flex-col gap-2 px-5 py-4">
+              <h2 className="font-heading text-base font-bold text-ink-heading">For businesses not on Ascend yet</h2>
+              <p className="text-[12.5px] text-neutral-600">Agree a package with an owner before they sign up. They open the link on their WhatsApp, sign up with that number, and the quote is waiting in their new business.</p>
+              {canChange && <ProspectForm versions={quotable} setups={setups} />}
+            </div>
+            {prospects.length > 0 && (
+              <ul className="flex flex-col">
+                {prospects.map((x) => {
+                  const live = x.status === "open" && new Date(x.expires_at as string).getTime() > Date.now();
+                  const state = x.status === "claimed" ? `Claimed ${day(x.claimed_at as string)}` : x.status === "withdrawn" ? `Taken back: ${x.withdraw_reason as string}` : live ? `Open until ${day(x.expires_at as string)}` : `Ran out ${day(x.expires_at as string)}`;
+                  const version = all.find((v) => v.id === x.version_id);
+                  return (
+                    <li key={x.id as string} className="flex flex-col gap-1 border-t border-neutral-100 px-5 py-3">
+                      <span className="flex flex-wrap items-baseline justify-between gap-x-3 text-[13.5px]">
+                        <span className="font-semibold text-ink">
+                          {x.business_name as string}
+                          {x.city ? `, ${x.city as string}` : ""}
+                        </span>
+                        <span className="num text-ink">{ghsText(Number(x.amount))}</span>
+                      </span>
+                      <span className="text-[12.5px] text-neutral-600">
+                        {x.reference as string} · {x.owner_name as string}, number ending {(x.phone_e164 as string).slice(-2)} · {version ? `${version.name}, version ${version.version}` : "A package"} · {state}
+                        {live && version && version.status !== "approved" ? ". This version is no longer quoted, so the owner cannot open it: take it back and prepare a new one." : ""}
+                      </span>
+                      {x.status === "claimed" && x.business_id ? (
+                        <a href={`/admin/businesses/${x.business_id as string}`} className="tap inline-flex min-h-[44px] items-center self-start text-[13px] font-semibold text-teal-700">
+                          Open the business
+                        </a>
+                      ) : null}
+                      {canChange && live && <WithdrawProspect id={x.id as string} />}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
           </Panel>
         )}
 

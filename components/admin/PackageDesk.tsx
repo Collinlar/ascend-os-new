@@ -944,3 +944,199 @@ export function VoidCost({ id }: { id: string }) {
     </form>
   );
 }
+
+const WANTS: Array<[string, string]> = [
+  ["sell_in_person", "Selling at the counter"],
+  ["shop", "An online Shop"],
+  ["services", "Bookings for services"],
+  ["documents", "Invoices and receipts"],
+  ["move_records", "Moving their records in"],
+  ["another_place", "Another place"],
+  ["printing", "Receipt printing"],
+  ["device", "A till device"],
+];
+const STARTS: Array<[string, string]> = [
+  ["pos", "Selling at the counter"],
+  ["shop", "An online Shop"],
+  ["services", "Bookings"],
+  ["documents", "Invoices and documents"],
+];
+
+/** A package for a business that is not on Ascend yet (0194): the owner claims it with a link. */
+export function ProspectForm({ versions, setups }: { versions: PackageVersion[]; setups: Array<{ sku: string; name: string }> }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [f, setF] = useState({ businessName: "", city: "", ownerName: "", phone: "", entry: "pos", setupSku: setups[0]?.sku ?? "", productCount: "", recordsNow: "", amount: "", estimate: "", provides: "", heldDays: "7", openDays: "30", note: "" });
+  const [wants, setWants] = useState<string[]>(["sell_in_person"]);
+  const [versionId, setVersionId] = useState(versions[0]?.id ?? "");
+  const [leave, setLeave] = useState<number[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [made, setMade] = useState<{ reference: string; link: string; phone: string; text: string; hasAccount: boolean } | null>(null);
+  const v = versions.find((x) => x.id === versionId) ?? null;
+  const keptList = v ? v.parts.reduce((n, p, k) => n + (leave.includes(k + 1) ? 0 : p.listAmount), 0) : 0;
+  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
+
+  if (made) {
+    return (
+      <div className="flex flex-col gap-2 rounded-[14px] border border-line-brand bg-teal-light p-3">
+        <p className="text-[13.5px] font-bold text-ink">Prospect {made.reference} is ready. This link is shown once.</p>
+        <p className="break-all rounded-[10px] bg-white px-3 py-2 font-mono text-[12.5px] text-ink">{made.link}</p>
+        {made.hasAccount && <p className="text-[12.5px] text-gold-ink">This number is already on Ascend. Claiming adds a new business beside theirs; if the package is for their existing business, withdraw this and quote it on their setup request instead.</p>}
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={quiet} onClick={() => navigator.clipboard?.writeText(made.link)}>
+            Copy the link
+          </button>
+          <a className={strong} href={`https://wa.me/${made.phone.replace(/\D/g, "")}?text=${encodeURIComponent(made.text)}`} target="_blank" rel="noreferrer">
+            Send it on WhatsApp
+          </a>
+          <button type="button" className={plain} onClick={() => { setMade(null); setOpen(false); router.refresh(); }}>
+            Put it away
+          </button>
+        </div>
+      </div>
+    );
+  }
+  if (!open) {
+    return (
+      <button type="button" onClick={() => setOpen(true)} className={quiet} disabled={versions.length === 0 || setups.length === 0}>
+        Prepare a package for a business not on Ascend
+      </button>
+    );
+  }
+  return (
+    <form
+      className="flex flex-col gap-3 rounded-[14px] border border-line-brand bg-teal-light p-3"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        setError(null);
+        const r = await post({
+          action: "create_prospect",
+          businessName: f.businessName, city: f.city, ownerName: f.ownerName, phone: f.phone, entry: f.entry, setupSku: f.setupSku,
+          wants, productCount: f.productCount, recordsNow: f.recordsNow, versionId, leaveOut: leave,
+          amount: f.amount === "" ? keptList : Number(f.amount), estimate: f.estimate, ownerProvides: lines(f.provides),
+          heldDays: parseInt(f.heldDays, 10), openDays: parseInt(f.openDays, 10), note: f.note,
+        });
+        setBusy(false);
+        if (!r.ok) return setError((r.data.error as string) ?? "That did not go through.");
+        const row = r.data.row as { reference: string; token: string; has_account: boolean };
+        const link = `${window.location.origin}/claim/${row.token}`;
+        const first = f.ownerName.trim().split(" ")[0];
+        setMade({
+          reference: row.reference,
+          link,
+          phone: (r.data.phone as string) ?? f.phone,
+          hasAccount: row.has_account,
+          text: `Hello ${first}, Ascend has prepared ${v?.name ?? "your business solution"} for ${f.businessName.trim()}. Open this link, sign up with this WhatsApp number, and your quote is waiting, ready to pay: ${link}`,
+        });
+      }}
+    >
+      <p className="text-[12.5px] text-neutral-600">The owner signs up through the link with this WhatsApp number, and the quote is waiting in their new business. Only that number can open it.</p>
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <label className="flex flex-col gap-1"><span className="text-[13px] font-bold text-ink">Business name</span><input value={f.businessName} onChange={set("businessName")} maxLength={80} placeholder="Ama's Provisions" className={input} /></label>
+        <label className="flex flex-col gap-1"><span className="text-[13px] font-bold text-ink">City</span><input value={f.city} onChange={set("city")} maxLength={60} placeholder="Kumasi" className={input} /></label>
+        <label className="flex flex-col gap-1"><span className="text-[13px] font-bold text-ink">Owner&apos;s name</span><input value={f.ownerName} onChange={set("ownerName")} maxLength={80} placeholder="Ama Mensah" className={input} /></label>
+        <label className="flex flex-col gap-1"><span className="text-[13px] font-bold text-ink">Owner&apos;s WhatsApp number</span><input value={f.phone} onChange={set("phone")} inputMode="tel" placeholder="024 123 4567" className={input} /></label>
+        <label className="flex flex-col gap-1">
+          <span className="text-[13px] font-bold text-ink">They start with</span>
+          <select value={f.entry} onChange={set("entry")} className={input}>{STARTS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className="text-[13px] font-bold text-ink">Setup it is filed under</span>
+          <select value={f.setupSku} onChange={set("setupSku")} className={input}>{setups.map((s) => <option key={s.sku} value={s.sku}>{s.name}</option>)}</select>
+        </label>
+      </div>
+      <fieldset className="flex flex-col gap-1">
+        <legend className="text-[13px] font-bold text-ink">What they want ready</legend>
+        <div className="grid grid-cols-1 sm:grid-cols-2">
+          {WANTS.map(([k, l]) => (
+            <label key={k} className="tap flex min-h-[44px] items-center gap-2 text-[13.5px] text-ink">
+              <input type="checkbox" checked={wants.includes(k)} onChange={(e) => setWants(e.target.checked ? [...wants, k] : wants.filter((x) => x !== k))} className="h-5 w-5 accent-teal-700" />
+              {l}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <label className="flex flex-col gap-1">
+          <span className="text-[13px] font-bold text-ink">Products</span>
+          <select value={f.productCount} onChange={set("productCount")} className={input}>
+            <option value="">Not said</option><option value="under_50">Under 50</option><option value="50_to_200">50 to 200</option><option value="200_to_1000">200 to 1,000</option><option value="over_1000">Over 1,000</option><option value="not_sure">Not sure</option>
+          </select>
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className="text-[13px] font-bold text-ink">Records now</span>
+          <select value={f.recordsNow} onChange={set("recordsNow")} className={input}>
+            <option value="">Not said</option><option value="nowhere">Nowhere</option><option value="paper">Paper</option><option value="phone_photos">Phone photos</option><option value="excel">Excel</option><option value="another_system">Another system</option>
+          </select>
+        </label>
+      </div>
+      <label className="flex flex-col gap-1">
+        <span className="text-[13px] font-bold text-ink">Package</span>
+        <select value={versionId} onChange={(e) => { setVersionId(e.target.value); setLeave([]); setF({ ...f, amount: "" }); }} className={input}>
+          {versions.map((x) => <option key={x.id} value={x.id}>{x.name}, version {x.version}, {ghsText(x.listAmount)}</option>)}
+        </select>
+      </label>
+      {v && (
+        <ul className="flex flex-col divide-y divide-neutral-200 rounded-[12px] bg-white">
+          {v.parts.map((p, k) => (
+            <li key={k} className="flex min-h-[44px] items-center gap-3 px-3 py-2 text-[13.5px] text-ink">
+              <input type="checkbox" aria-label={`Include ${p.label}`} checked={!leave.includes(k + 1)} onChange={(e) => setLeave(e.target.checked ? leave.filter((x) => x !== k + 1) : [...leave, k + 1])} className="h-5 w-5 accent-teal-700" />
+              <span className="flex-1">{p.label}</span>
+              <span className="num shrink-0 whitespace-nowrap">{ghsText(p.listAmount)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <label className="flex flex-col gap-1">
+          <span className="text-[13px] font-bold text-ink">Price, GHS</span>
+          <input value={f.amount} onChange={set("amount")} inputMode="decimal" placeholder={String(keptList)} className={input} />
+          {v && keptList > 0 && <span className="text-[12px] text-neutral-600">List {ghsText(keptList)}, floor {ghsText(floorFor(v, keptList))}</span>}
+        </label>
+        <label className="flex flex-col gap-1"><span className="text-[13px] font-bold text-ink">How long setup takes</span><input value={f.estimate} onChange={set("estimate")} maxLength={120} placeholder="About 5 working days" className={input} /></label>
+        <label className="flex flex-col gap-1"><span className="text-[13px] font-bold text-ink">Quote held after they sign up, days</span><input value={f.heldDays} onChange={set("heldDays")} inputMode="numeric" className={input} /></label>
+        <label className="flex flex-col gap-1"><span className="text-[13px] font-bold text-ink">Link open for, days</span><input value={f.openDays} onChange={set("openDays")} inputMode="numeric" className={input} /></label>
+      </div>
+      <label className="flex flex-col gap-1"><span className="text-[13px] font-bold text-ink">What the owner provides, one per line</span><textarea value={f.provides} onChange={set("provides")} rows={2} placeholder="Prices for every product" className={`${input} py-2`} /></label>
+      <label className="flex flex-col gap-1"><span className="text-[13px] font-bold text-ink">Note for Ascend only</span><input value={f.note} onChange={set("note")} maxLength={300} placeholder="Met at the Kejetia market visit" className={input} /></label>
+      <div className="flex flex-wrap gap-2">
+        <button type="submit" disabled={busy || !v} className={strong}>{busy ? "Preparing the link" : "Prepare the claim link"}</button>
+        <button type="button" onClick={() => setOpen(false)} className={plain}>Put it away</button>
+      </div>
+      {error && <p role="alert" className="text-[12.5px] text-danger-ink">{error}</p>}
+    </form>
+  );
+}
+
+export function WithdrawProspect({ id }: { id: string }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (!open) return <button type="button" onClick={() => setOpen(true)} className={plain}>Take it back</button>;
+  return (
+    <form
+      className="flex w-full flex-col gap-2"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        setError(null);
+        const r = await post({ action: "withdraw_prospect", prospectId: id, reason });
+        setBusy(false);
+        if (!r.ok) return setError((r.data.error as string) ?? "That did not go through.");
+        setOpen(false);
+        router.refresh();
+      }}
+    >
+      <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} placeholder="Why, for example: the owner chose to wait" className={input} />
+      <div className="flex flex-wrap gap-2">
+        <button type="submit" disabled={busy} className={strong}>{busy ? "Taking it back" : "Take this link back"}</button>
+        <button type="button" onClick={() => setOpen(false)} className={plain}>Keep it</button>
+      </div>
+      {error && <p role="alert" className="text-[12.5px] text-danger-ink">{error}</p>}
+    </form>
+  );
+}

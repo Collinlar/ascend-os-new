@@ -7,6 +7,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { currentAdmin } from "@/lib/auth/admin";
+import { normalizePhone } from "@/lib/auth/phone";
 import { supabaseServer } from "@/lib/supabase";
 import { withAuthority } from "@/lib/authority/with-authority";
 
@@ -24,7 +25,18 @@ interface Part {
 
 interface Body {
   places?: unknown[];
-  action?: "save_version" | "approve" | "retire" | "write_quote" | "write_change" | "refund_line" | "tick_step" | "raise_blocker" | "clear_blocker" | "record_cost" | "void_cost";
+  businessName?: string;
+  ownerName?: string;
+  phone?: string;
+  city?: string;
+  entry?: string;
+  setupSku?: string;
+  wants?: unknown[];
+  productCount?: string;
+  recordsNow?: string;
+  openDays?: number;
+  prospectId?: string;
+  action?: "save_version" | "approve" | "retire" | "write_quote" | "write_change" | "refund_line" | "tick_step" | "raise_blocker" | "clear_blocker" | "record_cost" | "void_cost" | "create_prospect" | "withdraw_prospect";
   costId?: string;
   kind?: string;
   what?: string;
@@ -93,6 +105,13 @@ function said(message: string): [string, number] {
     [/package_needs_setup_request/, () => "A package with work is quoted on the business's setup request.", 422],
     [/package_below_floor/, () => `The lowest price for what is left is GHS ${money(tail(/package_below_floor: ([\d.]+)/))}.`, 422],
     [/package_above_list/, () => `The list price for what is left is GHS ${money(tail(/package_above_list: ([\d.]+)/))}. A package is never priced above it.`, 422],
+    [/prospect_open_for_number/, () => "This number already has an open link. Take that one back first.", 409],
+    [/prospect_days_out_of_range/, () => "A link can be open for 1 to 60 days.", 422],
+    [/prospect_not_open/, () => "That link was claimed or taken back already. Refresh the page.", 409],
+    [/prospect_not_found/, () => "We could not find that prospect. Refresh the page.", 404],
+    [/package_prospect_wants_check/, () => "Tick at least one thing they want ready.", 422],
+    [/package_prospect_[a-z_]*check/, () => "Check the details: the business and owner's names need 2 to 80 characters, the city 2 to 60.", 422],
+    [/Could not find the function public\.(create|withdraw)_package_prospect/, () => "Prospects need the database update 0194.", 409],
     [/package_places_one_place/, () => "This business has one place, so the package covers it whole.", 422],
     [/package_places_invalid/, () => "One of those places is not an open place of this business. Refresh the page.", 422],
     [/package_places_nothing/, () => "Only reports can cover some places, and this package has no report pass. Untick the places.", 422],
@@ -182,6 +201,36 @@ async function handlePOST(request: NextRequest) {
     case "retire":
       if (!body.versionId) return NextResponse.json({ error: "We could not tell which version." }, { status: 422 });
       return call("retire_package_version", { version_id: body.versionId });
+    case "create_prospect": {
+      const phone = normalizePhone(typeof body.phone === "string" ? body.phone : "");
+      if (!phone.ok) return NextResponse.json({ error: phone.error }, { status: 422 });
+      if (!body.versionId) return NextResponse.json({ error: "Choose a package." }, { status: 422 });
+      const res = await call("create_package_prospect", {
+        business_name: text(body.businessName, 80),
+        city: text(body.city, 60),
+        owner_name: text(body.ownerName, 80),
+        phone_e164: phone.e164,
+        entry_product_set: text(body.entry, 20) || "pos",
+        setup_sku: text(body.setupSku, 40),
+        wants: strings(body.wants, 9),
+        product_count: text(body.productCount, 20),
+        records_now: text(body.recordsNow, 20),
+        version_id: body.versionId,
+        leave_out: (Array.isArray(body.leaveOut) ? body.leaveOut : []).filter((n) => Number.isInteger(n) && n > 0 && n <= 12),
+        amount: String(Number(body.amount)),
+        estimate: text(body.estimate, 120),
+        owner_provides: strings(body.ownerProvides, 8),
+        held_days: String(Number.isInteger(body.heldDays) ? body.heldDays : 7),
+        open_days: String(Number.isInteger(body.openDays) ? body.openDays : 30),
+        note: text(body.note, 300),
+      });
+      if (!res.ok) return res;
+      const d = await res.json();
+      return NextResponse.json({ ...d, phone: phone.e164 });
+    }
+    case "withdraw_prospect":
+      if (!body.prospectId) return NextResponse.json({ error: "Choose the link." }, { status: 422 });
+      return call("withdraw_package_prospect", { prospect_id: body.prospectId, reason: text(body.reason, 300) });
     case "write_quote":
       if (!body.versionId || !body.businessId || !body.requestId) return NextResponse.json({ error: "Choose a package for this request." }, { status: 422 });
       // With places, 0193's write_package_quote_at; without, as before.
