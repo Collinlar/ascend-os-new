@@ -76,7 +76,7 @@ export const MODULES = {
     kicker: "Ascend Inventory",
     title: "Inventory",
     icon: "box",
-    tagline: "What you have, where it is, and every change that made it.",
+    tagline: "Know what you have. Know what you need.",
   },
   products: {
     kicker: "Ascend Products",
@@ -172,31 +172,31 @@ export async function currentCapabilities(): Promise<Set<string>> {
   return workspace?.capabilities ?? new Set<string>();
 }
 
-export type InventoryView = "stock" | "products" | "moves" | "counts" | "transfers" | "orders" | "suppliers" | "value" | "expiry";
+export type InventoryTab = "overview" | "stock" | "purchasing" | "activity" | "suppliers";
 
-/** Inventory: its views, with Products folded in beside Stock. The page may
- *  pass labels that carry counts ("Counts (2 waiting)"). */
+/** Inventory's five destinations (Inventory Experience spec, section 4.1):
+ *  Overview, Stock and Activity for every business that counts stock;
+ *  Purchasing and Suppliers where the business buys through Ascend (they
+ *  come with Advanced Inventory, as Orders and Suppliers did). The old nine
+ *  tabs are views inside these, and their links redirect. The page may pass
+ *  labels that carry counts ("Activity (1 count waiting)"). */
 export function inventoryTabs(
   capabilities: Set<string>,
-  current: InventoryView,
-  labels: Partial<Record<InventoryView, string>> = {}
+  current: InventoryTab | null,
+  labels: Partial<Record<InventoryTab, string>> = {}
 ): ModuleTab[] {
-  const views: Array<[InventoryView, string, boolean]> = [
+  const views: Array<[InventoryTab, string, boolean]> = [
+    ["overview", "Overview", true],
     ["stock", "Stock", true],
-    ["products", "Products", earns(capabilities, "/products")],
-    ["moves", "Movements", true],
-    ["counts", "Counts", true],
-    ["transfers", "Transfers", capabilities.has("inventory.transfers")],
-    ["orders", "Orders", capabilities.has("inventory.purchasing")],
+    ["purchasing", "Purchasing", capabilities.has("inventory.purchasing")],
+    ["activity", "Activity", true],
     ["suppliers", "Suppliers", capabilities.has("inventory.purchasing")],
-    ["value", "Value", capabilities.has("inventory.valuation")],
-    ["expiry", "Expiry", capabilities.has("inventory.expiry")],
   ];
   return views
     .filter(([, , shown]) => shown)
     .map(([key, label]) => ({
       label: labels[key] ?? label,
-      href: key === "products" ? "/products" : key === "stock" ? "/inventory" : `/inventory?tab=${key}`,
+      href: key === "overview" ? "/inventory" : `/inventory?tab=${key}`,
       current: key === current,
     }));
 }

@@ -54,7 +54,7 @@ export default async function ImportPage({ searchParams }: { searchParams: { fro
     <ModulePage
       identity={inInventory ? MODULES.inventory : MODULES.products}
       title="Import from a spreadsheet"
-      tabs={inInventory ? inventoryTabs(workspace.capabilities, "products") : []}
+      tabs={inInventory ? inventoryTabs(workspace.capabilities, "stock") : []}
     >
       <Link href="/products" className="tap mb-3 inline-flex min-h-[44px] items-center text-[13.5px] font-semibold text-teal-700 hover:text-teal-800">
         Back to products

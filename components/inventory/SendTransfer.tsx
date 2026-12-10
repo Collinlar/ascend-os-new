@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { MENU_ITEM } from "./menu";
 import { useRouter } from "next/navigation";
 import { secondaryAction } from "@/components/shell/Page";
 import { Icon } from "@/components/shell/icons";
@@ -23,10 +24,13 @@ export default function SendTransfer({
   businessId,
   places,
   items,
+  menu,
 }: {
   businessId: string;
   places: { id: string; name: string }[];
   items: { id: string; name: string; onHand: Record<string, number> }[];
+  /** Draw the trigger as a Stock actions menu row with this label. */
+  menu?: string;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -116,14 +120,14 @@ export default function SendTransfer({
 
   if (!open) {
     return (
-      <button type="button" onClick={() => { setOpen(true); setDone(null); }} className={secondaryAction}>
-        Move stock
+      <button type="button" onClick={() => { setOpen(true); setDone(null); }} className={menu ? MENU_ITEM : secondaryAction} role={menu ? "menuitem" : undefined}>
+        {menu ?? "Move stock"}
       </button>
     );
   }
 
   return (
-    <div role="dialog" aria-modal="true" aria-label="Move stock" className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40 sm:items-center">
+    <div role="dialog" aria-modal="true" data-sheet aria-label="Move stock" className="visible fixed inset-0 z-50 flex items-end justify-center bg-ink/40 sm:items-center">
       <div className="max-h-[94vh] w-full overflow-y-auto rounded-t-[20px] bg-white px-5 pb-6 pt-5 sm:max-w-lg sm:rounded-[20px]">
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>

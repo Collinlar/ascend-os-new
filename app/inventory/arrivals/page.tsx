@@ -41,7 +41,7 @@ export default async function Arrivals() {
   return (
     <PageShell>
       {canManage && (
-        <Link href="/inventory?tab=transfers" className="tap -mt-2 mb-2 inline-flex min-h-[44px] items-center text-[13.5px] font-semibold text-teal-800">
+        <Link href="/inventory?tab=activity&view=transfers" className="tap -mt-2 mb-2 inline-flex min-h-[44px] items-center text-[13.5px] font-semibold text-teal-800">
           Back to Inventory
         </Link>
       )}

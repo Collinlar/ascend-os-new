@@ -14,6 +14,8 @@ export interface StockLine {
   itemId: string;
   name: string;
   category: string | null;
+  sku: string | null;
+  barcode: string | null;
   tracked: boolean;
   lowAt: number | null;
   /** What the till does when it runs out: none, soft or hard (0127). */
@@ -55,7 +57,7 @@ export async function stockLevels(businessId: string): Promise<{ places: Place[]
   const db = supabaseServer();
   const [locs, items, bal, res] = await Promise.all([
     db.from("location").select("id, name").eq("business_id", businessId).eq("active", true).order("created_at"),
-    db.from("catalogue_item").select("id, name, category, track_stock, low_stock_threshold, stock_enforcement").eq("business_id", businessId).eq("active", true).order("name"),
+    db.from("catalogue_item").select("id, name, category, sku, barcode, track_stock, low_stock_threshold, stock_enforcement").eq("business_id", businessId).eq("active", true).order("name"),
     db.from("stock_balance").select("location_id, item_id, quantity_on_hand, last_movement_at").eq("business_id", businessId).is("variant_id", null),
     db.from("stock_reserved").select("location_id, item_id, quantity_reserved").eq("business_id", businessId).is("variant_id", null),
   ]);
@@ -85,6 +87,8 @@ export async function stockLevels(businessId: string): Promise<{ places: Place[]
       itemId: it.id as string,
       name: it.name as string,
       category: (it.category as string | null) ?? null,
+      sku: (it.sku as string | null) ?? null,
+      barcode: (it.barcode as string | null) ?? null,
       tracked: Boolean(it.track_stock),
       lowAt: it.low_stock_threshold === null ? null : Number(it.low_stock_threshold),
       rule: (it.stock_enforcement === "soft" || it.stock_enforcement === "hard" ? it.stock_enforcement : "none") as StockLine["rule"],

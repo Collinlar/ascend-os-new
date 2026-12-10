@@ -169,7 +169,7 @@ export default async function Products() {
     <ModulePage
       identity={inInventory ? MODULES.inventory : MODULES.products}
       title="Products"
-      tabs={inInventory ? inventoryTabs(caps, "products") : []}
+      tabs={inInventory ? inventoryTabs(caps, "stock") : []}
       action={data.kind === "ok" && data.items.length > 0 ? (
             <>
               {data.items.some((i) => i.trackStock) && (

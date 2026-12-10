@@ -46,7 +46,7 @@ export function toAttentionRows(
       id: "expired-stock",
       title: `Expired stock on the shelf: ${formatGHS(expiry.expiredValue)}`,
       action: "See what expired",
-      href: "/inventory?tab=expiry",
+      href: "/inventory?tab=stock&view=expiry",
       tone: "red",
       icon: "box",
     });

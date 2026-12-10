@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { MENU_ITEM } from "./menu";
 import { useRouter } from "next/navigation";
 import { secondaryAction } from "@/components/shell/Page";
 import { Icon } from "@/components/shell/icons";
@@ -29,11 +30,14 @@ export default function AdjustStock({
   places,
   items,
   startWith,
+  menu,
 }: {
   businessId: string;
   places: { id: string; name: string }[];
   items: AdjustItem[];
   startWith?: string;
+  /** Draw the trigger as a Stock actions menu row with this label. */
+  menu?: string;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -114,15 +118,16 @@ export default function AdjustStock({
           setOpen(true);
           setDone(null);
         }}
-        className={secondaryAction}
+        className={menu ? MENU_ITEM : secondaryAction}
+        role={menu ? "menuitem" : undefined}
       >
-        Adjust stock
+        {menu ?? "Adjust stock"}
       </button>
     );
   }
 
   return (
-    <div role="dialog" aria-modal="true" aria-label="Adjust stock" className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40 sm:items-center">
+    <div role="dialog" aria-modal="true" data-sheet aria-label="Adjust stock" className="visible fixed inset-0 z-50 flex items-end justify-center bg-ink/40 sm:items-center">
       <div className="max-h-[92vh] w-full overflow-y-auto rounded-t-[20px] bg-white px-5 pb-6 pt-5 sm:max-w-md sm:rounded-[20px]">
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>

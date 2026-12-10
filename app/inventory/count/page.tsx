@@ -38,7 +38,7 @@ export default async function CountStock() {
   return (
     <PageShell>
       {canPost && (
-        <Link href="/inventory?tab=counts" className="tap -mt-2 mb-2 inline-flex min-h-[44px] items-center text-[13.5px] font-semibold text-teal-800">
+        <Link href="/inventory?tab=activity&view=counts" className="tap -mt-2 mb-2 inline-flex min-h-[44px] items-center text-[13.5px] font-semibold text-teal-800">
           Back to Inventory
         </Link>
       )}

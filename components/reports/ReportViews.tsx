@@ -175,7 +175,7 @@ export function ReportBody({ run, multiPlace, missingCosts }: { run: Run; multiP
           )}
           <Actions
             items={[
-              { label: "Make a stock order", detail: "Free, in Inventory. Nothing is ordered until you send it.", href: "/inventory?tab=orders" },
+              { label: "Make a stock order", detail: "Free, in Inventory. Nothing is ordered until you send it.", href: "/inventory?tab=purchasing" },
               { label: "Set low-stock marks", detail: "Free. Ascend warns you before a product runs out.", href: "/inventory" },
             ]}
           />
@@ -209,7 +209,7 @@ export function ReportBody({ run, multiPlace, missingCosts }: { run: Run; multiP
           <Actions
             items={[
               { label: "See which to stop buying", detail: "The Slow and non-moving stock report", href: "/reports/advanced/slow_stock" },
-              ...(multiPlace ? [{ label: "Move stock to another branch", detail: "Needs a transfer approval", href: "/inventory?tab=transfers" }] : []),
+              ...(multiPlace ? [{ label: "Move stock to another branch", detail: "Needs a transfer approval", href: "/inventory?tab=activity&view=transfers" }] : []),
               ...(missingCosts > 0 ? [{ label: `Add the missing ${missingCosts} cost${missingCosts === 1 ? "" : "s"}, free`, detail: "Products with no cost are left out of every value here", href: "/products" }] : []),
             ]}
           />

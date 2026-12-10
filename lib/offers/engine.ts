@@ -75,7 +75,7 @@ const EVALUATORS: Record<string, Evaluator> = {
       price: ghs(sw.amount),
       priceNote: "30 days, does not renew",
       action: { label: "Review Stock Watch", href: `/billing/get/${sw.sku}?from=T11` },
-      free: { label: "Review my expiry dates first", href: "/inventory?tab=expiry" },
+      free: { label: "Review my expiry dates first", href: "/inventory?tab=stock&view=expiry" },
       why: `expiry dates you recorded on your stock. ${HIDE}`,
     };
   },

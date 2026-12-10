@@ -183,7 +183,7 @@ export default async function ReportViewPage({ params }: { params: { id: string 
             </li>
             {places.length > 1 && (
               <li>
-                <Link href="/inventory?tab=transfers" className="tap flex min-h-[64px] flex-col justify-center gap-0.5 rounded-[14px] border border-neutral-200 px-4 py-3 hover:border-teal-brand">
+                <Link href="/inventory?tab=activity&view=transfers" className="tap flex min-h-[64px] flex-col justify-center gap-0.5 rounded-[14px] border border-neutral-200 px-4 py-3 hover:border-teal-brand">
                   <span className="text-[14px] font-bold text-ink">Move stock to another branch</span>
                   <span className="text-[12.5px] text-neutral-600">Needs a transfer approval</span>
                 </Link>
