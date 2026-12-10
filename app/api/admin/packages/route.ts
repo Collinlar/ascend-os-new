@@ -23,7 +23,12 @@ interface Part {
 }
 
 interface Body {
-  action?: "save_version" | "approve" | "retire" | "write_quote" | "write_change";
+  action?: "save_version" | "approve" | "retire" | "write_quote" | "write_change" | "refund_line";
+  lineId?: string;
+  way?: string;
+  reference?: string;
+  reason?: string;
+  endPart?: boolean;
   orderId?: string;
   note?: string;
   templateKey?: string;
@@ -77,6 +82,16 @@ function said(message: string): [string, number] {
     [/package_needs_setup_request/, () => "A package with work is quoted on the business's setup request.", 422],
     [/package_below_floor/, () => `The lowest price for what is left is GHS ${money(tail(/package_below_floor: ([\d.]+)/))}.`, 422],
     [/package_above_list/, () => `The list price for what is left is GHS ${money(tail(/package_above_list: ([\d.]+)/))}. A package is never priced above it.`, 422],
+    [/refund_out_of_range/, () => `At most GHS ${money(tail(/refund_out_of_range: ([d.]+)/) || "0")} can still go back on this part.`, 422],
+    [/reference_needed/, () => "Add the MoMo, bank or card reference Finance sent the money back with.", 422],
+    [/say_why/, () => "Say why in a sentence, at least 8 characters. The owner reads it.", 422],
+    [/refund_way_unknown/, () => "Choose how the money goes back.", 422],
+    [/part_not_on/, () => "Only a pass or pack that is on can be ended.", 422],
+    [/order_has_part_refunds/, () => "This order has part refunds already. Refund what is left part by part.", 409],
+    [/already_refunded/, () => "This order was refunded whole already.", 409],
+    [/order_not_paid/, () => "This order is not paid.", 409],
+    [/part_not_found/, () => "We could not find that part. Refresh the page.", 404],
+    [/change_part_already_held/, () => `The business already has ${tail(/change_part_already_held: (.+)$/) || "that pass"} for the whole term. Leave it out.`, 422],
     [/package_not_paid/, () => "Only a paid package can be added to. Refresh the page.", 409],
     [/package_refunded/, () => "This package was refunded. Write a new package quote instead.", 409],
     [/not_a_package|change_of_a_change/, () => "Add to the package itself, not to one of its additions.", 422],
@@ -166,6 +181,16 @@ async function handlePOST(request: NextRequest) {
         estimate: text(body.estimate, 120),
         note: text(body.note, 300),
         held_days: String(Number.isInteger(body.heldDays) ? body.heldDays : 7),
+      });
+    case "refund_line":
+      if (!body.lineId) return NextResponse.json({ error: "Choose the part to refund." }, { status: 422 });
+      return call("refund_package_line", {
+        line_id: body.lineId,
+        amount: String(Number(body.amount)),
+        way: text(body.way, 20),
+        reference: text(body.reference, 80),
+        reason: text(body.reason, 300),
+        end_part: body.endPart === true,
       });
   }
   return NextResponse.json({ error: "We could not tell what to do." }, { status: 422 });

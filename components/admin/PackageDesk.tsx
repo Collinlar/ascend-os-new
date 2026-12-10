@@ -326,6 +326,11 @@ export function PackageQuoter({
                 <span className="text-[12px] text-neutral-600">
                   {covered === false ? partSummary(p) : covered === null ? "They hold it with no end date, so it is left out" : `They hold it until ${day(covered)}, so it is left out`}
                 </span>
+                {covered === false && p.kind === "pass" && p.starts === "payment" && p.productSetKey && held[p.productSetKey] && (
+                  <span className="text-[12px] font-semibold text-gold-ink">
+                    They have it until {day(held[p.productSetKey] as string)}. If they bought it, those days come off this part&apos;s price on the quote.
+                  </span>
+                )}
               </span>
               <span className="num shrink-0 text-[13px] text-neutral-600">{ghsText(p.listAmount)}</span>
             </li>
@@ -565,6 +570,87 @@ export function ChangeQuoter({ orderId, saleable, goLive, ratio }: { orderId: st
         </button>
         <button type="button" onClick={() => setOpen(false)} className={plain}>
           Put it away
+        </button>
+      </div>
+      {error && <p role="alert" className="text-[12.5px] text-danger-ink">{error}</p>}
+    </form>
+  );
+}
+
+/** Money back on one part of a paid package (0189). */
+export function PartRefund({ lineId, label, left, on, ended }: { lineId: string; label: string; left: number; on: boolean; ended: boolean }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [amount, setAmount] = useState(String(left));
+  const [way, setWay] = useState("balance");
+  const [reference, setReference] = useState("");
+  const [reason, setReason] = useState("");
+  const [end, setEnd] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (left <= 0) return null;
+  if (!open) {
+    return (
+      <button type="button" onClick={() => setOpen(true)} className={plain}>
+        Refund this part
+      </button>
+    );
+  }
+  return (
+    <form
+      className="flex flex-col gap-2 rounded-[12px] bg-neutral-50 p-3"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        setError(null);
+        const r = await post({ action: "refund_line", lineId, amount: Number(amount), way, reference, reason, endPart: end });
+        setBusy(false);
+        if (!r.ok) return setError((r.data.error as string) ?? "That did not go through.");
+        setOpen(false);
+        router.refresh();
+      }}
+    >
+      <p className="text-[12.5px] text-neutral-600">
+        Up to {ghsText(left)} can go back on {label}.{" "}
+        {on ? "It stays on unless you end it." : ended ? "" : "It has not started, so it is cancelled with the refund."}
+      </p>
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <label className="flex flex-col gap-1">
+          <span className="text-[13px] font-bold text-ink">Amount, GHS</span>
+          <input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" className={input} />
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className="text-[13px] font-bold text-ink">Where it goes</span>
+          <select value={way} onChange={(e) => setWay(e.target.value)} className={input}>
+            <option value="balance">Their Ascend Balance</option>
+            <option value="momo">Sent back by MoMo</option>
+            <option value="bank_transfer">Sent back by bank transfer</option>
+            <option value="card">Back to their card</option>
+          </select>
+        </label>
+      </div>
+      {way !== "balance" && (
+        <label className="flex flex-col gap-1">
+          <span className="text-[13px] font-bold text-ink">Reference Finance sent it with</span>
+          <input value={reference} onChange={(e) => setReference(e.target.value)} maxLength={80} placeholder="MoMo or bank reference" className={input} />
+        </label>
+      )}
+      <label className="flex flex-col gap-1">
+        <span className="text-[13px] font-bold text-ink">Why, in a sentence the owner reads</span>
+        <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} placeholder="Fewer products to move than agreed" className={input} />
+      </label>
+      {on && (
+        <label className="flex min-h-[44px] items-center gap-2 text-[13px] text-ink">
+          <input type="checkbox" checked={end} onChange={(e) => setEnd(e.target.checked)} className="h-5 w-5 accent-teal-700" />
+          End it today as well
+        </label>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <button type="submit" disabled={busy} className={strong}>
+          {busy ? "Recording the refund" : `Refund ${ghsText(Number(amount) || 0)}`}
+        </button>
+        <button type="button" onClick={() => setOpen(false)} className={plain}>
+          Keep it as it is
         </button>
       </div>
       {error && <p role="alert" className="text-[12.5px] text-danger-ink">{error}</p>}

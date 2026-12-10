@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { currentAdmin } from "@/lib/auth/admin";
 import { supabaseServer } from "@/lib/supabase";
 import { EmptyState, PageHeader, PageShell, Panel } from "@/components/shell/Page";
-import { ChangeQuoter, PackageEditor, VersionAction, type Saleable } from "@/components/admin/PackageDesk";
+import { ChangeQuoter, PackageEditor, PartRefund, VersionAction, type Saleable } from "@/components/admin/PackageDesk";
 import { ghsText, partSummary, toVersion, type PackageVersion } from "@/lib/billing/packages";
 
 export const dynamic = "force-dynamic";
@@ -86,6 +86,13 @@ export default async function AdminPackages() {
   const paid = mains
     .map((q) => ({ q, o: orderById.get(q.order_id as string) }))
     .filter((x): x is { q: Record<string, unknown>; o: Record<string, unknown> } => !!x.o && x.o.status === "paid");
+  // Each paid package's parts, its additions' too, for part refunds (0189).
+  const paidPkgIds = mains.map((q) => q.order_id as string).filter((id) => orderById.get(id)?.status === "paid");
+  const { data: partRows } = paidPkgIds.length
+    ? await db.from("package_line").select("id, order_id, package_order_id, kind, label, status, amount, refunded_amount, ended_at").in("package_order_id", paidPkgIds).order("created_at").order("line_no").limit(1000)
+    : { data: [] as Array<Record<string, unknown>> };
+  const partsOf = (id: string) => ((partRows ?? []) as Array<Record<string, unknown>>).filter((l) => l.package_order_id === id);
+  const PART_STATE: Record<string, string> = { waiting: "waiting to start", active: "on", to_do: "work to do", done: "done", cancelled: "cancelled" };
   const changeState = (c: Record<string, unknown>) => {
     const o = c.order_id ? orderById.get(c.order_id as string) : null;
     if (o?.status === "paid") return o.delivery_status === "preparing" ? "paid, work to do" : "paid, switched on";
@@ -161,6 +168,38 @@ export default async function AdminPackages() {
                         </li>
                       ))}
                     </ul>
+                  )}
+                  {partsOf(o.id as string).length > 0 && (
+                    <details className="rounded-[10px] bg-neutral-50 px-3 py-2">
+                      <summary className="tap min-h-[44px] cursor-pointer py-2 text-[13px] font-semibold text-ink">Parts, and money back on one</summary>
+                      <ul className="flex flex-col divide-y divide-neutral-200">
+                        {partsOf(o.id as string).map((l) => {
+                          const ord = orderById.get(l.order_id as string);
+                          const back = Number(l.refunded_amount ?? 0);
+                          return (
+                            <li key={l.id as string} className="flex flex-col gap-1 py-2">
+                              <span className="text-[13px] text-ink">
+                                {l.label as string}, {ghsText(Number(l.amount))}{" "}
+                                <span className="text-neutral-600">
+                                  · {l.ended_at ? "ended" : PART_STATE[l.status as string] ?? (l.status as string)}
+                                  {back > 0 ? `, ${ghsText(back)} refunded` : ""}
+                                  {l.order_id !== o.id ? ", an addition" : ""}
+                                </span>
+                              </span>
+                              {canChange && !ord?.refunded_at && (
+                                <PartRefund
+                                  lineId={l.id as string}
+                                  label={l.label as string}
+                                  left={Math.round((Number(l.amount) - back) * 100) / 100}
+                                  on={l.status === "active" && l.kind !== "work"}
+                                  ended={!!l.ended_at || l.status === "done" || l.status === "cancelled"}
+                                />
+                              )}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </details>
                   )}
                   {canChange && !o.refunded_at && v && (
                     <ChangeQuoter orderId={o.id as string} saleable={saleable} goLive={!accepted} ratio={v.floorAmount / v.listAmount} />

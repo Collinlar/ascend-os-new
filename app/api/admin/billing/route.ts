@@ -80,6 +80,7 @@ async function handlePOST(request: NextRequest) {
         [/order_not_found/, "We could not find that order.", 404],
         [/order_not_paid/, "Only a paid order can be refunded. A top-up goes back as its own transfer.", 409],
         [/already_refunded/, "This order already has a refund recorded.", 409],
+        [/order_has_part_refunds/, "Parts of this package were refunded already. Refund what is left part by part on the Packages page.", 409],
         [/refund_out_of_range/, "The amount must be more than nothing and no more than they paid.", 422],
         [/refund_way_unknown/, "Pick how the money goes back.", 422],
         [/reference_needed/, "Type the MoMo or bank reference, at least 4 characters.", 422],

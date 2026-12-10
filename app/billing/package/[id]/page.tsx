@@ -135,6 +135,7 @@ export default async function MyPackagePage({ params }: { params: { id: string }
                     {x.line}
                     {x.addedAt ? `. Added on ${dayLabel(x.addedAt)}` : ""}
                   </span>
+                  {x.refund && <span className="text-[13px] leading-snug text-ink">{x.refund}</span>}
                 </span>
                 {use && (
                   <Link href={use.href} className="tap inline-flex min-h-[44px] flex-none items-center self-start text-[13.5px] font-bold text-teal-700 hover:text-teal-800 sm:self-center">
@@ -196,6 +197,22 @@ export default async function MyPackagePage({ params }: { params: { id: string }
               <Link href={`/billing/receipt/${p.orderId}`} className="tap inline-flex min-h-[44px] items-center self-start text-[13.5px] font-bold text-teal-700 hover:text-teal-800">
                 See the receipt {p.orderReference}
               </Link>
+              {p.refunds.length > 0 && (
+                <ul className="flex flex-col gap-1 border-t border-neutral-100 pt-3">
+                  <li className="text-[11px] font-bold uppercase tracking-eyebrow text-neutral-500">Money back</li>
+                  {p.refunds.map((r, i) => (
+                    <li key={i} className="flex flex-col text-[13.5px]">
+                      <span className="flex flex-wrap items-baseline justify-between gap-x-3">
+                        <span className="text-ink">{r.label}</span>
+                        <span className="num text-ink">{ghsExact(r.amount)}</span>
+                      </span>
+                      <span className="text-[12.5px] text-neutral-600">
+                        {r.how ? `${r.how[0].toUpperCase()}${r.how.slice(1)}` : "Refunded"} on {dayLabel(r.at)}. {r.reason}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
               {p.additions.length > 0 && (
                 <ul className="flex flex-col gap-1 border-t border-neutral-100 pt-3">
                   <li className="text-[11px] font-bold uppercase tracking-eyebrow text-neutral-500">Added since</li>

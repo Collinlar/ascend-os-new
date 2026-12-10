@@ -24,6 +24,17 @@ export interface PackagePartView {
   amount: number;
   /** When it was added to the package after the first payment (0188). */
   addedAt: string | null;
+  /** Money back on this part, in words (0189). */
+  refund: string | null;
+}
+
+/** A part refund, for what was agreed (0189). */
+export interface PartRefundView {
+  label: string;
+  amount: number;
+  at: string;
+  how: string;
+  reason: string;
 }
 
 /** An addition the owner has not paid yet (0188). */
@@ -67,10 +78,12 @@ export interface BusinessPackage {
   packIds: string[];
   /** Paid additions, each with its own receipt (0188). */
   additions: Array<{ orderId: string; orderReference: string; title: string; amount: number; paidAt: string | null }>;
+  refunds: PartRefundView[];
   pending: PendingAddition[];
 }
 
 const DAY = 864e5;
+const ghsWords = (n: number) => `GHS ${n.toLocaleString("en-GB", { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 })}`;
 const dayLabel = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { timeZone: "Africa/Accra", day: "numeric", month: "short", year: "numeric" });
 
 const UNIT: Record<string, string> = {
@@ -86,7 +99,7 @@ const UNIT: Record<string, string> = {
 /** Every package this business paid for, newest first. Empty before 0186. */
 export async function loadPackages(businessId: string, orderId?: string): Promise<BusinessPackage[]> {
   const db = supabaseServer();
-  const COLS = "order_id, quote_id, line_no, kind, label, product_set_key, capability, units, amount, status, start_by, started_at, entitlement_id, usage_pack_id, created_at";
+  const COLS = "id, order_id, quote_id, line_no, kind, label, product_set_key, capability, units, amount, status, start_by, started_at, entitlement_id, usage_pack_id, created_at";
   const read = (withPackage: boolean) => {
     let q = db
       .from("package_line")
@@ -129,6 +142,21 @@ export async function loadPackages(businessId: string, orderId?: string): Promis
   for (const u of (used.data ?? []) as Array<{ pack_id: string; units: number }>) usedBy.set(u.pack_id, (usedBy.get(u.pack_id) ?? 0) + Number(u.units));
 
   const orderById = new Map(((orders.data ?? []) as Array<Record<string, unknown>>).map((x) => [x.id as string, x]));
+  // Part refunds arrive with 0189; before it there are none.
+  const { data: refundRows } = await db
+    .from("package_line_refund")
+    .select("line_id, amount, way, reference, reason, ended_part, cancelled_part, created_at")
+    .eq("business_id", businessId)
+    .in("line_id", rows.map((l) => l.id as string))
+    .order("created_at")
+    .then((r) => (r.error ? { data: [] as Array<Record<string, unknown>> } : r));
+  const refundsOf = (id: string) => ((refundRows ?? []) as Array<Record<string, unknown>>).filter((x) => x.line_id === id);
+  const HOW: Record<string, string> = { balance: "to your Ascend Balance", momo: "sent back by MoMo", bank_transfer: "sent back by bank transfer", card: "back to your card" };
+  const refundWords = (id: string) => {
+    const rs = refundsOf(id);
+    if (!rs.length) return null;
+    return rs.map((x) => `${ghsWords(Number(x.amount))} back ${HOW[x.way as string] ?? ""} on ${dayLabel(x.created_at as string)}`).join(". ");
+  };
   const groups = Array.from(new Set(rows.map(groupOf)));
 
   // Additions not paid yet: sent and held, or accepted and waiting for the money.
@@ -165,8 +193,10 @@ export async function loadPackages(businessId: string, orderId?: string): Promis
     const packsOn: string[] = [];
     for (const l of mine) {
       const kind = l.kind as PackagePartView["kind"];
-      const base = { label: l.label as string, kind, productSetKey: (l.product_set_key as string) ?? null, capability: (l.capability as string) ?? null, amount: Number(l.amount ?? 0), addedAt: addedAt(l) };
-      if (kind === "work") {
+      const base = { label: l.label as string, kind, productSetKey: (l.product_set_key as string) ?? null, capability: (l.capability as string) ?? null, amount: Number(l.amount ?? 0), addedAt: addedAt(l), refund: refundWords(l.id as string) };
+      if (kind === "work" && l.status === "cancelled") {
+        parts.push({ ...base, on: false, line: "Cancelled with a refund. Ascend will not do this part.", chip: "Cancelled", tone: "mute" });
+      } else if (kind === "work") {
         const done = l.status === "done";
         // Work added after the setup was accepted is Ascend's to finish, not the setup's.
         const wrq = rq && !(base.addedAt && rq.delivered_at) ? rq : null;
@@ -174,7 +204,7 @@ export async function loadPackages(businessId: string, orderId?: string): Promis
       } else if (kind === "pass") {
         if (l.status === "waiting") {
           parts.push({ ...base, on: false, line: `Starts the day you accept the setup, or on ${dayLabel(l.start_by as string)} at the latest`, chip: "Starts with your setup", tone: "info" });
-        } else if (l.status === "cancelled") {
+        } else if (l.status === "cancelled" && !l.entitlement_id) {
           parts.push({ ...base, on: false, line: "Cancelled with the refund. It never started.", chip: "Cancelled", tone: "mute" });
         } else {
           const e = entById.get(l.entitlement_id as string);
@@ -209,6 +239,9 @@ export async function loadPackages(businessId: string, orderId?: string): Promis
       }
     }
     const scope = (qr?.scope ?? null) as Record<string, unknown> | null;
+    const refunds: PartRefundView[] = mine.flatMap((l) =>
+      refundsOf(l.id as string).map((x) => ({ label: l.label as string, amount: Number(x.amount), at: x.created_at as string, how: HOW[x.way as string] ?? "", reason: (x.reason as string) ?? "" })),
+    );
     const additions = Array.from(new Set(mine.filter((l) => l.order_id !== g).map((l) => l.order_id as string))).map((id) => {
       const ao = orderById.get(id);
       const aq = quoteById.get(mine.find((l) => l.order_id === id)?.quote_id as string);
@@ -260,6 +293,7 @@ export async function loadPackages(businessId: string, orderId?: string): Promis
       setsOn,
       packIds: packsOn,
       additions,
+      refunds,
       pending,
     });
   }
