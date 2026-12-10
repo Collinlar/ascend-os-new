@@ -15,16 +15,29 @@ export interface SetupAccess {
   packs: Array<{ sku: string; units: number; price: number | null }>;
   /** 0172 is in: the packs are in the price book and jobs can be kept. */
   ready: boolean;
+  /** The package the Bulk Setup came with, when a paid package holds it (0186). */
+  fromPackage: string | null;
+}
+
+// The newest package whose Bulk Setup part is on, named as the owner bought it.
+async function bulkPackageName(businessId: string): Promise<string | null> {
+  const db = supabaseServer();
+  const line = await db.from("package_line").select("order_id").eq("business_id", businessId).eq("capability", "bulk_setup").eq("status", "active").order("created_at", { ascending: false }).limit(1);
+  const orderId = ((line.data ?? []) as Array<{ order_id: string }>)[0]?.order_id;
+  if (line.error || !orderId) return null;
+  const order = await db.from("ascend_order").select("description").eq("id", orderId).maybeSingle();
+  return ((order.data ?? null) as { description: string | null } | null)?.description ?? null;
 }
 
 export async function loadSetupAccess(businessId: string): Promise<SetupAccess> {
   const db = supabaseServer();
   const nowIso = new Date().toISOString();
-  const [bulk, smart, book, pack] = await Promise.all([
+  const [bulk, smart, book, pack, fromPackage] = await Promise.all([
     db.rpc("units_left", { p_business: businessId, p_capability: "bulk_setup" }),
     db.rpc("units_left", { p_business: businessId, p_capability: "smart_setup" }),
     db.from("price_book_entry").select("sku, amount, offer_mode").in("sku", PACKS.map((p) => p.sku)).eq("active", true).eq("country_code", "GH"),
     db.from("usage_pack").select("expires_at").eq("business_id", businessId).eq("capability", "bulk_setup").gt("expires_at", nowIso).order("expires_at", { ascending: true }).limit(1),
+    bulkPackageName(businessId).catch(() => null),
   ]);
   const rows = (book.data ?? []) as Array<{ sku: string; amount: number; offer_mode: string }>;
   return {
@@ -36,6 +49,7 @@ export async function loadSetupAccess(businessId: string): Promise<SetupAccess> 
       return { ...p, price: r ? num(r.amount) : null };
     }),
     ready: !book.error && rows.length === PACKS.length,
+    fromPackage,
   };
 }
 

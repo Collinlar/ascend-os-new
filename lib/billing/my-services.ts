@@ -66,7 +66,7 @@ export const USE: Record<string, { label: string; href: string }> = {
 
 export const PACK_USE: Record<string, { label: string; href: string }> = {
   smart_setup: { label: "Add products from photos", href: "/products/add" },
-  bulk_setup: { label: "Open Products and setup", href: "/products/setup" },
+  bulk_setup: { label: "Open Products and setup", href: "/products/setup#drop" },
   report_run: { label: "Open Reports", href: "/reports" },
   review_run: { label: "Open Reports", href: "/reports" },
   win_back_sends: { label: "Open Customer Return", href: "/billing/customer-return" },

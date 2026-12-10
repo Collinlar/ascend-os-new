@@ -45,8 +45,13 @@ export default async function SetupPage() {
   const canAsk = !!ctx?.permissions.has("business.settings");
   const [access, jobs] = await Promise.all([loadSetupAccess(workspace.businessId), loadRecentJobs(workspace.businessId).catch(() => [])]);
   const from = access.packs.find((p) => p.price !== null)?.price ?? null;
+  // Bulk Setup already paid for (a pack or a package part): lead with it, not with prices.
+  const holds = access.bulkLeft > 0;
+  const left = access.bulkLeft.toLocaleString("en-GB");
+  const until = access.bulkUntil ? new Date(access.bulkUntil).toLocaleDateString("en-GB", { timeZone: "Africa/Accra", day: "numeric", month: "short", year: "numeric" }) : null;
+  const bulkPrice = holds ? `${left} products left${until ? `, until ${until}` : ""}` : from !== null ? `From ${ghs(from)}` : null;
 
-  const routes: Array<{ title: string; detail: string; price: string; action: React.ReactNode; best?: boolean }> = [
+  const routes: Array<{ title: string; detail: string; price: string; action: React.ReactNode; best?: boolean; badge?: string }> = [
     { title: "Add products myself", detail: "Create products one at a time on the phone, the web or the counter.", price: "Free", action: <Link href="/products/add?way=hand" className={btn2}>Add a product</Link> },
     {
       title: "Import my spreadsheet",
@@ -62,9 +67,10 @@ export default async function SetupPage() {
     {
       title: "Bulk Setup",
       detail: "Upload any POS export or spreadsheet. We map the columns, find duplicates and missing prices, and count the stock before anything goes live.",
-      price: from !== null ? `From ${ghs(from)}` : "Opens after this week's update",
+      price: bulkPrice ?? "Opens after this week's update",
       action: <a href="#drop" className={btn}>Upload my file</a>,
       best: true,
+      badge: holds ? "Paid for" : "Best for 200+ products",
     },
     {
       title: "AI Bulk Setup",
@@ -83,7 +89,7 @@ export default async function SetupPage() {
   const phoneRoutes: Array<{ title: string; detail: string; price: string; href: string; icon: IconName; best?: boolean }> = [
     { title: "Add one at a time", detail: "On this phone, any time", price: "Free", href: "/products/add?way=hand", icon: "plus" },
     { title: "Standard template", detail: "Fill it in, upload it, match the columns yourself", price: "Free", href: "/products/import", icon: "download" },
-    { title: "Bulk Setup", detail: "Any POS export or spreadsheet, checked for you", price: from !== null ? `From ${ghs(from)}` : "Soon", href: "#drop", icon: "file", best: true },
+    { title: "Bulk Setup", detail: holds ? `Paid for${until ? `, use it by ${until}` : ""}` : "Any POS export or spreadsheet, checked for you", price: holds ? `${left} left` : from !== null ? `From ${ghs(from)}` : "Soon", href: "#drop", icon: "file", best: true },
     { title: "From product photos", detail: "You review every product before it is saved", price: access.smartLeft > 0 ? `${access.smartLeft} left` : "Per product", href: "/products/add", icon: "camera" },
     ...(canAsk ? [{ title: "Let Ascend do it", detail: "A specialist moves your records", price: "Quote", href: "/billing/ask/setup_migration?from=T02", icon: "users" as IconName }] : []),
   ];
@@ -102,6 +108,21 @@ export default async function SetupPage() {
           </h2>
           <p className="hidden max-w-[720px] text-[14px] text-neutral-700 md:block">You never need our hardware or a visit to use Ascend. Adding products by hand and the standard template stay free, always.</p>
         </section>
+
+        {holds && (
+          <section aria-labelledby="yours" className="flex flex-col gap-3 rounded-[16px] border-[1.5px] border-teal-700 bg-teal-50 px-4 py-4 sm:flex-row sm:items-center sm:gap-5 sm:px-5">
+            <span className="flex min-w-0 flex-1 flex-col gap-1">
+              <span className="text-[11px] font-bold uppercase tracking-eyebrow text-teal-800">Already paid for</span>
+              <h3 id="yours" className="font-heading text-[17px] font-bold leading-snug text-ink-heading">
+                {access.fromPackage ? `Your ${access.fromPackage} includes Bulk Setup.` : "You have Bulk Setup ready to use."}
+              </h3>
+              <p className="text-[14px] text-ink">
+                <strong className="num">{left}</strong> products left to set up{until ? `, until ${until}` : ""}. Upload your spreadsheet or POS export to use it. Only products you accept use it.
+              </p>
+            </span>
+            {access.ready && <a href="#drop" className={`${btn} flex-none self-start sm:self-center`}>Upload my file</a>}
+          </section>
+        )}
 
         {/* The phone (Products and Setup phone, screen 28): the same five
             routes as rows you tap, free first. */}
@@ -131,7 +152,7 @@ export default async function SetupPage() {
         <ul className="hidden grid-cols-1 gap-3 md:grid md:grid-cols-2 xl:grid-cols-5">
           {routes.map((r) => (
             <li key={r.title} className={`flex flex-col gap-2 rounded-[16px] border-[1.5px] p-4 ${r.best ? "border-teal-700 bg-teal-50" : "border-neutral-200 bg-white"}`}>
-              {r.best && <span className="self-start rounded-full bg-white px-2.5 py-0.5 text-[12px] font-bold text-teal-800">Best for 200+ products</span>}
+              {r.badge && <span className="self-start rounded-full bg-white px-2.5 py-0.5 text-[12px] font-bold text-teal-800">{r.badge}</span>}
               <h3 className="font-heading text-[15.5px] font-bold leading-snug text-ink-heading">{r.title}</h3>
               <p className="flex-1 text-[13px] leading-relaxed text-neutral-700">{r.detail}</p>
               <div className="flex flex-col gap-2 border-t border-neutral-100 pt-2.5">
@@ -188,8 +209,27 @@ export default async function SetupPage() {
           </div>
 
           <div className="flex flex-col gap-4">
+            {holds && (
+              <section className={card} aria-labelledby="have">
+                <h3 id="have" className="font-heading text-[16px] font-bold text-ink-heading">What you have</h3>
+                <p className="flex justify-between gap-3 text-[13.5px]">
+                  <span>Smart Setup, products from photos</span>
+                  <strong>{access.smartLeft.toLocaleString("en-GB")} left</strong>
+                </p>
+                <p className="flex justify-between gap-3 text-[13.5px]">
+                  <span>Bulk Setup capacity</span>
+                  <strong>{access.bulkLeft > 0 ? `${access.bulkLeft.toLocaleString("en-GB")} products` : "None yet"}</strong>
+                </p>
+                {access.bulkUntil && (
+                  <p className="text-[12.5px] text-neutral-600">
+                    Use it by {new Date(access.bulkUntil).toLocaleDateString("en-GB", { timeZone: "Africa/Accra", day: "numeric", month: "short", year: "numeric" })}.
+                  </p>
+                )}
+                <p className="text-[12.5px] text-neutral-600">Pay from your Ascend Balance or directly by MoMo or card. Both give the same rights.</p>
+              </section>
+            )}
             <section className={card} aria-labelledby="packs">
-              <h3 id="packs" className="font-heading text-[16px] font-bold text-ink-heading">Bulk Setup packs</h3>
+              <h3 id="packs" className="font-heading text-[16px] font-bold text-ink-heading">{holds ? "More Bulk Setup, when you need it" : "Bulk Setup packs"}</h3>
               <ul className="flex flex-col divide-y divide-neutral-100 text-[13.5px]">
                 {access.packs.map((p) => (
                   <li key={p.sku} className="flex items-center justify-between gap-3 py-2">
@@ -209,23 +249,25 @@ export default async function SetupPage() {
                 You buy processing capacity, not a product limit. Imported products stay forever, and you can always add more by hand for free. Duplicates, skipped and failed rows never use capacity. Capacity lasts 90 days.
               </p>
             </section>
-            <section className={card} aria-labelledby="have">
-              <h3 id="have" className="font-heading text-[16px] font-bold text-ink-heading">What you have</h3>
-              <p className="flex justify-between gap-3 text-[13.5px]">
-                <span>Smart Setup, products from photos</span>
-                <strong>{access.smartLeft.toLocaleString("en-GB")} left</strong>
-              </p>
-              <p className="flex justify-between gap-3 text-[13.5px]">
-                <span>Bulk Setup capacity</span>
-                <strong>{access.bulkLeft > 0 ? `${access.bulkLeft.toLocaleString("en-GB")} products` : "None yet"}</strong>
-              </p>
-              {access.bulkUntil && (
-                <p className="text-[12.5px] text-neutral-600">
-                  Use it by {new Date(access.bulkUntil).toLocaleDateString("en-GB", { timeZone: "Africa/Accra", day: "numeric", month: "short", year: "numeric" })}.
+            {!holds && (
+              <section className={card} aria-labelledby="have">
+                <h3 id="have" className="font-heading text-[16px] font-bold text-ink-heading">What you have</h3>
+                <p className="flex justify-between gap-3 text-[13.5px]">
+                  <span>Smart Setup, products from photos</span>
+                  <strong>{access.smartLeft.toLocaleString("en-GB")} left</strong>
                 </p>
-              )}
-              <p className="text-[12.5px] text-neutral-600">Pay from your Ascend Balance or directly by MoMo or card. Both give the same rights.</p>
-            </section>
+                <p className="flex justify-between gap-3 text-[13.5px]">
+                  <span>Bulk Setup capacity</span>
+                  <strong>{access.bulkLeft > 0 ? `${access.bulkLeft.toLocaleString("en-GB")} products` : "None yet"}</strong>
+                </p>
+                {access.bulkUntil && (
+                  <p className="text-[12.5px] text-neutral-600">
+                    Use it by {new Date(access.bulkUntil).toLocaleDateString("en-GB", { timeZone: "Africa/Accra", day: "numeric", month: "short", year: "numeric" })}.
+                  </p>
+                )}
+                <p className="text-[12.5px] text-neutral-600">Pay from your Ascend Balance or directly by MoMo or card. Both give the same rights.</p>
+              </section>
+            )}
           </div>
         </div>
 
