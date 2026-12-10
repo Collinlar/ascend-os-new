@@ -247,10 +247,12 @@ export default async function AskPage({ params, searchParams }: { params: { sku:
                 online={online}
                 returnPath={`/billing/get/${offer.sku}`}
               />
-              <BalanceCard
-                b={{ available: d.balance.available, own: d.balance.own, sponsored: d.balance.sponsored, reserved: d.balance.reserved, sponsorUntil: d.balance.sponsor?.until ?? null }}
-                compact
-              />
+              {!liveQuote.paidBySponsor && (
+                <BalanceCard
+                  b={{ available: d.balance.available, own: d.balance.own, sponsored: d.balance.sponsored, reserved: d.balance.reserved, sponsorUntil: d.balance.sponsor?.until ?? null }}
+                  compact
+                />
+              )}
               <Card>
                 <WithdrawRequest businessId={workspace.businessId} requestId={r.id} />
               </Card>
