@@ -14,6 +14,8 @@ export interface PackagePart {
   durationDays: number | null;
   units: number | null;
   listAmount: number;
+  /** Named steps on a work part (0191). */
+  milestones: string[];
 }
 
 export interface PackageVersion {
@@ -50,6 +52,7 @@ export function toVersion(r: Record<string, unknown>, name: string): PackageVers
       durationDays: c.duration_days == null ? null : Number(c.duration_days),
       units: c.units == null ? null : Number(c.units),
       listAmount: Number(c.list_amount ?? 0),
+      milestones: Array.isArray(c.milestones) ? (c.milestones as unknown[]).map(String) : [],
     })),
     listAmount: Number(r.list_amount),
     floorAmount: Number(r.floor_amount),
@@ -77,7 +80,7 @@ export function floorFor(v: PackageVersion, includedList: number): number {
 }
 
 export function partSummary(p: PackagePart): string {
-  if (p.kind === "work") return "Work Ascend does";
+  if (p.kind === "work") return p.milestones.length ? `Work Ascend does, in ${p.milestones.length} steps` : "Work Ascend does";
   if (p.kind === "pack") return `${(p.units ?? 0).toLocaleString("en-GB")} units${p.durationDays ? `, use within ${p.durationDays} days` : ""}, from payment`;
   const term = p.durationDays === 365 ? "12 months" : `${p.durationDays} days`;
   return p.starts === "go_live" ? `${term} from the day the owner accepts the setup` : `${term} from payment`;

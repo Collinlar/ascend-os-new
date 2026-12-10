@@ -23,7 +23,11 @@ interface Part {
 }
 
 interface Body {
-  action?: "save_version" | "approve" | "retire" | "write_quote" | "write_change" | "refund_line";
+  action?: "save_version" | "approve" | "retire" | "write_quote" | "write_change" | "refund_line" | "tick_step" | "raise_blocker" | "clear_blocker";
+  milestoneId?: string;
+  done?: boolean;
+  blockerId?: string;
+  says?: string;
   lineId?: string;
   way?: string;
   reference?: string;
@@ -82,6 +86,11 @@ function said(message: string): [string, number] {
     [/package_needs_setup_request/, () => "A package with work is quoted on the business's setup request.", 422],
     [/package_below_floor/, () => `The lowest price for what is left is GHS ${money(tail(/package_below_floor: ([\d.]+)/))}.`, 422],
     [/package_above_list/, () => `The list price for what is left is GHS ${money(tail(/package_above_list: ([\d.]+)/))}. A package is never priced above it.`, 422],
+    [/package_step_invalid/, () => "Each step needs 2 to 60 characters, and no step twice.", 422],
+    [/step_not_found/, () => "We could not find that step. Refresh the page.", 404],
+    [/work_not_open/, () => "This work is done, accepted or cancelled, so its steps and blockers stay as they are.", 409],
+    [/say_what/, () => "Say what you are waiting for, in 8 to 200 characters. The owner reads it.", 422],
+    [/blocker_not_found/, () => "We could not find that. Refresh the page.", 404],
     [/refund_out_of_range/, () => `At most GHS ${money(tail(/refund_out_of_range: ([d.]+)/) || "0")} can still go back on this part.`, 422],
     [/reference_needed/, () => "Add the MoMo, bank or card reference Finance sent the money back with.", 422],
     [/say_why/, () => "Say why in a sentence, at least 8 characters. The owner reads it.", 422],
@@ -182,6 +191,15 @@ async function handlePOST(request: NextRequest) {
         note: text(body.note, 300),
         held_days: String(Number.isInteger(body.heldDays) ? body.heldDays : 7),
       });
+    case "tick_step":
+      if (!body.milestoneId) return NextResponse.json({ error: "Choose the step." }, { status: 422 });
+      return call("tick_package_milestone", { milestone_id: body.milestoneId, done: body.done !== false });
+    case "raise_blocker":
+      if (!body.orderId) return NextResponse.json({ error: "Choose the package." }, { status: 422 });
+      return call("raise_package_blocker", { order_id: body.orderId, line_id: body.lineId ?? "", says: text(body.says, 200) });
+    case "clear_blocker":
+      if (!body.blockerId) return NextResponse.json({ error: "Choose what was cleared." }, { status: 422 });
+      return call("clear_package_blocker", { blocker_id: body.blockerId });
     case "refund_line":
       if (!body.lineId) return NextResponse.json({ error: "Choose the part to refund." }, { status: 422 });
       return call("refund_package_line", {

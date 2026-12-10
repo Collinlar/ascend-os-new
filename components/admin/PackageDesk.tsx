@@ -44,6 +44,8 @@ export interface Row {
   label: string;
   amount: string;
   detail: string;
+  /** Steps on work, one per line (0191). */
+  steps: string;
 }
 
 export interface EditorStart {
@@ -51,7 +53,7 @@ export interface EditorStart {
   templateKey: string;
   name: string;
   description?: string;
-  parts: Array<{ kind: "pass" | "pack" | "work"; sku: string | null; starts: "payment" | "go_live"; quantity: number; label: string; listAmount: number; detail: string | null }>;
+  parts: Array<{ kind: "pass" | "pack" | "work"; sku: string | null; starts: "payment" | "go_live"; quantity: number; label: string; listAmount: number; detail: string | null; milestones?: string[] }>;
   floorAmount: number;
   startWithinDays: number;
   terms: string[];
@@ -74,10 +76,11 @@ export function PackageEditor({ saleable, start, newTemplate = false, label }: {
         starts: p.starts,
         quantity: String(p.quantity || 1),
         label: p.kind === "work" || !s || p.label !== s.name ? p.label : "",
+        steps: (p.milestones ?? []).join("\n"),
         amount: p.kind === "work" ? String(p.listAmount) : "",
         detail: p.detail ?? "",
       };
-    }) : [{ kind: "work", sku: "", starts: "payment", quantity: "1", label: "", amount: "", detail: "" }],
+    }) : [blankRow("work")],
   );
   const [floor, setFloor] = useState(start ? String(start.floorAmount) : "");
   const [within, setWithin] = useState(String(start?.startWithinDays ?? 60));
@@ -108,11 +111,7 @@ export function PackageEditor({ saleable, start, newTemplate = false, label }: {
           name,
           description,
           versionId: start?.versionId,
-          components: rows.map((x) =>
-            x.kind === "work"
-              ? { kind: "work", label: x.label, amount: Number(x.amount), detail: x.detail }
-              : { kind: x.kind, sku: x.sku, starts: x.starts, quantity: parseInt(x.quantity, 10) || 1, label: x.label, detail: x.detail },
-          ),
+          components: toComponents(rows),
           floorAmount: Number(floor),
           startWithinDays: parseInt(within, 10),
           terms: lines(terms),
@@ -397,12 +396,12 @@ export function listOf(rows: Row[], bySku: Map<string, Saleable>): number {
   }, 0);
 }
 
-export const blankRow = (kind: Row["kind"] = "pass"): Row => ({ kind, sku: "", starts: "payment", quantity: "1", label: "", amount: "", detail: "" });
+export const blankRow = (kind: Row["kind"] = "pass"): Row => ({ kind, sku: "", starts: "payment", quantity: "1", label: "", amount: "", detail: "", steps: "" });
 
 export function toComponents(rows: Row[]) {
   return rows.map((x) =>
     x.kind === "work"
-      ? { kind: "work", label: x.label, amount: Number(x.amount), detail: x.detail }
+      ? { kind: "work", label: x.label, amount: Number(x.amount), detail: x.detail, milestones: x.steps.split("\n").map((s) => s.trim()).filter(Boolean) }
       : { kind: x.kind, sku: x.sku, starts: x.starts, quantity: parseInt(x.quantity, 10) || 1, label: x.label, detail: x.detail },
   );
 }
@@ -469,6 +468,12 @@ function PartRows({ rows, setRows, saleable, goLive }: { rows: Row[]; setRows: (
               )}
               <input aria-label={`Part ${k + 1} detail`} value={row.detail} onChange={(e) => set(k, { detail: e.target.value })} maxLength={120} placeholder={row.kind === "work" ? "Up to 200 products from your Excel file" : "Leave empty to say when it starts"} className={input} />
             </div>
+            {row.kind === "work" && (
+              <label className="flex flex-col gap-1">
+                <span className="text-[12.5px] font-semibold text-ink">Steps the owner sees, one per line (up to 8, optional)</span>
+                <textarea aria-label={`Part ${k + 1} steps`} value={row.steps} onChange={(e) => set(k, { steps: e.target.value })} rows={3} placeholder={"Products imported\nPrices checked\nShop published"} className={`${input} py-2`} />
+              </label>
+            )}
             {rows.length > 1 && (
               <button type="button" onClick={() => setRows(rows.filter((_, i) => i !== k))} className={`${plain} self-start`}>
                 Take this part out
@@ -479,7 +484,7 @@ function PartRows({ rows, setRows, saleable, goLive }: { rows: Row[]; setRows: (
       })}
       <div className="flex flex-wrap items-center justify-between gap-2">
         {rows.length < 12 && (
-          <button type="button" onClick={() => setRows([...rows, { kind: "pass", sku: "", starts: "payment", quantity: "1", label: "", amount: "", detail: "" }])} className="tap min-h-[44px] text-[13px] font-semibold text-teal-700">
+          <button type="button" onClick={() => setRows([...rows, blankRow()])} className="tap min-h-[44px] text-[13px] font-semibold text-teal-700">
             Add a part
           </button>
         )}
@@ -655,5 +660,120 @@ export function PartRefund({ lineId, label, left, on, ended }: { lineId: string;
       </div>
       {error && <p role="alert" className="text-[12.5px] text-danger-ink">{error}</p>}
     </form>
+  );
+}
+
+/** A step on a package's work, ticked or unticked by Ascend (0191). */
+export function StepTick({ id, name, done, open }: { id: string; name: string; done: boolean; open: boolean }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <span className="flex flex-col">
+      <label className="flex min-h-[44px] items-center gap-2 text-[13px] text-ink">
+        <input
+          type="checkbox"
+          checked={done}
+          disabled={!open || busy}
+          onChange={async (e) => {
+            setBusy(true);
+            setError(null);
+            const r = await post({ action: "tick_step", milestoneId: id, done: e.target.checked });
+            setBusy(false);
+            if (!r.ok) return setError((r.data.error as string) ?? "That did not go through.");
+            router.refresh();
+          }}
+          className="h-5 w-5 accent-teal-700"
+        />
+        {name}
+      </label>
+      {error && <span role="alert" className="text-[12px] text-danger-ink">{error}</span>}
+    </span>
+  );
+}
+
+/** What the work waits for from the owner (0191). */
+export function BlockerForm({ orderId, work }: { orderId: string; work: Array<{ id: string; label: string }> }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [says, setSays] = useState("");
+  const [lineId, setLineId] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (!open) {
+    return (
+      <button type="button" onClick={() => setOpen(true)} className={plain}>
+        Waiting on the owner for something
+      </button>
+    );
+  }
+  return (
+    <form
+      className="flex flex-col gap-2 rounded-[12px] bg-neutral-50 p-3"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        setError(null);
+        const r = await post({ action: "raise_blocker", orderId, lineId, says });
+        setBusy(false);
+        if (!r.ok) return setError((r.data.error as string) ?? "That did not go through.");
+        setOpen(false);
+        setSays("");
+        router.refresh();
+      }}
+    >
+      <label className="flex flex-col gap-1">
+        <span className="text-[13px] font-bold text-ink">What you need from them, as they will read it</span>
+        <input value={says} onChange={(e) => setSays(e.target.value)} maxLength={200} placeholder="Your price list for the second shop" className={input} />
+      </label>
+      {work.length > 0 && (
+        <label className="flex flex-col gap-1">
+          <span className="text-[13px] font-bold text-ink">Which work it holds up</span>
+          <select value={lineId} onChange={(e) => setLineId(e.target.value)} className={input}>
+            <option value="">The package as a whole</option>
+            {work.map((w) => (
+              <option key={w.id} value={w.id}>
+                {w.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <button type="submit" disabled={busy} className={strong}>
+          {busy ? "Telling the owner" : "Show it to the owner"}
+        </button>
+        <button type="button" onClick={() => setOpen(false)} className={plain}>
+          Put it away
+        </button>
+      </div>
+      {error && <p role="alert" className="text-[12.5px] text-danger-ink">{error}</p>}
+    </form>
+  );
+}
+
+export function ClearBlocker({ id }: { id: string }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <span className="flex flex-col">
+      <button
+        type="button"
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true);
+          setError(null);
+          const r = await post({ action: "clear_blocker", blockerId: id });
+          setBusy(false);
+          if (!r.ok) return setError((r.data.error as string) ?? "That did not go through.");
+          router.refresh();
+        }}
+        className={plain}
+      >
+        {busy ? "Recording it" : "They sent it"}
+      </button>
+      {error && <span role="alert" className="text-[12px] text-danger-ink">{error}</span>}
+    </span>
   );
 }

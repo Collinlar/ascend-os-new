@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { currentAdmin } from "@/lib/auth/admin";
 import { supabaseServer } from "@/lib/supabase";
 import { EmptyState, PageHeader, PageShell, Panel } from "@/components/shell/Page";
-import { ChangeQuoter, PackageEditor, PartRefund, VersionAction, type Saleable } from "@/components/admin/PackageDesk";
+import { BlockerForm, ChangeQuoter, ClearBlocker, PackageEditor, PartRefund, StepTick, VersionAction, type Saleable } from "@/components/admin/PackageDesk";
 import { ghsText, partSummary, toVersion, type PackageVersion } from "@/lib/billing/packages";
 
 export const dynamic = "force-dynamic";
@@ -91,6 +91,14 @@ export default async function AdminPackages() {
   const { data: partRows } = paidPkgIds.length
     ? await db.from("package_line").select("id, order_id, package_order_id, kind, label, status, amount, refunded_amount, ended_at").in("package_order_id", paidPkgIds).order("created_at").order("line_no").limit(1000)
     : { data: [] as Array<Record<string, unknown>> };
+  // Steps and blockers (0191); none before it.
+  const lineIds = ((partRows ?? []) as Array<Record<string, unknown>>).map((l) => l.id as string);
+  const [stepRes, blockRes] = await Promise.all([
+    lineIds.length ? db.from("package_milestone").select("id, line_id, position, name, done_at").in("line_id", lineIds).order("position") : Promise.resolve({ data: [] as Array<Record<string, unknown>> }),
+    paidPkgIds.length ? db.from("package_blocker").select("id, package_order_id, line_id, says, started_at").in("package_order_id", paidPkgIds).is("cleared_at", null).order("started_at") : Promise.resolve({ data: [] as Array<Record<string, unknown>> }),
+  ]);
+  const stepsOf = (id: string) => ((stepRes.data ?? []) as Array<Record<string, unknown>>).filter((m) => m.line_id === id);
+  const blockersOf = (id: string) => ((blockRes.data ?? []) as Array<Record<string, unknown>>).filter((b) => b.package_order_id === id);
   const partsOf = (id: string) => ((partRows ?? []) as Array<Record<string, unknown>>).filter((l) => l.package_order_id === id);
   const PART_STATE: Record<string, string> = { waiting: "waiting to start", active: "on", to_do: "work to do", done: "done", cancelled: "cancelled" };
   const changeState = (c: Record<string, unknown>) => {
@@ -105,7 +113,7 @@ export default async function AdminPackages() {
     versionId: keepId ? v.id : undefined,
     templateKey: v.templateKey,
     name: v.name,
-    parts: v.parts.map((p) => ({ kind: p.kind, sku: p.sku, starts: p.starts, quantity: p.quantity, label: p.label, listAmount: p.listAmount, detail: p.detail })),
+    parts: v.parts.map((p) => ({ kind: p.kind, sku: p.sku, starts: p.starts, quantity: p.quantity, label: p.label, listAmount: p.listAmount, detail: p.detail, milestones: p.milestones })),
     floorAmount: v.floorAmount,
     startWithinDays: v.startWithinDays,
     terms: v.terms,
@@ -186,6 +194,13 @@ export default async function AdminPackages() {
                                   {l.order_id !== o.id ? ", an addition" : ""}
                                 </span>
                               </span>
+                              {stepsOf(l.id as string).length > 0 && (
+                                <span className="flex flex-col pl-1">
+                                  {stepsOf(l.id as string).map((m) => (
+                                    <StepTick key={m.id as string} id={m.id as string} name={m.name as string} done={!!m.done_at} open={canChange && l.status === "to_do"} />
+                                  ))}
+                                </span>
+                              )}
                               {canChange && !ord?.refunded_at && (
                                 <PartRefund
                                   lineId={l.id as string}
@@ -200,6 +215,25 @@ export default async function AdminPackages() {
                         })}
                       </ul>
                     </details>
+                  )}
+                  {blockersOf(o.id as string).length > 0 && (
+                    <ul className="flex flex-col gap-1 rounded-[10px] bg-gold-light px-3 py-2">
+                      <li className="text-[11px] font-bold uppercase tracking-[0.18em] text-gold-ink">Waiting on the owner</li>
+                      {blockersOf(o.id as string).map((b) => (
+                        <li key={b.id as string} className="flex flex-wrap items-center justify-between gap-2 text-[13px] text-ink">
+                          <span>
+                            {b.says as string} <span className="text-neutral-600">· since {day(b.started_at as string)}</span>
+                          </span>
+                          {canChange && <ClearBlocker id={b.id as string} />}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {canChange && !o.refunded_at && partsOf(o.id as string).some((l) => l.kind === "work" && l.status === "to_do") && (
+                    <BlockerForm
+                      orderId={o.id as string}
+                      work={partsOf(o.id as string).filter((l) => l.kind === "work" && l.status === "to_do").map((l) => ({ id: l.id as string, label: l.label as string }))}
+                    />
                   )}
                   {canChange && !o.refunded_at && v && (
                     <ChangeQuoter orderId={o.id as string} saleable={saleable} goLive={!accepted} ratio={v.floorAmount / v.listAmount} />

@@ -61,6 +61,24 @@ export default async function MyPackagePage({ params }: { params: { id: string }
           </span>
         </header>
 
+        {p.waiting.length > 0 && (
+          <Card className="border-gold bg-gold-light">
+            <h3 className="font-heading text-[16px] font-bold text-ink-heading">Ascend is waiting for this from you</h3>
+            <ul className="mt-2 flex flex-col gap-2">
+              {p.waiting.map((w, i) => (
+                <li key={i} className="flex flex-col">
+                  <span className="text-[14.5px] font-semibold text-ink">{w.says}</span>
+                  <span className="text-[12.5px] text-gold-ink">
+                    Since {dayLabel(w.since)}
+                    {w.part ? `, for ${w.part}` : ""}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-2 text-[13px] text-ink">Send it to your Ascend contact on WhatsApp. The work goes on as soon as it arrives.</p>
+          </Card>
+        )}
+
         {p.request?.readyAt && !p.request.deliveredAt && (
           <Card className="border-gold bg-gold-light">
             <h3 className="font-heading text-[16px] font-bold text-ink-heading">Ascend has finished your setup</h3>
@@ -136,6 +154,26 @@ export default async function MyPackagePage({ params }: { params: { id: string }
                     {x.addedAt ? `. Added on ${dayLabel(x.addedAt)}` : ""}
                   </span>
                   {x.refund && <span className="text-[13px] leading-snug text-ink">{x.refund}</span>}
+                  {x.steps.length > 0 && (
+                    <span className="mt-1 flex flex-col gap-0.5">
+                      <span className="text-[12px] font-semibold text-neutral-600">
+                        {x.steps.filter((s) => s.done).length} of {x.steps.length} steps done
+                      </span>
+                      <ul className="flex flex-col gap-0.5">
+                        {x.steps.map((s, i) => (
+                          <li key={i} className={`flex items-center gap-2 text-[13px] ${s.done ? "text-ink" : "text-neutral-600"}`}>
+                            <span aria-hidden="true" className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full ${s.done ? "bg-teal-700 text-white" : "border border-neutral-300"}`}>
+                              {s.done ? "✓" : ""}
+                            </span>
+                            <span>
+                              {s.name}
+                              <span className="sr-only">{s.done ? ", done" : ", not yet"}</span>
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </span>
+                  )}
                 </span>
                 {use && (
                   <Link href={use.href} className="tap inline-flex min-h-[44px] flex-none items-center self-start text-[13.5px] font-bold text-teal-700 hover:text-teal-800 sm:self-center">

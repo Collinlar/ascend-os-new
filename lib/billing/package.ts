@@ -26,6 +26,8 @@ export interface PackagePartView {
   addedAt: string | null;
   /** Money back on this part, in words (0189). */
   refund: string | null;
+  /** Steps of work, as Ascend ticks them (0191). */
+  steps: Array<{ name: string; done: boolean }>;
 }
 
 /** A part refund, for what was agreed (0189). */
@@ -79,6 +81,8 @@ export interface BusinessPackage {
   /** Paid additions, each with its own receipt (0188). */
   additions: Array<{ orderId: string; orderReference: string; title: string; amount: number; paidAt: string | null }>;
   refunds: PartRefundView[];
+  /** What the work is waiting for from the owner, oldest first (0191). */
+  waiting: Array<{ says: string; since: string; part: string | null }>;
   pending: PendingAddition[];
 }
 
@@ -150,6 +154,12 @@ export async function loadPackages(businessId: string, orderId?: string): Promis
     .in("line_id", rows.map((l) => l.id as string))
     .order("created_at")
     .then((r) => (r.error ? { data: [] as Array<Record<string, unknown>> } : r));
+  // Steps and blockers arrive with 0191; before it there are none.
+  const [stepRes, blockRes] = await Promise.all([
+    db.from("package_milestone").select("line_id, position, name, done_at").eq("business_id", businessId).in("line_id", rows.map((l) => l.id as string)).order("position").then((r) => (r.error ? { data: [] as Array<Record<string, unknown>> } : r)),
+    db.from("package_blocker").select("package_order_id, line_id, says, started_at").eq("business_id", businessId).is("cleared_at", null).order("started_at").then((r) => (r.error ? { data: [] as Array<Record<string, unknown>> } : r)),
+  ]);
+  const stepsOf = (id: string) => ((stepRes.data ?? []) as Array<Record<string, unknown>>).filter((m) => m.line_id === id).map((m) => ({ name: m.name as string, done: !!m.done_at }));
   const refundsOf = (id: string) => ((refundRows ?? []) as Array<Record<string, unknown>>).filter((x) => x.line_id === id);
   const HOW: Record<string, string> = { balance: "to your Ascend Balance", momo: "by MoMo", bank_transfer: "by bank transfer", card: "to your card" };
   const SENT: Record<string, string> = { balance: "Back to your Ascend Balance", momo: "Sent back by MoMo", bank_transfer: "Sent back by bank transfer", card: "Back to your card" };
@@ -194,7 +204,7 @@ export async function loadPackages(businessId: string, orderId?: string): Promis
     const packsOn: string[] = [];
     for (const l of mine) {
       const kind = l.kind as PackagePartView["kind"];
-      const base = { label: l.label as string, kind, productSetKey: (l.product_set_key as string) ?? null, capability: (l.capability as string) ?? null, amount: Number(l.amount ?? 0), addedAt: addedAt(l), refund: refundWords(l.id as string) };
+      const base = { label: l.label as string, kind, productSetKey: (l.product_set_key as string) ?? null, capability: (l.capability as string) ?? null, amount: Number(l.amount ?? 0), addedAt: addedAt(l), refund: refundWords(l.id as string), steps: stepsOf(l.id as string) };
       if (kind === "work" && l.status === "cancelled") {
         parts.push({ ...base, on: false, line: "Cancelled with a refund. Ascend will not do this part.", chip: "Cancelled", tone: "mute" });
       } else if (kind === "work") {
@@ -295,6 +305,9 @@ export async function loadPackages(businessId: string, orderId?: string): Promis
       packIds: packsOn,
       additions,
       refunds,
+      waiting: ((blockRes.data ?? []) as Array<Record<string, unknown>>)
+        .filter((b) => b.package_order_id === g)
+        .map((b) => ({ says: b.says as string, since: b.started_at as string, part: b.line_id ? ((mine.find((l) => l.id === b.line_id)?.label as string) ?? null) : null })),
       pending,
     });
   }
@@ -308,6 +321,7 @@ export function packageSummary(p: BusinessPackage): { line: string; chip: string
   const ready = p.parts.some((x) => x.chip === "Ready to check");
   if (p.refunded) return { line: `Refunded. ${on} part${on === 1 ? "" : "s"} still on.`, chip: "Refunded", tone: "mute" };
   if (ready) return { line: "Ascend has finished the setup. Check it and accept it to start the rest.", chip: "Ready to check", tone: "warn" };
+  if (p.waiting.length) return { line: `Ascend is waiting for ${p.waiting.length === 1 ? "one thing" : `${p.waiting.length} things`} from you.`, chip: "Waiting for you", tone: "warn" };
   if (p.pending.some((x) => !x.paying)) return { line: "Ascend sent an addition to your package. Check it, and pay when you are ready.", chip: "Addition waiting", tone: "warn" };
   if (p.settingUp) return { line: `Setup in progress. ${on} part${on === 1 ? "" : "s"} on${waiting ? `, ${waiting} start${waiting === 1 ? "s" : ""} when you accept the setup` : ""}.`, chip: "Being set up", tone: "info" };
   if (on === 0) return { line: "Every part has ended. Your records stay yours.", chip: "Ended", tone: "mute" };
