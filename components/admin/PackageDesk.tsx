@@ -246,6 +246,10 @@ export function PackageQuoter({
   const [at, setAt] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // 0196: a price past the discount limit goes to another person first.
+  const [needsApproval, setNeedsApproval] = useState(false);
+  const [reason, setReason] = useState("");
+  const [asked, setAsked] = useState<string | null>(null);
 
   const view = useMemo(() => {
     if (!v) return null;
@@ -264,6 +268,11 @@ export function PackageQuoter({
     );
   }
   const price = amount === "" ? view?.keptList ?? 0 : Number(amount);
+  const changePrice = (x: string) => {
+    setAmount(x);
+    setNeedsApproval(false);
+    setError(null);
+  };
   // Reports are made one place at a time, so only a report pass can cover some places.
   const placeable = places.length > 1 && !!v && v.parts.some((p) => p.kind === "pass" && !!p.productSetKey && REPORT_SETS.includes(p.productSetKey));
   const off = view && view.keptList > 0 ? Math.round((1 - price / view.keptList) * 100) : 0;
@@ -276,8 +285,7 @@ export function PackageQuoter({
         if (!view) return;
         setBusy(true);
         setError(null);
-        const r = await post({
-          action: "write_quote",
+        const quote = {
           requestId,
           businessId,
           versionId,
@@ -289,9 +297,17 @@ export function PackageQuoter({
           estimate,
           heldDays: parseInt(held_, 10),
           ...(placeable && at.length > 0 && at.length < places.length ? { places: at } : {}),
-        });
+        };
+        const r = await post(needsApproval ? { action: "ask_approval", ...quote, reason } : { action: "write_quote", ...quote });
         setBusy(false);
-        if (!r.ok) return setError((r.data.error as string) ?? "That did not go through.");
+        if (!r.ok) {
+          if (r.data.needsApproval === true) setNeedsApproval(true);
+          return setError((r.data.error as string) ?? "That did not go through.");
+        }
+        if (needsApproval) {
+          setAsked((r.data.row as { reference?: string } | undefined)?.reference ?? "");
+          return router.refresh();
+        }
         router.refresh();
       }}
     >
@@ -303,6 +319,7 @@ export function PackageQuoter({
             setVersionId(e.target.value);
             setLeave([]);
             setAmount("");
+            setNeedsApproval(false);
           }}
           className={input}
         >
@@ -372,7 +389,7 @@ export function PackageQuoter({
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1fr]">
           <label className="flex flex-col gap-1">
             <span className="text-[13px] font-bold text-ink">Price for this business, GHS</span>
-            <input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" placeholder={String(view.keptList)} className={input} />
+            <input value={amount} onChange={(e) => changePrice(e.target.value)} inputMode="decimal" placeholder={String(view.keptList)} className={input} />
           </label>
           <p className="self-end text-[12.5px] leading-[1.5] text-neutral-600">
             List {ghsText(view.keptList)} · lowest {ghsText(view.floor)}
@@ -405,10 +422,25 @@ export function PackageQuoter({
         <span className="text-[13px] font-bold text-ink">What the owner provides, one per line</span>
         <textarea value={provides} onChange={(e) => setProvides(e.target.value)} rows={2} placeholder="Prices for every product" className={`${input} py-2`} />
       </label>
+      {asked !== null ? (
+        <p role="status" className="rounded-[10px] bg-white px-3 py-2 text-[13px] text-ink">
+          Request {asked} is waiting on the Packages page. The owner sees nothing until it is approved.
+        </p>
+      ) : needsApproval ? (
+        <label className="flex flex-col gap-1">
+          <span className="text-[13px] font-bold text-ink">Why this price</span>
+          <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={2} maxLength={300} placeholder="Owner leads the Kejetia traders' association and will bring others" className={`${input} py-2`} />
+          <span className="text-[12px] text-neutral-600">Change the price to send it now, or ask with your reason. The owner sees nothing until it is approved.</span>
+        </label>
+      ) : null}
       <div className="flex flex-wrap gap-2">
-        <button type="submit" disabled={busy || !view || view.keptList <= 0} className={strong}>
-          {busy ? "Sending the quote" : requote ? "Replace the quote" : "Send the package quote to the owner"}
-        </button>
+        {asked === null && (
+          <button type="submit" disabled={busy || !view || view.keptList <= 0} className={strong}>
+            {needsApproval
+              ? busy ? "Asking for approval" : "Ask for approval"
+              : busy ? "Sending the quote" : requote ? "Replace the quote" : "Send the package quote to the owner"}
+          </button>
+        )}
         <button type="button" onClick={() => setOpen(false)} className={plain}>
           Put it away
         </button>
@@ -1138,5 +1170,92 @@ export function WithdrawProspect({ id }: { id: string }) {
       </div>
       {error && <p role="alert" className="text-[12.5px] text-danger-ink">{error}</p>}
     </form>
+  );
+}
+
+/** How far below the list price a quote may go before another person approves it (0196). Collins sets it. */
+export function PolicyForm({ current }: { current: number | null }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [pct, setPct] = useState(current === null ? "" : String(current));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (!open) return <button type="button" onClick={() => setOpen(true)} className={quiet}>Change the limit</button>;
+  return (
+    <form
+      className="flex flex-col gap-2"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        setError(null);
+        const r = await post({ action: "set_policy", limitPct: pct.trim() === "" ? null : Number(pct) });
+        setBusy(false);
+        if (!r.ok) return setError((r.data.error as string) ?? "That did not go through.");
+        setOpen(false);
+        router.refresh();
+      }}
+    >
+      <label className="flex flex-col gap-1">
+        <span className="text-[13px] font-bold text-ink">Approval needed for quotes more than this % below the list price</span>
+        <input value={pct} onChange={(e) => setPct(e.target.value)} inputMode="decimal" placeholder="Empty means no approval is needed" className={input} />
+      </label>
+      <div className="flex flex-wrap gap-2">
+        <button type="submit" disabled={busy} className={strong}>{busy ? "Saving the limit" : "Save this limit"}</button>
+        <button type="button" onClick={() => setOpen(false)} className={plain}>Keep it as it is</button>
+      </div>
+      {error && <p role="alert" className="text-[12.5px] text-danger-ink">{error}</p>}
+    </form>
+  );
+}
+
+/** An admin who did not ask approves a deeper quote, or declines it with words the asker reads (0196). */
+export function ApprovalDecision({ id }: { id: string }) {
+  const router = useRouter();
+  const [answer, setAnswer] = useState("");
+  const [busy, setBusy] = useState<"yes" | "no" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const decide = async (approve: boolean) => {
+    setBusy(approve ? "yes" : "no");
+    setError(null);
+    const r = await post({ action: "decide_approval", approvalId: id, approve, answer });
+    setBusy(null);
+    if (!r.ok) return setError((r.data.error as string) ?? "That did not go through.");
+    router.refresh();
+  };
+  return (
+    <div className="flex flex-col gap-2">
+      <input value={answer} onChange={(e) => setAnswer(e.target.value)} maxLength={300} placeholder="Your answer, needed to decline" className={input} />
+      <div className="flex flex-wrap gap-2">
+        <button type="button" disabled={busy !== null} onClick={() => decide(true)} className={strong}>{busy === "yes" ? "Sending the quote" : "Approve and send to the owner"}</button>
+        <button type="button" disabled={busy !== null} onClick={() => decide(false)} className={quiet}>{busy === "no" ? "Declining it" : "Decline it"}</button>
+      </div>
+      {error && <p role="alert" className="text-[12.5px] text-danger-ink">{error}</p>}
+    </div>
+  );
+}
+
+export function WithdrawApproval({ id }: { id: string }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <>
+      <button
+        type="button"
+        disabled={busy}
+        className={plain}
+        onClick={async () => {
+          setBusy(true);
+          setError(null);
+          const r = await post({ action: "withdraw_approval", approvalId: id });
+          setBusy(false);
+          if (!r.ok) return setError((r.data.error as string) ?? "That did not go through.");
+          router.refresh();
+        }}
+      >
+        {busy ? "Withdrawing it" : "Withdraw my request"}
+      </button>
+      {error && <p role="alert" className="text-[12.5px] text-danger-ink">{error}</p>}
+    </>
   );
 }

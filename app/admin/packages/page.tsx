@@ -5,6 +5,7 @@ import { supabaseServer } from "@/lib/supabase";
 import { EmptyState, PageHeader, PageShell, Panel } from "@/components/shell/Page";
 import { versionPerformance, type PerfOrder, type PerfQuote } from "@/lib/billing/package-performance";
 import { ProspectForm, WithdrawProspect } from "@/components/admin/PackageDesk";
+import { ApprovalDecision, PolicyForm, WithdrawApproval } from "@/components/admin/PackageDesk";
 import { BlockerForm, ChangeQuoter, ClearBlocker, CostForm, PackageEditor, PartRefund, StepTick, VersionAction, VoidCost, costKindLabel, type Saleable } from "@/components/admin/PackageDesk";
 import { ghsText, partSummary, toVersion, type PackageVersion } from "@/lib/billing/packages";
 
@@ -20,7 +21,7 @@ const PACK_KEYS = ["smart_setup", "whatsapp_sends", "sms_sends", "report_run", "
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { timeZone: "Africa/Accra", day: "numeric", month: "short", year: "numeric" });
 
 export default async function AdminPackages() {
-  const admin = await currentAdmin();
+  const admin = await currentAdmin({ sales: true });
   if (!admin) notFound();
   const db = supabaseServer();
   const [templates, versions, entries, quotes, admins] = await Promise.all([
@@ -92,6 +93,20 @@ export default async function AdminPackages() {
   const setups = ((setupRes.data ?? []) as Array<{ sku: string; name: string }>);
   const quotable = all.filter((v) => v.status === "approved");
   const canChange = admin.role === "admin";
+  // A sales person (0196) drafts, quotes and prepares links; approving, paid packages, costs and margins are an admin's.
+  const canSell = canChange || admin.role === "sales";
+
+  // The discount limit and requests waiting for approval (0196); none before it.
+  const [policyRes, approvalRes] = await Promise.all([
+    db.from("package_policy").select("approval_above_pct").maybeSingle().then((r) => (r.error ? { data: null, missing: true } : { data: r.data, missing: false })),
+    db.from("package_approval_request")
+      .select("id, reference, status, amount, list_amount, discount_pct, limit_pct, reason, answer, requested_by, requested_at, decided_at, business:business_id(id, name), version:version_id(template_key, version), asker:requested_by(full_name), decider:decided_by(full_name), quote:quote_id(reference)")
+      .order("requested_at", { ascending: false })
+      .limit(30)
+      .then((r) => (r.error ? { data: null } : r)),
+  ]);
+  const limitPct = policyRes.data?.approval_above_pct === null || policyRes.data?.approval_above_pct === undefined ? null : Number(policyRes.data.approval_above_pct);
+  const approvals = (approvalRes.data ?? null) as Array<Record<string, unknown>> | null;
   const tpl = (templates.data ?? []) as Array<{ key: string; name: string; description: string | null }>;
 
   // Paid packages, newest first, with what was added to each (0188).
@@ -169,7 +184,60 @@ export default async function AdminPackages() {
         intro="Business solutions Ascend prepares for one business at a time. Build a package from what Ascend sells today, approve it once, then quote it on the setup desk. Every part switches on by itself when the owner pays; nobody grants anything by hand."
       />
       <div className="flex flex-col gap-4">
-        {canChange && (
+        {approvals && (
+          <Panel>
+            <div className="flex flex-col gap-2 px-5 py-4">
+              <h2 className="font-heading text-base font-bold text-ink-heading">Discounts that need approval</h2>
+              <p className="text-[13px] text-ink">
+                {limitPct === null
+                  ? "No limit is set, so any quote down to the lowest price goes straight to the owner."
+                  : `A quote more than ${limitPct}% below the list price waits for another person's approval before the owner sees it.`}
+              </p>
+              <p className="text-[12.5px] text-neutral-600">
+                {twoAdmins
+                  ? "Nobody approves their own request."
+                  : "While you are the only admin, your own quotes past the limit go straight through and are logged for review. A sales person's always wait for you."}
+              </p>
+              {canChange && <PolicyForm current={limitPct} />}
+            </div>
+            {approvals.length > 0 && (
+              <ul className="flex flex-col">
+                {approvals.map((a) => {
+                  const b = a.business as { id: string; name: string } | null;
+                  const ver = a.version as { template_key: string; version: number } | null;
+                  const who = (a.asker as { full_name: string | null } | null)?.full_name ?? "Ascend staff";
+                  const decider = (a.decider as { full_name: string | null } | null)?.full_name ?? "Ascend staff";
+                  const waiting = a.status === "waiting";
+                  const mine = a.requested_by === admin.personId;
+                  const state = waiting
+                    ? `Asked ${day(a.requested_at as string)}, waiting`
+                    : a.status === "approved"
+                      ? `Approved by ${decider} ${day(a.decided_at as string)}, quote ${(a.quote as { reference: string } | null)?.reference ?? "sent"}`
+                      : a.status === "declined"
+                        ? `Declined by ${decider}: ${a.answer as string}`
+                        : "Withdrawn";
+                  return (
+                    <li key={a.id as string} className="flex flex-col gap-1 border-t border-neutral-100 px-5 py-3">
+                      <span className="flex flex-wrap items-baseline justify-between gap-x-3 text-[13.5px]">
+                        <span className="font-semibold text-ink">{b?.name ?? "A business"}</span>
+                        <span className="num text-ink">{ghsText(Number(a.amount))} <span className="text-neutral-500">of {ghsText(Number(a.list_amount))}, {Number(a.discount_pct)}% off</span></span>
+                      </span>
+                      <span className="text-[12.5px] text-neutral-600">
+                        {a.reference as string} · {names.get(ver?.template_key ?? "") ?? "A package"}, version {ver?.version ?? ""} · asked by {who} · {state}
+                      </span>
+                      <span className="text-[13px] text-ink">&ldquo;{a.reason as string}&rdquo;</span>
+                      {waiting && canChange && !mine && <ApprovalDecision id={a.id as string} />}
+                      {waiting && mine && <WithdrawApproval id={a.id as string} />}
+                      {waiting && canChange && mine && <span className="text-[12.5px] text-neutral-600">You asked, so another admin decides.</span>}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </Panel>
+        )}
+
+        {canSell && (
           <Panel>
             <div className="flex flex-col gap-2 px-5 py-4">
               <h2 className="font-heading text-base font-bold text-ink-heading">A new package</h2>
@@ -186,7 +254,7 @@ export default async function AdminPackages() {
             <div className="flex flex-col gap-2 px-5 py-4">
               <h2 className="font-heading text-base font-bold text-ink-heading">For businesses not on Ascend yet</h2>
               <p className="text-[12.5px] text-neutral-600">Agree a package with an owner before they sign up. They open the link on their WhatsApp, sign up with that number, and the quote is waiting in their new business.</p>
-              {canChange && <ProspectForm versions={quotable} setups={setups} />}
+              {canSell && <ProspectForm versions={quotable} setups={setups} />}
             </div>
             {prospects.length > 0 && (
               <ul className="flex flex-col">
@@ -221,6 +289,7 @@ export default async function AdminPackages() {
           </Panel>
         )}
 
+        {canChange && (
         <Panel>
           <h2 className="px-5 pb-1 pt-4 font-heading text-base font-bold text-ink-heading">
             Paid packages {paid.length > 0 && <span className="text-neutral-500">({paid.length})</span>}
@@ -369,6 +438,7 @@ export default async function AdminPackages() {
             })
           )}
         </Panel>
+        )}
 
         {tpl.length === 0 ? (
           <EmptyState title="No packages yet." detail="Draft one above. It is quoted on the setup desk once approved." />
@@ -449,7 +519,7 @@ export default async function AdminPackages() {
                               {s.averageDeliveryDays === null ? "None accepted yet" : `${Math.round(s.averageDeliveryDays * 10) / 10} days, ${s.delivered} accepted`}
                             </dd>
                           </div>
-                          {s.paid > 0 && (
+                          {canChange && s.paid > 0 && (
                             <>
                               <div>
                                 <dt className="text-neutral-600">Kept</dt>
@@ -476,9 +546,11 @@ export default async function AdminPackages() {
                         </dl>
                       )}
                       {v.terms.length > 0 && <span className="text-[12px] text-neutral-600">Terms: {v.terms.join(" · ")}</span>}
-                      {canChange && v.status === "draft" && (
+                      {canSell && v.status === "draft" && (
                         <div className="flex flex-col gap-2">
-                          {twoAdmins && v.draftedBy === admin.personId ? (
+                          {!canChange ? (
+                            <span className="text-[12.5px] text-neutral-600">An admin approves this draft before it can be quoted.</span>
+                          ) : twoAdmins && v.draftedBy === admin.personId ? (
                             <span className="text-[12.5px] text-neutral-600">You drafted this, so another admin approves it.</span>
                           ) : (
                             <VersionAction
@@ -491,17 +563,17 @@ export default async function AdminPackages() {
                           <PackageEditor saleable={saleable} start={startFrom(v, true)} label="Change this draft" />
                         </div>
                       )}
-                      {canChange && v.status === "approved" && (
+                      {canSell && v.status === "approved" && (
                         <div className="flex flex-col gap-2">
                           {!draft && <PackageEditor saleable={saleable} start={startFrom(v, false)} label="Make a new draft from it" />}
-                          <VersionAction versionId={v.id} action="retire" label="Stop quoting it" warn="Nothing already sold changes. It can no longer be quoted until a new version is approved." />
+                          {canChange && <VersionAction versionId={v.id} action="retire" label="Stop quoting it" warn="Nothing already sold changes. It can no longer be quoted until a new version is approved." />}
                         </div>
                       )}
                     </div>
                   );
                 })}
-                {canChange && !latest && <div className="px-5 pb-4"><PackageEditor saleable={saleable} start={{ templateKey: t.key, name: t.name, parts: [], floorAmount: 0, startWithinDays: 60, terms: [] }} label="Draft a version" /></div>}
-                {canChange && latest?.status === "retired" && (
+                {canSell && !latest && <div className="px-5 pb-4"><PackageEditor saleable={saleable} start={{ templateKey: t.key, name: t.name, parts: [], floorAmount: 0, startWithinDays: 60, terms: [] }} label="Draft a version" /></div>}
+                {canSell && latest?.status === "retired" && (
                   <div className="border-t border-neutral-100 px-5 py-3">
                     <PackageEditor saleable={saleable} start={startFrom(latest, false)} label="Make a new draft from the last version" />
                   </div>

@@ -57,7 +57,7 @@ function Answers({ r }: { r: Row }) {
 }
 
 export default async function AdminSetup() {
-  const admin = await currentAdmin();
+  const admin = await currentAdmin({ sales: true });
   if (!admin) notFound();
   const db = supabaseServer();
   const since = new Date(Date.now() - 30 * DAY).toISOString();
@@ -115,7 +115,7 @@ export default async function AdminSetup() {
       .filter((x) => !partnerPeople.has(x.person_id as string))
       .map((x) => ({
         id: x.person_id as string,
-        name: `${(x.person as { full_name: string | null } | null)?.full_name ?? "Ascend staff"}${x.role === "moderator" ? "" : " (admin)"}`,
+        name: `${(x.person as { full_name: string | null } | null)?.full_name ?? "Ascend staff"}${x.role === "admin" ? " (admin)" : x.role === "sales" ? " (sales)" : ""}`,
       })),
     ...(partnerRows.error ? [] : ((partnerRows.data ?? []) as Array<{ person_id: string; agent_code: string; display_name: string; territory: string }>)).map((x) => ({
       id: x.person_id,
@@ -177,6 +177,8 @@ export default async function AdminSetup() {
   const toQuote = openRows.filter((r) => r.status === "new");
   const quoted = openRows.filter((r) => r.status === "quoted");
   const canChange = admin.role === "admin";
+  // A sales person (0196) quotes packages; everything else here is an admin's.
+  const canSell = canChange || admin.role === "sales";
 
   const head = (r: Row) => (
     <span className="flex flex-wrap items-baseline gap-x-2">
@@ -199,7 +201,7 @@ export default async function AdminSetup() {
           <h2 className="px-5 pb-1 pt-4 font-heading text-base font-bold text-ink-heading">
             Waiting for a quote {toQuote.length > 0 && <span className="text-neutral-500">({toQuote.length})</span>}
           </h2>
-          {!canChange && <p className="px-5 pb-2 text-[12.5px] text-neutral-600">Only a platform admin can quote or decline.</p>}
+          {!canSell && <p className="px-5 pb-2 text-[12.5px] text-neutral-600">Only a platform admin can quote or decline.</p>}
           {toQuote.length === 0 ? (
             <p className="border-t border-neutral-100 px-5 py-4 text-sm text-neutral-600">No one is waiting for a quote.</p>
           ) : (
@@ -212,11 +214,11 @@ export default async function AdminSetup() {
                   {r.offerAmount > 0 ? ` · usually around ${ghs(r.offerAmount)}` : " · priced by quote"}
                 </span>
                 <Answers r={r} />
-                {canChange && (
+                {canSell && (
                   <div className="mt-1 flex flex-col gap-2">
-                    <QuoteWriter requestId={r.id} firstLine={{ label: r.offerName, amount: r.offerAmount }} />
+                    {canChange && <QuoteWriter requestId={r.id} firstLine={{ label: r.offerName, amount: r.offerAmount }} />}
                     <PackageQuoter requestId={r.id} businessId={r.businessId} versions={packages} held={holdings.get(r.businessId) ?? {}} places={placesOf.get(r.businessId) ?? []} />
-                    <DeclineRequest requestId={r.id} />
+                    {canChange && <DeclineRequest requestId={r.id} />}
                   </div>
                 )}
               </div>
@@ -240,11 +242,11 @@ export default async function AdminSetup() {
                     {r.quote ? `${r.quote.reference} · ${ghs(r.quote.amount)} · ${lapsed ? `lapsed ${day(r.quote.heldUntil)}` : `held until ${day(r.quote.heldUntil)}`}` : "No quote found"}
                   </span>
                   <Answers r={r} />
-                  {canChange && (
+                  {canSell && (
                     <div className="mt-1 flex flex-col gap-2">
-                      <QuoteWriter requestId={r.id} firstLine={{ label: r.offerName, amount: r.quote?.amount ?? r.offerAmount }} requote />
+                      {canChange && <QuoteWriter requestId={r.id} firstLine={{ label: r.offerName, amount: r.quote?.amount ?? r.offerAmount }} requote />}
                       <PackageQuoter requestId={r.id} businessId={r.businessId} versions={packages} held={holdings.get(r.businessId) ?? {}} places={placesOf.get(r.businessId) ?? []} requote />
-                      <DeclineRequest requestId={r.id} />
+                      {canChange && <DeclineRequest requestId={r.id} />}
                     </div>
                   )}
                 </div>

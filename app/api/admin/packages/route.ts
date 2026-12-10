@@ -36,7 +36,11 @@ interface Body {
   recordsNow?: string;
   openDays?: number;
   prospectId?: string;
-  action?: "save_version" | "approve" | "retire" | "write_quote" | "write_change" | "refund_line" | "tick_step" | "raise_blocker" | "clear_blocker" | "record_cost" | "void_cost" | "create_prospect" | "withdraw_prospect";
+  action?: "save_version" | "approve" | "retire" | "write_quote" | "write_change" | "refund_line" | "tick_step" | "raise_blocker" | "clear_blocker" | "record_cost" | "void_cost" | "create_prospect" | "withdraw_prospect" | "ask_approval" | "decide_approval" | "withdraw_approval" | "set_policy";
+  approvalId?: string;
+  approve?: boolean;
+  answer?: string;
+  limitPct?: number | string | null;
   costId?: string;
   kind?: string;
   what?: string;
@@ -112,6 +116,18 @@ function said(message: string): [string, number] {
     [/package_prospect_wants_check/, () => "Tick at least one thing they want ready.", 422],
     [/package_prospect_[a-z_]*check/, () => "Check the details: the business and owner's names need 2 to 80 characters, the city 2 to 60.", 422],
     [/Could not find the function public\.(create|withdraw)_package_prospect/, () => "Prospects need the database update 0194.", 409],
+    [/package_needs_approval_prospect/, () => `Links more than ${tail(/package_needs_approval_prospect: ([d.]+)/)}% below the list price are prepared by an admin. Ask one, or quote it on their setup request once they sign up.`, 409],
+    [/package_needs_approval/, () => {
+      const [pct, limit] = tail(/package_needs_approval: ([d.|]+)/).split("|");
+      return `This is ${pct}% below the list price. Quotes more than ${limit}% below need another person's approval before the owner sees them. Say why and ask.`;
+    }, 409],
+    [/package_no_approval_needed/, () => "This price is within the limit, so it needs no approval. Send it to the owner.", 409],
+    [/approval_already_waiting/, () => "This business already has a request waiting for approval. Wait for the answer, or withdraw it.", 409],
+    [/approval_own_request/, () => "You asked for this one, so another admin decides it.", 409],
+    [/approval_not_waiting/, () => "This request was decided or withdrawn already. Refresh the page.", 409],
+    [/approval_not_found/, () => "We could not find that request. Refresh the page.", 404],
+    [/policy_pct_out_of_range/, () => "The limit is a percentage from 0 to 100, or empty for no limit.", 422],
+    [/Could not find the function public.(ask|decide|withdraw)_package_approval|Could not find the function public.set_package_policy/, () => "Approvals need the database update 0196.", 409],
     [/package_places_one_place/, () => "This business has one place, so the package covers it whole.", 422],
     [/package_places_invalid/, () => "One of those places is not an open place of this business. Refresh the page.", 422],
     [/package_places_nothing/, () => "Only reports can cover some places, and this package has no report pass. Untick the places.", 422],
@@ -153,6 +169,24 @@ function said(message: string): [string, number] {
   return hit ? [hit[1](), hit[2]] : ["That did not go through. Try again in a moment.", 500];
 }
 
+/** A package quote on a setup request, as write_package_quote(_at) and ask_package_approval take it. */
+function quoteParams(body: Body) {
+  return {
+    ...(Array.isArray(body.places) && body.places.length > 0 ? { places: body.places.filter((x): x is string => typeof x === "string").slice(0, 20) } : {}),
+    business_id: body.businessId,
+    version_id: body.versionId,
+    setup_request_id: body.requestId,
+    amount: String(Number(body.amount)),
+    leave_out: (Array.isArray(body.leaveOut) ? body.leaveOut : []).filter((n) => Number.isInteger(n) && n > 0 && n <= 12),
+    title: text(body.title, 80),
+    included: strings(body.included, 12),
+    excluded: strings(body.excluded, 12),
+    owner_provides: strings(body.ownerProvides, 8),
+    estimate: text(body.estimate, 120),
+    held_days: String(Number.isInteger(body.heldDays) ? body.heldDays : 7),
+  };
+}
+
 function parts(x: unknown) {
   return (Array.isArray(x) ? (x as Part[]) : []).slice(0, 12).map((p) =>
     p.kind === "work"
@@ -164,21 +198,26 @@ function parts(x: unknown) {
 }
 
 async function handlePOST(request: NextRequest) {
-  const admin = await currentAdmin();
-  if (!admin) return NextResponse.json({ error: "Not found." }, { status: 404 });
-  if (admin.role !== "admin") return NextResponse.json({ error: "Only a platform admin can change packages or quote them." }, { status: 403 });
-  let body: Body;
+  let body0: Body;
   try {
-    body = await request.json();
+    body0 = await request.json();
   } catch {
     return NextResponse.json({ error: "That did not go through." }, { status: 400 });
+  }
+  const body = body0;
+  const admin = await currentAdmin({ sales: true });
+  if (!admin) return NextResponse.json({ error: "Not found." }, { status: 404 });
+  // A sales person (0196) drafts, quotes, prepares links and asks for approval; the rest is an admin's.
+  const SALES = ["save_version", "write_quote", "create_prospect", "ask_approval", "withdraw_approval"];
+  if (admin.role !== "admin" && !(admin.role === "sales" && SALES.includes(body0.action ?? ""))) {
+    return NextResponse.json({ error: "Only a platform admin can do this." }, { status: 403 });
   }
   const db = supabaseServer();
   const call = async (fn: string, p: Record<string, unknown>) => {
     const { data, error } = await db.rpc(fn, { p: { admin_person_id: admin.personId, ...p } });
     if (error) {
       const [message, status] = said(error.message);
-      return NextResponse.json({ error: message }, { status });
+      return NextResponse.json({ error: message, needsApproval: /package_needs_approval:/.test(error.message) }, { status });
     }
     return NextResponse.json({ done: true, row: data });
   };
@@ -231,23 +270,25 @@ async function handlePOST(request: NextRequest) {
     case "withdraw_prospect":
       if (!body.prospectId) return NextResponse.json({ error: "Choose the link." }, { status: 422 });
       return call("withdraw_package_prospect", { prospect_id: body.prospectId, reason: text(body.reason, 300) });
+    case "ask_approval":
+      if (!body.versionId || !body.businessId || !body.requestId) return NextResponse.json({ error: "Choose a package for this request." }, { status: 422 });
+      return call("ask_package_approval", { ...quoteParams(body), reason: text(body.reason, 300) });
+    case "decide_approval":
+      if (!body.approvalId) return NextResponse.json({ error: "We could not tell which request." }, { status: 422 });
+      return call("decide_package_approval", { request_id: body.approvalId, approve: body.approve === true, answer: text(body.answer, 300) });
+    case "withdraw_approval":
+      if (!body.approvalId) return NextResponse.json({ error: "We could not tell which request." }, { status: 422 });
+      return call("withdraw_package_approval", { request_id: body.approvalId });
+    case "set_policy": {
+      const raw = body.limitPct;
+      const pct = raw === null || raw === undefined || raw === "" ? "" : String(Number(raw));
+      if (pct !== "" && !Number.isFinite(Number(pct))) return NextResponse.json({ error: "The limit is a percentage from 0 to 100, or empty for no limit." }, { status: 422 });
+      return call("set_package_policy", { approval_above_pct: pct });
+    }
     case "write_quote":
       if (!body.versionId || !body.businessId || !body.requestId) return NextResponse.json({ error: "Choose a package for this request." }, { status: 422 });
       // With places, 0193's write_package_quote_at; without, as before.
-      return call(Array.isArray(body.places) && body.places.length > 0 ? "write_package_quote_at" : "write_package_quote", {
-        ...(Array.isArray(body.places) && body.places.length > 0 ? { places: body.places.filter((x): x is string => typeof x === "string").slice(0, 20) } : {}),
-        business_id: body.businessId,
-        version_id: body.versionId,
-        setup_request_id: body.requestId,
-        amount: String(Number(body.amount)),
-        leave_out: (Array.isArray(body.leaveOut) ? body.leaveOut : []).filter((n) => Number.isInteger(n) && n > 0 && n <= 12),
-        title: text(body.title, 80),
-        included: strings(body.included, 12),
-        excluded: strings(body.excluded, 12),
-        owner_provides: strings(body.ownerProvides, 8),
-        estimate: text(body.estimate, 120),
-        held_days: String(Number.isInteger(body.heldDays) ? body.heldDays : 7),
-      });
+      return call(Array.isArray(body.places) && body.places.length > 0 ? "write_package_quote_at" : "write_package_quote", quoteParams(body));
     case "write_change":
       if (!body.orderId) return NextResponse.json({ error: "Choose the package to add to." }, { status: 422 });
       return call("write_change_quote", {

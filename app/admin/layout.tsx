@@ -24,10 +24,12 @@ const ITEMS: ControlNavItem[] = [
 ];
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
-  const admin = await currentAdmin().catch(() => null);
+  const admin = await currentAdmin({ sales: true }).catch(() => null);
   if (!admin) notFound();
+  // A sales person (0196) sees only where they quote.
+  const items = admin.role === "sales" ? ITEMS.filter((i) => i.href === "/admin/setup" || i.href === "/admin/packages") : ITEMS;
   return (
-    <ControlShell items={ITEMS} who={`${admin.name} · ${admin.role}`}>
+    <ControlShell items={items} who={`${admin.name} · ${admin.role}`}>
       {children}
     </ControlShell>
   );

@@ -77,7 +77,7 @@ async function evaluate(
   }
 
   if (policy.kind === "admin") {
-    const admin = personId ? await currentAdmin() : null;
+    const admin = personId ? await currentAdmin({ sales: policy.sales === true }) : null;
     const outcome: Outcome = admin
       ? { decision: "allow", reason: null, required: { permission: ["platform.admin"] } }
       : { decision: refuse, reason: "not_a_platform_admin", required: { permission: ["platform.admin"] } };

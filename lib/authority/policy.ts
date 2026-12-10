@@ -70,7 +70,7 @@ export type Policy =
   | { kind: "webhook"; why: string }
   | { kind: "cron"; why: string }
   | { kind: "device"; why: string }
-  | { kind: "admin"; why: string }
+  | { kind: "admin"; why: string; /** A sales person (0196) may call it too. */ sales?: boolean }
   | ({
       kind: "member";
       business: BusinessFrom;
@@ -162,7 +162,7 @@ export const ROUTE_POLICY: Record<string, Partial<Record<Method, Policy>>> = {
   "admin/billing": { POST: { kind: "admin", why: "Recording money paid to Ascend and assigning Account Managers; checked again in the database" } },
   "admin/partners": { POST: { kind: "admin", why: "Creating, checking and pausing field partners (admins only); checked again in the database" } },
   "admin/setup": { POST: { kind: "admin", why: "Writing and declining setup quotes (admins only); checked again in the database" } },
-  "admin/packages": { POST: { kind: "admin", why: "Drafting, approving and retiring business solution packages and quoting one to a business (admins only); checked again in the database" } },
+  "admin/packages": { POST: { kind: "admin", sales: true, why: "Drafting, approving and retiring business solution packages and quoting one to a business (a sales person drafts, quotes and asks for approval; the rest is admins only); checked again in the database" } },
   "admin/sponsors": { POST: { kind: "admin", why: "Sponsor contracts, money received from sponsors, and giving or taking back a sponsored package (admins only); checked again in the database" } },
   "admin/offers": { POST: { kind: "admin", why: "Pausing and resuming offer rules (admins only) and marking prepared services delivered; delivery is checked again in the database" } },
   "admin/messaging": { POST: { kind: "admin", why: "Completing deletion requests and changing messaging limits" } },

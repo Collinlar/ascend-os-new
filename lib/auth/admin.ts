@@ -11,7 +11,7 @@ import { supabaseServer } from "@/lib/supabase";
 // A platform admin is a person like any other, signed in the same way. The
 // only difference is a live row in platform_admin.
 
-export type PlatformRole = "moderator" | "admin";
+export type PlatformRole = "moderator" | "admin" | "sales";
 
 export interface PlatformAdmin {
   personId: string;
@@ -19,7 +19,10 @@ export interface PlatformAdmin {
   role: PlatformRole;
 }
 
-export async function currentAdmin(): Promise<PlatformAdmin | null> {
+/** A sales person (0196) builds and quotes packages and nothing else, so
+ *  they count only where the caller says so ({ sales: true }): every other
+ *  page and route stays closed to them by default. */
+export async function currentAdmin(opts: { sales?: boolean } = {}): Promise<PlatformAdmin | null> {
   const personId = await currentPersonId();
   if (!personId) return null;
 
@@ -32,6 +35,7 @@ export async function currentAdmin(): Promise<PlatformAdmin | null> {
       .maybeSingle();
 
     if (!data) return null;
+    if (data.role === "sales" && !opts.sales) return null;
     return {
       personId,
       name:
