@@ -1173,14 +1173,17 @@ export function WithdrawProspect({ id }: { id: string }) {
   );
 }
 
-/** How far below the list price a quote may go before another person approves it (0196). Collins sets it. */
-export function PolicyForm({ current }: { current: number | null }) {
+/** Collins's pricing rules: how far below list a quote may go before another person approves it (0196), and the margins the Pricing Playbook works to (0197). */
+export function PolicyForm({ current, margins }: { current: number | null; margins: { target: number | null; floor: number | null } | null }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [pct, setPct] = useState(current === null ? "" : String(current));
+  const [target, setTarget] = useState(margins?.target == null ? "" : String(margins.target));
+  const [floor, setFloor] = useState(margins?.floor == null ? "" : String(margins.floor));
+  const v = (x: string) => (x.trim() === "" ? null : Number(x));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  if (!open) return <button type="button" onClick={() => setOpen(true)} className={quiet}>Change the limit</button>;
+  if (!open) return <button type="button" onClick={() => setOpen(true)} className={quiet}>Change these rules</button>;
   return (
     <form
       className="flex flex-col gap-2"
@@ -1188,7 +1191,7 @@ export function PolicyForm({ current }: { current: number | null }) {
         e.preventDefault();
         setBusy(true);
         setError(null);
-        const r = await post({ action: "set_policy", limitPct: pct.trim() === "" ? null : Number(pct) });
+        const r = await post({ action: "set_policy", limitPct: v(pct), ...(margins ? { targetPct: v(target), floorPct: v(floor) } : {}) });
         setBusy(false);
         if (!r.ok) return setError((r.data.error as string) ?? "That did not go through.");
         setOpen(false);
@@ -1199,8 +1202,20 @@ export function PolicyForm({ current }: { current: number | null }) {
         <span className="text-[13px] font-bold text-ink">Approval needed for quotes more than this % below the list price</span>
         <input value={pct} onChange={(e) => setPct(e.target.value)} inputMode="decimal" placeholder="Empty means no approval is needed" className={input} />
       </label>
+      {margins && (
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <label className="flex flex-col gap-1">
+            <span className="text-[13px] font-bold text-ink">Margin you want at the list price, %</span>
+            <input value={target} onChange={(e) => setTarget(e.target.value)} inputMode="decimal" placeholder="Empty means no suggestions" className={input} />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="text-[13px] font-bold text-ink">Lowest margin at the floor, %</span>
+            <input value={floor} onChange={(e) => setFloor(e.target.value)} inputMode="decimal" placeholder="Empty means no suggestions" className={input} />
+          </label>
+        </div>
+      )}
       <div className="flex flex-wrap gap-2">
-        <button type="submit" disabled={busy} className={strong}>{busy ? "Saving the limit" : "Save this limit"}</button>
+        <button type="submit" disabled={busy} className={strong}>{busy ? "Saving the rules" : "Save these rules"}</button>
         <button type="button" onClick={() => setOpen(false)} className={plain}>Keep it as it is</button>
       </div>
       {error && <p role="alert" className="text-[12.5px] text-danger-ink">{error}</p>}

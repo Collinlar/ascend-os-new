@@ -41,6 +41,8 @@ interface Body {
   approve?: boolean;
   answer?: string;
   limitPct?: number | string | null;
+  targetPct?: number | string | null;
+  floorPct?: number | string | null;
   costId?: string;
   kind?: string;
   what?: string;
@@ -126,6 +128,8 @@ function said(message: string): [string, number] {
     [/approval_own_request/, () => "You asked for this one, so another admin decides it.", 409],
     [/approval_not_waiting/, () => "This request was decided or withdrawn already. Refresh the page.", 409],
     [/approval_not_found/, () => "We could not find that request. Refresh the page.", 404],
+    [/policy_margin_out_of_range/, () => "A margin is a percentage from 0 to 95, or empty.", 422],
+    [/policy_floor_above_target/, () => "The lowest margin at the floor cannot be above the margin you want at the list price.", 422],
     [/policy_pct_out_of_range/, () => "The limit is a percentage from 0 to 100, or empty for no limit.", 422],
     [/Could not find the function public.(ask|decide|withdraw)_package_approval|Could not find the function public.set_package_policy/, () => "Approvals need the database update 0196.", 409],
     [/package_places_one_place/, () => "This business has one place, so the package covers it whole.", 422],
@@ -280,10 +284,14 @@ async function handlePOST(request: NextRequest) {
       if (!body.approvalId) return NextResponse.json({ error: "We could not tell which request." }, { status: 422 });
       return call("withdraw_package_approval", { request_id: body.approvalId });
     case "set_policy": {
-      const raw = body.limitPct;
-      const pct = raw === null || raw === undefined || raw === "" ? "" : String(Number(raw));
-      if (pct !== "" && !Number.isFinite(Number(pct))) return NextResponse.json({ error: "The limit is a percentage from 0 to 100, or empty for no limit." }, { status: 422 });
-      return call("set_package_policy", { approval_above_pct: pct });
+      // Only the numbers sent change (0197); empty clears one.
+      const num = (raw: unknown) => (raw === null || raw === "" ? "" : String(Number(raw)));
+      const p: Record<string, string> = {};
+      if ("limitPct" in body) p.approval_above_pct = num(body.limitPct);
+      if ("targetPct" in body) p.target_margin_pct = num(body.targetPct);
+      if ("floorPct" in body) p.floor_margin_pct = num(body.floorPct);
+      if (Object.values(p).some((x) => x !== "" && !Number.isFinite(Number(x)))) return NextResponse.json({ error: "Each number is a percentage, or empty." }, { status: 422 });
+      return call("set_package_policy", p);
     }
     case "write_quote":
       if (!body.versionId || !body.businessId || !body.requestId) return NextResponse.json({ error: "Choose a package for this request." }, { status: 422 });

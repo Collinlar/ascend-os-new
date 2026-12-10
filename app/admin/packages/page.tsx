@@ -8,6 +8,7 @@ import { ProspectForm, WithdrawProspect } from "@/components/admin/PackageDesk";
 import { ApprovalDecision, PolicyForm, WithdrawApproval } from "@/components/admin/PackageDesk";
 import { BlockerForm, ChangeQuoter, ClearBlocker, CostForm, PackageEditor, PartRefund, StepTick, VersionAction, VoidCost, costKindLabel, type Saleable } from "@/components/admin/PackageDesk";
 import { ghsText, partSummary, toVersion, type PackageVersion } from "@/lib/billing/packages";
+import { suggestPrices, type PlaybookPackage } from "@/lib/billing/pricing-playbook";
 
 export const dynamic = "force-dynamic";
 
@@ -98,7 +99,7 @@ export default async function AdminPackages() {
 
   // The discount limit and requests waiting for approval (0196); none before it.
   const [policyRes, approvalRes] = await Promise.all([
-    db.from("package_policy").select("approval_above_pct").maybeSingle().then((r) => (r.error ? { data: null, missing: true } : { data: r.data, missing: false })),
+    db.from("package_policy").select("*").maybeSingle().then((r) => (r.error ? { data: null, missing: true } : { data: r.data, missing: false })),
     db.from("package_approval_request")
       .select("id, reference, status, amount, list_amount, discount_pct, limit_pct, reason, answer, requested_by, requested_at, decided_at, business:business_id(id, name), version:version_id(template_key, version), asker:requested_by(full_name), decider:decided_by(full_name), quote:quote_id(reference)")
       .order("requested_at", { ascending: false })
@@ -107,6 +108,18 @@ export default async function AdminPackages() {
   ]);
   const limitPct = policyRes.data?.approval_above_pct === null || policyRes.data?.approval_above_pct === undefined ? null : Number(policyRes.data.approval_above_pct);
   const approvals = (approvalRes.data ?? null) as Array<Record<string, unknown>> | null;
+  // Margin targets for the Pricing Playbook (0197); absent before it.
+  const pol = (policyRes.data ?? null) as Record<string, unknown> | null;
+  const margins = pol && "target_margin_pct" in pol
+    ? { target: pol.target_margin_pct === null ? null : Number(pol.target_margin_pct), floor: pol.floor_margin_pct === null ? null : Number(pol.floor_margin_pct) }
+    : null;
+  // A package's delivered cost history, for its next version's prices (item 10). Original packages only, not additions.
+  const playbookOf = (versionIds: string[]): PlaybookPackage[] =>
+    perfQuotes
+      .filter((q) => versionIds.includes(q.versionId) && !q.changeOf && q.orderId)
+      .map((q) => perfOrderById.get(q.orderId as string))
+      .filter((o): o is NonNullable<typeof o> => !!o && o.status === "paid")
+      .map((o) => ({ cost: costsByPackage.get(o.id) ?? 0, delivered: !!o.deliveredAt, refundedWhole: o.refundedAmount >= o.amount && o.amount > 0 }));
   const tpl = (templates.data ?? []) as Array<{ key: string; name: string; description: string | null }>;
 
   // Paid packages, newest first, with what was added to each (0188).
@@ -187,7 +200,7 @@ export default async function AdminPackages() {
         {approvals && (
           <Panel>
             <div className="flex flex-col gap-2 px-5 py-4">
-              <h2 className="font-heading text-base font-bold text-ink-heading">Discounts that need approval</h2>
+              <h2 className="font-heading text-base font-bold text-ink-heading">Pricing rules</h2>
               <p className="text-[13px] text-ink">
                 {limitPct === null
                   ? "No limit is set, so any quote down to the lowest price goes straight to the owner."
@@ -198,7 +211,14 @@ export default async function AdminPackages() {
                   ? "Nobody approves their own request."
                   : "While you are the only admin, your own quotes past the limit go straight through and are logged for review. A sales person's always wait for you."}
               </p>
-              {canChange && <PolicyForm current={limitPct} />}
+              {margins && (
+                <p className="text-[13px] text-ink">
+                  {margins.target === null || margins.floor === null
+                    ? "No margin targets are set, so the Pricing Playbook suggests nothing yet."
+                    : `The Pricing Playbook suggests prices for a ${margins.target}% margin at the list price and at least ${margins.floor}% at the floor, from what delivering each package has cost.`}
+                </p>
+              )}
+              {canChange && <PolicyForm current={limitPct} margins={margins} />}
             </div>
             {approvals.length > 0 && (
               <ul className="flex flex-col">
@@ -572,6 +592,50 @@ export default async function AdminPackages() {
                     </div>
                   );
                 })}
+                {canChange && margins && (() => {
+                  const base = approved ?? latest;
+                  if (!base) return null;
+                  const workList = base.parts.filter((p) => p.kind === "work").reduce((n, p) => n + p.listAmount, 0);
+                  const sg = suggestPrices(playbookOf(vs.map((x) => x.id)), { workList, otherList: base.listAmount - workList, floor: base.floorAmount }, margins.target, margins.floor);
+                  if (!sg) {
+                    return margins.target !== null && margins.floor !== null ? (
+                      <p className="border-t border-neutral-100 px-5 py-3 text-[12.5px] text-neutral-600">Pricing Playbook: no delivered package of this kind has costs recorded yet, so there is nothing to suggest from.</p>
+                    ) : null;
+                  }
+                  // A draft at the suggested prices: the work parts scaled to reach the list, the floor as suggested.
+                  const works = base.parts.map((p, k) => ({ p, k })).filter((x) => x.p.kind === "work");
+                  const start = startFrom(base, false);
+                  if (sg.workAt !== null && workList > 0) {
+                    let given = 0;
+                    works.forEach((w, i) => {
+                      const amt = i === works.length - 1 ? sg.workAt! - given : Math.round((w.p.listAmount * sg.workAt!) / workList);
+                      given += amt;
+                      start.parts[w.k] = { ...start.parts[w.k], listAmount: amt };
+                    });
+                  }
+                  start.floorAmount = Math.min(sg.floor, (sg.workAt ?? workList) + (base.listAmount - workList));
+                  return (
+                    <div className="flex flex-col gap-2 border-t border-neutral-100 bg-gold-light px-5 py-3">
+                      <h3 className="text-[12px] font-bold uppercase tracking-eyebrow text-gold-ink">Pricing Playbook</h3>
+                      <p className="text-[13px] text-ink">
+                        From {sg.sample} delivered package{sg.sample === 1 ? "" : "s"}, delivery cost {ghsText(sg.averageCost)} on average (highest {ghsText(sg.highestCost)}).
+                        {sg.withoutCosts > 0 ? ` ${sg.withoutCosts} delivered without costs recorded ${sg.withoutCosts === 1 ? "is" : "are"} left out.` : ""}
+                        {sg.underWay > 0 ? ` ${sg.underWay} still being delivered ${sg.underWay === 1 ? "is" : "are"} left out until accepted.` : ""}
+                      </p>
+                      <dl className="grid grid-cols-2 gap-x-4 gap-y-1 rounded-[10px] bg-white px-3 py-2 text-[12.5px] sm:grid-cols-4">
+                        <div><dt className="text-neutral-600">Suggested list</dt><dd className="num font-semibold text-ink">{ghsText(sg.list)}</dd></div>
+                        <div><dt className="text-neutral-600">List now</dt><dd className="num font-semibold text-ink">{ghsText(sg.currentList)}</dd></div>
+                        <div><dt className="text-neutral-600">Suggested floor</dt><dd className="num font-semibold text-ink">{ghsText(sg.floor)}</dd></div>
+                        <div><dt className="text-neutral-600">Floor now</dt><dd className={`num font-semibold ${sg.currentFloorMargin < 0 ? "text-danger-ink" : "text-ink"}`}>{ghsText(sg.currentFloor)}, {pct(sg.currentFloorMargin)} margin</dd></div>
+                      </dl>
+                      {sg.workAt !== null && <p className="text-[12.5px] text-ink">To reach the suggested list with the passes and packs as they are, the work is listed at {ghsText(sg.workAt)} instead of {ghsText(workList)}.</p>}
+                      {sg.list < base.listAmount - workList && <p className="text-[12.5px] text-ink">The passes and packs alone are listed above the suggestion, so the cost is already covered at any price above the floor.</p>}
+                      {sg.thin && <p className="text-[12.5px] font-semibold text-gold-ink">Fewer than three packages to go on. Treat this as a rough guide.</p>}
+                      {!draft && <PackageEditor saleable={saleable} start={start} label="Make a draft at these prices" />}
+                      <p className="text-[12px] text-neutral-600">A suggestion only. The draft is yours to change, and is approved like any other.</p>
+                    </div>
+                  );
+                })()}
                 {canSell && !latest && <div className="px-5 pb-4"><PackageEditor saleable={saleable} start={{ templateKey: t.key, name: t.name, parts: [], floorAmount: 0, startWithinDays: 60, terms: [] }} label="Draft a version" /></div>}
                 {canSell && latest?.status === "retired" && (
                   <div className="border-t border-neutral-100 px-5 py-3">
