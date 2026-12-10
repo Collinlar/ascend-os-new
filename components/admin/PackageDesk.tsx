@@ -777,3 +777,139 @@ export function ClearBlocker({ id }: { id: string }) {
     </span>
   );
 }
+
+const COST_KINDS: Array<[string, string]> = [
+  ["operator_time", "Operator time"],
+  ["travel", "Travel"],
+  ["device", "A device"],
+  ["third_party", "Paid to someone else"],
+  ["other", "Something else"],
+];
+export const costKindLabel = (k: string) => COST_KINDS.find(([v]) => v === k)?.[1] ?? k;
+
+/** A cost of delivering a package, for Ascend only (0192). */
+export function CostForm({ orderId, today }: { orderId: string; today: string }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [kind, setKind] = useState("operator_time");
+  const [what, setWhat] = useState("");
+  const [who, setWho] = useState("");
+  const [amount, setAmount] = useState("");
+  const [days, setDays] = useState("");
+  const [spentOn, setSpentOn] = useState(today);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (!open) {
+    return (
+      <button type="button" onClick={() => setOpen(true)} className={plain}>
+        Record a cost
+      </button>
+    );
+  }
+  return (
+    <form
+      className="flex flex-col gap-2 rounded-[12px] bg-neutral-50 p-3"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        setError(null);
+        const r = await post({ action: "record_cost", orderId, kind, what, who, amount: Number(amount), days: kind === "operator_time" ? days : "", spentOn });
+        setBusy(false);
+        if (!r.ok) return setError((r.data.error as string) ?? "That did not go through.");
+        setOpen(false);
+        setWhat("");
+        setAmount("");
+        setDays("");
+        router.refresh();
+      }}
+    >
+      <p className="text-[12.5px] text-neutral-600">For Ascend only. The owner never sees costs.</p>
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <label className="flex flex-col gap-1">
+          <span className="text-[13px] font-bold text-ink">Kind</span>
+          <select value={kind} onChange={(e) => setKind(e.target.value)} className={input}>
+            {COST_KINDS.map(([v, l]) => (
+              <option key={v} value={v}>
+                {l}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className="text-[13px] font-bold text-ink">GHS</span>
+          <input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" placeholder="600" className={input} />
+        </label>
+      </div>
+      <label className="flex flex-col gap-1">
+        <span className="text-[13px] font-bold text-ink">What it was</span>
+        <input value={what} onChange={(e) => setWhat(e.target.value)} maxLength={200} placeholder="Importing products from the Excel file" className={input} />
+      </label>
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+        <label className="flex flex-col gap-1">
+          <span className="text-[13px] font-bold text-ink">Who did or supplied it</span>
+          <input value={who} onChange={(e) => setWho(e.target.value)} maxLength={80} placeholder="Kwame, operator" className={input} />
+        </label>
+        {kind === "operator_time" && (
+          <label className="flex flex-col gap-1">
+            <span className="text-[13px] font-bold text-ink">Days</span>
+            <input value={days} onChange={(e) => setDays(e.target.value)} inputMode="decimal" placeholder="1.5" className={input} />
+          </label>
+        )}
+        <label className="flex flex-col gap-1">
+          <span className="text-[13px] font-bold text-ink">Day it was spent</span>
+          <input type="date" value={spentOn} max={today} onChange={(e) => setSpentOn(e.target.value)} className={input} />
+        </label>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <button type="submit" disabled={busy} className={strong}>
+          {busy ? "Recording the cost" : "Record this cost"}
+        </button>
+        <button type="button" onClick={() => setOpen(false)} className={plain}>
+          Put it away
+        </button>
+      </div>
+      {error && <p role="alert" className="text-[12.5px] text-danger-ink">{error}</p>}
+    </form>
+  );
+}
+
+export function VoidCost({ id }: { id: string }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (!open) {
+    return (
+      <button type="button" onClick={() => setOpen(true)} className={plain}>
+        Void it
+      </button>
+    );
+  }
+  return (
+    <form
+      className="flex w-full flex-col gap-2"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        setError(null);
+        const r = await post({ action: "void_cost", costId: id, reason });
+        setBusy(false);
+        if (!r.ok) return setError((r.data.error as string) ?? "That did not go through.");
+        setOpen(false);
+        router.refresh();
+      }}
+    >
+      <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} placeholder="Why, for example: recorded on the wrong package" className={input} />
+      <div className="flex flex-wrap gap-2">
+        <button type="submit" disabled={busy} className={strong}>
+          {busy ? "Voiding it" : "Void this cost"}
+        </button>
+        <button type="button" onClick={() => setOpen(false)} className={plain}>
+          Keep it
+        </button>
+      </div>
+      {error && <p role="alert" className="text-[12.5px] text-danger-ink">{error}</p>}
+    </form>
+  );
+}

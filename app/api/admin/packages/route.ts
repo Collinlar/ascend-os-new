@@ -23,7 +23,13 @@ interface Part {
 }
 
 interface Body {
-  action?: "save_version" | "approve" | "retire" | "write_quote" | "write_change" | "refund_line" | "tick_step" | "raise_blocker" | "clear_blocker";
+  action?: "save_version" | "approve" | "retire" | "write_quote" | "write_change" | "refund_line" | "tick_step" | "raise_blocker" | "clear_blocker" | "record_cost" | "void_cost";
+  costId?: string;
+  kind?: string;
+  what?: string;
+  who?: string;
+  days?: number | string;
+  spentOn?: string;
   milestoneId?: string;
   done?: boolean;
   blockerId?: string;
@@ -86,6 +92,12 @@ function said(message: string): [string, number] {
     [/package_needs_setup_request/, () => "A package with work is quoted on the business's setup request.", 422],
     [/package_below_floor/, () => `The lowest price for what is left is GHS ${money(tail(/package_below_floor: ([\d.]+)/))}.`, 422],
     [/package_above_list/, () => `The list price for what is left is GHS ${money(tail(/package_above_list: ([\d.]+)/))}. A package is never priced above it.`, 422],
+    [/cost_kind_unknown/, () => "Choose what kind of cost it is.", 422],
+    [/cost_needs_words/, () => "Say what it was (4 to 200 characters) and who did or supplied it (2 to 80).", 422],
+    [/cost_out_of_range/, () => "The amount must be more than nothing and at most GHS 100,000; days between 0.5 and 365.", 422],
+    [/cost_date_out_of_range/, () => "The day it was spent cannot be in the future or more than 400 days ago.", 422],
+    [/cost_not_found/, () => "We could not find that cost. Refresh the page.", 404],
+    [/cost_already_voided/, () => "That cost was voided already.", 409],
     [/package_step_invalid/, () => "Each step needs 2 to 60 characters, and no step twice.", 422],
     [/step_not_found/, () => "We could not find that step. Refresh the page.", 404],
     [/work_not_open/, () => "This work is done, accepted or cancelled, so its steps and blockers stay as they are.", 409],
@@ -200,6 +212,20 @@ async function handlePOST(request: NextRequest) {
     case "clear_blocker":
       if (!body.blockerId) return NextResponse.json({ error: "Choose what was cleared." }, { status: 422 });
       return call("clear_package_blocker", { blocker_id: body.blockerId });
+    case "record_cost":
+      if (!body.orderId) return NextResponse.json({ error: "Choose the package." }, { status: 422 });
+      return call("record_package_cost", {
+        order_id: body.orderId,
+        kind: text(body.kind, 20),
+        what: text(body.what, 200),
+        who: text(body.who, 80),
+        amount: String(Number(body.amount)),
+        days: body.days === "" || body.days == null ? "" : String(Number(body.days)),
+        spent_on: text(body.spentOn, 10),
+      });
+    case "void_cost":
+      if (!body.costId) return NextResponse.json({ error: "Choose the cost." }, { status: 422 });
+      return call("void_package_cost", { cost_id: body.costId, reason: text(body.reason, 300) });
     case "refund_line":
       if (!body.lineId) return NextResponse.json({ error: "Choose the part to refund." }, { status: 422 });
       return call("refund_package_line", {

@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { currentAdmin } from "@/lib/auth/admin";
 import { supabaseServer } from "@/lib/supabase";
 import { EmptyState, PageHeader, PageShell, Panel } from "@/components/shell/Page";
-import { BlockerForm, ChangeQuoter, ClearBlocker, PackageEditor, PartRefund, StepTick, VersionAction, type Saleable } from "@/components/admin/PackageDesk";
+import { BlockerForm, ChangeQuoter, ClearBlocker, CostForm, PackageEditor, PartRefund, StepTick, VersionAction, VoidCost, costKindLabel, type Saleable } from "@/components/admin/PackageDesk";
 import { ghsText, partSummary, toVersion, type PackageVersion } from "@/lib/billing/packages";
 
 export const dynamic = "force-dynamic";
@@ -78,7 +78,7 @@ export default async function AdminPackages() {
   const pkgOrderIds = Array.from(new Set([...mains.map((q) => q.order_id as string), ...changes.map((q) => q.order_id as string | null).filter((x): x is string => !!x)]));
   const reqIds = mains.map((q) => q.setup_request_id as string | null).filter((x): x is string => !!x);
   const [pkgOrders, pkgReqs] = await Promise.all([
-    pkgOrderIds.length ? db.from("ascend_order").select("id, reference, status, recorded_at, delivered_at, refunded_at, delivery_status").in("id", pkgOrderIds) : Promise.resolve({ data: [] as Array<Record<string, unknown>> }),
+    pkgOrderIds.length ? db.from("ascend_order").select("id, reference, status, amount, refunded_amount, recorded_at, delivered_at, refunded_at, delivery_status").in("id", pkgOrderIds) : Promise.resolve({ data: [] as Array<Record<string, unknown>> }),
     reqIds.length ? db.from("setup_request").select("id, reference, delivered_at").in("id", reqIds) : Promise.resolve({ data: [] as Array<Record<string, unknown>> }),
   ]);
   const orderById = new Map(((pkgOrders.data ?? []) as Array<Record<string, unknown>>).map((o) => [o.id as string, o]));
@@ -98,6 +98,20 @@ export default async function AdminPackages() {
     paidPkgIds.length ? db.from("package_blocker").select("id, package_order_id, line_id, says, started_at").in("package_order_id", paidPkgIds).is("cleared_at", null).order("started_at") : Promise.resolve({ data: [] as Array<Record<string, unknown>> }),
   ]);
   const stepsOf = (id: string) => ((stepRes.data ?? []) as Array<Record<string, unknown>>).filter((m) => m.line_id === id);
+  // What delivering each package cost Ascend (0192); none before it. Never shown to the owner.
+  const { data: costRows } = paidPkgIds.length
+    ? await db.from("package_cost").select("id, package_order_id, kind, what, who, amount, days, spent_on, voided_at, void_reason").in("package_order_id", paidPkgIds).order("spent_on").order("recorded_at").then((r) => (r.error ? { data: [] as Array<Record<string, unknown>> } : r))
+    : { data: [] as Array<Record<string, unknown>> };
+  const costsOf = (id: string) => ((costRows ?? []) as Array<Record<string, unknown>>).filter((c) => c.package_order_id === id);
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Accra" });
+  // What the business paid for the package and its additions, less what went back.
+  const keptOf = (o: Record<string, unknown>) => {
+    const addOrders = changes.map((c) => (c.change_of_order_id === o.id && c.order_id ? orderById.get(c.order_id as string) : null)).filter((x): x is Record<string, unknown> => !!x && x.status === "paid");
+    const paidIn = Number(o.amount ?? 0) + addOrders.reduce((n, x) => n + Number(x.amount ?? 0), 0);
+    const wholeBack = [o, ...addOrders].reduce((n, x) => n + Number(x.refunded_amount ?? 0), 0);
+    const partBack = partsOf(o.id as string).reduce((n, l) => n + Number(l.refunded_amount ?? 0), 0);
+    return Math.round((paidIn - wholeBack - partBack) * 100) / 100;
+  };
   const blockersOf = (id: string) => ((blockRes.data ?? []) as Array<Record<string, unknown>>).filter((b) => b.package_order_id === id);
   const partsOf = (id: string) => ((partRows ?? []) as Array<Record<string, unknown>>).filter((l) => l.package_order_id === id);
   const PART_STATE: Record<string, string> = { waiting: "waiting to start", active: "on", to_do: "work to do", done: "done", cancelled: "cancelled" };
@@ -216,6 +230,49 @@ export default async function AdminPackages() {
                       </ul>
                     </details>
                   )}
+                  {(() => {
+                    const cs = costsOf(o.id as string);
+                    const live = cs.filter((c) => !c.voided_at);
+                    const spent = Math.round(live.reduce((n, c) => n + Number(c.amount), 0) * 100) / 100;
+                    const kept = keptOf(o);
+                    const margin = Math.round((kept - spent) * 100) / 100;
+                    const days = live.reduce((n, c) => n + Number(c.days ?? 0), 0);
+                    return (
+                      <details className="rounded-[10px] border border-neutral-200 px-3 py-2">
+                        <summary className="tap min-h-[44px] cursor-pointer py-2 text-[13px] font-semibold text-ink">
+                          Delivery cost {ghsText(spent)} · kept {ghsText(kept)} ·{" "}
+                          <span className={margin < 0 ? "text-danger-ink" : "text-teal-800"}>
+                            margin {ghsText(margin)}
+                            {kept > 0 ? ` (${Math.round((margin / kept) * 100)}%)` : ""}
+                          </span>
+                        </summary>
+                        <p className="pb-2 text-[12px] text-neutral-600">
+                          Kept is what was paid for the package and its additions, less refunds.{days > 0 ? ` Operator time: ${days} day${days === 1 ? "" : "s"}.` : ""} The owner never sees this.
+                        </p>
+                        {cs.length > 0 && (
+                          <ul className="flex flex-col divide-y divide-neutral-100">
+                            {cs.map((c) => (
+                              <li key={c.id as string} className="flex flex-col gap-1 py-2">
+                                <span className={`flex flex-wrap items-baseline justify-between gap-x-3 text-[13px] ${c.voided_at ? "text-neutral-500 line-through" : "text-ink"}`}>
+                                  <span>
+                                    {costKindLabel(c.kind as string)}: {c.what as string}
+                                  </span>
+                                  <span className="num">{ghsText(Number(c.amount))}</span>
+                                </span>
+                                <span className="text-[12px] text-neutral-600">
+                                  {c.who as string}
+                                  {c.days ? `, ${Number(c.days)} day${Number(c.days) === 1 ? "" : "s"}` : ""}, {day(c.spent_on as string)}
+                                  {c.voided_at ? `. Voided: ${c.void_reason as string}` : ""}
+                                </span>
+                                {canChange && !c.voided_at && <VoidCost id={c.id as string} />}
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                        {canChange && <CostForm orderId={o.id as string} today={today} />}
+                      </details>
+                    );
+                  })()}
                   {blockersOf(o.id as string).length > 0 && (
                     <ul className="flex flex-col gap-1 rounded-[10px] bg-gold-light px-3 py-2">
                       <li className="text-[11px] font-bold uppercase tracking-[0.18em] text-gold-ink">Waiting on the owner</li>
