@@ -214,18 +214,23 @@ export function VersionAction({ versionId, action, label, warn }: { versionId: s
 }
 
 /** Quoting an approved package on a setup request. */
+const REPORT_SETS = ["intelligence", "reports_all", "reports_sales_stock"];
+
 export function PackageQuoter({
   requestId,
   businessId,
   versions,
   held,
   requote = false,
+  places = [],
 }: {
   requestId: string;
   businessId: string;
   versions: PackageVersion[];
   held: Holding;
   requote?: boolean;
+  /** The business's active places, oldest first (0193). */
+  places?: Array<{ id: string; name: string }>;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -238,6 +243,7 @@ export function PackageQuoter({
   const [excluded, setExcluded] = useState("");
   const [provides, setProvides] = useState("");
   const [held_, setHeld] = useState("7");
+  const [at, setAt] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -258,6 +264,8 @@ export function PackageQuoter({
     );
   }
   const price = amount === "" ? view?.keptList ?? 0 : Number(amount);
+  // Reports are made one place at a time, so only a report pass can cover some places.
+  const placeable = places.length > 1 && !!v && v.parts.some((p) => p.kind === "pass" && !!p.productSetKey && REPORT_SETS.includes(p.productSetKey));
   const off = view && view.keptList > 0 ? Math.round((1 - price / view.keptList) * 100) : 0;
 
   return (
@@ -280,6 +288,7 @@ export function PackageQuoter({
           ownerProvides: lines(provides),
           estimate,
           heldDays: parseInt(held_, 10),
+          ...(placeable && at.length > 0 && at.length < places.length ? { places: at } : {}),
         });
         setBusy(false);
         if (!r.ok) return setError((r.data.error as string) ?? "That did not go through.");
@@ -304,6 +313,28 @@ export function PackageQuoter({
           ))}
         </select>
       </label>
+
+      {placeable && (
+        <fieldset className="flex flex-col gap-1 rounded-[12px] bg-white px-3 py-2">
+          <legend className="text-[13px] font-bold text-ink">Which places are the reports for?</legend>
+          {places.map((pl) => (
+            <label key={pl.id} className="tap flex min-h-[44px] items-center gap-2 text-[13.5px] text-ink">
+              <input
+                type="checkbox"
+                checked={at.includes(pl.id)}
+                onChange={(e) => setAt(e.target.checked ? [...at, pl.id] : at.filter((x) => x !== pl.id))}
+                className="h-5 w-5 accent-teal-700"
+              />
+              {pl.name}
+            </label>
+          ))}
+          <span className="text-[12px] text-neutral-600">
+            {at.length === 0 || at.length === places.length
+              ? "None or every place ticked: the whole business, including places added later."
+              : "Reports cover only the ticked places. Everything else in the package covers the whole business, and the quote says so."}
+          </span>
+        </fieldset>
+      )}
 
       {view && (
         <ul className="flex flex-col divide-y divide-neutral-200 rounded-[12px] bg-white">

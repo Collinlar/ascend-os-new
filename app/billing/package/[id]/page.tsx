@@ -59,6 +59,11 @@ export default async function MyPackagePage({ params }: { params: { id: string }
             <Pill tone={sum.tone}>{sum.chip}</Pill>
             <span className="text-[13.5px] text-neutral-600">{sum.line}</span>
           </span>
+          {p.places && (
+            <span className="text-[13.5px] text-ink">
+              Reports for {p.places.join(" and ")} only. Everything else covers your whole business.
+            </span>
+          )}
         </header>
 
         {p.waiting.length > 0 && (
@@ -151,6 +156,7 @@ export default async function MyPackagePage({ params }: { params: { id: string }
                   </span>
                   <span className="text-[13px] leading-snug text-neutral-600">
                     {x.line}
+                    {x.where ? `. For ${x.where} only` : ""}
                     {x.addedAt ? `. Added on ${dayLabel(x.addedAt)}` : ""}
                   </span>
                   {x.refund && <span className="text-[13px] leading-snug text-ink">{x.refund}</span>}

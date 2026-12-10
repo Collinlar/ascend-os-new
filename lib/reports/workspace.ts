@@ -65,7 +65,7 @@ export async function openReports(area: AreaKey, q: ReportsSearch): Promise<Repo
   const sells = workspace.capabilities.has("pos.sell");
   const countsStock = workspace.capabilities.has("inventory.basic") || workspace.capabilities.has("inventory.connection");
   const [access, coverage, unsent] = await Promise.all([
-    loadAccess(workspace.businessId),
+    loadAccess(workspace.businessId, reportPlace),
     loadCoverage(workspace.businessId, reportPlace).catch(() => null),
     loadUnsent(workspace.businessId, placeId).catch(() => []),
   ]);

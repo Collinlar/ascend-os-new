@@ -72,7 +72,7 @@ export default async function AdvancedReportPage({ params, searchParams }: { par
 
   const [coverage, access, runs, billing] = await Promise.all([
     loadCoverage(workspace.businessId, placeId),
-    loadAccess(workspace.businessId),
+    loadAccess(workspace.businessId, placeId),
     loadRuns(workspace.businessId, scope, 50),
     loadBilling(workspace.businessId),
   ]);
@@ -260,6 +260,12 @@ export default async function AdvancedReportPage({ params, searchParams }: { par
             </section>
           ) : quote ? (
             <>
+              {access.elsewhere && (
+                <p className="rounded-[12px] bg-info-light px-3 py-2 text-[13.5px] text-ink">
+                  Your {access.elsewhere.name} covers {access.elsewhere.places.join(" and ") || "another of your places"}, not {placeName}. Choose{" "}
+                  {access.elsewhere.places.length === 1 ? access.elsewhere.places[0] : "that place"} at the top to make this report there, or pay for this one here.
+                </p>
+              )}
               <QuoteSheet
                 businessId={workspace.businessId}
                 quote={{

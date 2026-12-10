@@ -55,6 +55,8 @@ interface EntRow {
   product_set_key: string | null;
   expires_at: string | null;
   grace_until: string | null;
+  /** 0193: the places a pass covers; null or missing is the whole business. */
+  location_ids?: string[] | null;
 }
 
 /** In force the way business_entitlements (0069) decides it. */
@@ -110,23 +112,33 @@ export function coveredBy(h: Holdings, productSet: string): HeldSet | null {
   return (by as HeldSet[]).reduce((a, b) => (a.until === null ? b : b.until === null ? a : a.until < b.until ? a : b));
 }
 
-export async function loadHoldings(businessId: string): Promise<Holdings> {
+/**
+ * What the business holds. With `at`, only what holds at that place: a pass
+ * limited to other places (0193) is left out. Without it, the whole business,
+ * which is what offers are chosen by.
+ */
+export async function loadHoldings(businessId: string, at?: string | null): Promise<Holdings> {
   const db = supabaseServer();
   const nowIso = new Date().toISOString();
-  const [ents, psc, sets] = await Promise.all([
+  const read = (cols: string) =>
     db
       .from("entitlement")
-      .select("product_set_key, expires_at, grace_until")
+      .select(cols)
       .eq("business_id", businessId)
       .not("product_set_key", "is", null)
       .in("status", ["active", "grace"])
-      .lte("starts_at", nowIso),
+      .lte("starts_at", nowIso);
+  const [first, psc, sets] = await Promise.all([
+    at ? read("product_set_key, expires_at, grace_until, location_ids") : read("product_set_key, expires_at, grace_until"),
     db.from("product_set_capability").select("product_set_key, capability_key"),
     db.from("product_set").select("key, name"),
   ]);
+  // Before 0193 there is no location_ids, and every pass is whole-business.
+  const ents = first.error && at ? await read("product_set_key, expires_at, grace_until") : first;
   if (ents.error) return { sets: [], capsOf: new Map(), ready: false };
+  const rows = ((ents.data ?? []) as unknown as EntRow[]).filter((e) => !at || !e.location_ids || e.location_ids.includes(at));
   return resolveHoldings(
-    (ents.data ?? []) as EntRow[],
+    rows,
     psc.error ? [] : ((psc.data ?? []) as Array<{ product_set_key: string; capability_key: string }>),
     sets.error ? [] : ((sets.data ?? []) as Array<{ key: string; name: string }>),
     nowIso,

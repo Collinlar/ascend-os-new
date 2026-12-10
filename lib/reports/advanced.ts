@@ -157,6 +157,8 @@ export interface Access {
    *  Sales & Stock and Complete are no longer sold (0181), only held. */
   prices: { single: number | null; review: number | null; intelligence: number | null; intelligenceOnSale: boolean };
   ready: boolean;
+  /** No pass here, but one covers other places (0193): their names. */
+  elsewhere: { name: string; places: string[] } | null;
 }
 
 const PASS_NAME: Record<string, string> = {
@@ -165,10 +167,11 @@ const PASS_NAME: Record<string, string> = {
   reports_sales_stock: "Sales & Stock Intelligence",
 };
 
-export async function loadAccess(businessId: string): Promise<Access> {
+/** What covers reports, at `at` when given (the place a report is made for). */
+export async function loadAccess(businessId: string, at?: string | null): Promise<Access> {
   const db = supabaseServer();
   const [held, units, reviewUnits, book] = await Promise.all([
-    loadHoldings(businessId),
+    loadHoldings(businessId, at),
     db.rpc("units_left", { p_business: businessId, p_capability: "report_run" }),
     db.rpc("units_left", { p_business: businessId, p_capability: "review_run" }),
     db.from("price_book_entry").select("sku, amount, offer_mode").in("sku", ["report_single", "review_single", "intelligence_30d"]).eq("active", true).eq("country_code", "GH"),
@@ -177,6 +180,24 @@ export async function loadAccess(businessId: string): Promise<Access> {
   // capability covers it. The set that covers every report wins.
   const best = holds(held, CAP.reportsAll) ?? holds(held, CAP.reportsSalesStock);
   const gives = (cap: string) => !!best && (held.capsOf.get(best.key) ?? []).includes(cap);
+  // A pass limited to other places: say where, so nobody pays twice by mistake.
+  let elsewhere: Access["elsewhere"] = null;
+  if (!best && at) {
+    const all = await loadHoldings(businessId);
+    const other = holds(all, CAP.reportsAll) ?? holds(all, CAP.reportsSalesStock);
+    if (other) {
+      const { data: ents } = await db
+        .from("entitlement")
+        .select("location_ids")
+        .eq("business_id", businessId)
+        .eq("product_set_key", other.key)
+        .in("status", ["active", "grace"])
+        .not("location_ids", "is", null);
+      const ids = Array.from(new Set(((ents ?? []) as Array<{ location_ids: string[] | null }>).flatMap((e) => e.location_ids ?? [])));
+      const { data: places } = ids.length ? await db.from("location").select("name").in("id", ids).order("created_at") : { data: [] as Array<{ name: string }> };
+      elsewhere = { name: PASS_NAME[other.key] ?? other.name, places: ((places ?? []) as Array<{ name: string }>).map((p) => p.name) };
+    }
+  }
   const entry = (sku: string) => ((book.data ?? []) as Array<{ sku: string; amount: number; offer_mode: string }>).find((b) => b.sku === sku) ?? null;
   return {
     pass: best
@@ -196,6 +217,7 @@ export async function loadAccess(businessId: string): Promise<Access> {
       intelligenceOnSale: entry("intelligence_30d")?.offer_mode === "buy",
     },
     ready: !book.error && !!entry("report_single"),
+    elsewhere,
   };
 }
 

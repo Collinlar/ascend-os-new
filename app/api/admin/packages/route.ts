@@ -23,6 +23,7 @@ interface Part {
 }
 
 interface Body {
+  places?: unknown[];
   action?: "save_version" | "approve" | "retire" | "write_quote" | "write_change" | "refund_line" | "tick_step" | "raise_blocker" | "clear_blocker" | "record_cost" | "void_cost";
   costId?: string;
   kind?: string;
@@ -92,6 +93,10 @@ function said(message: string): [string, number] {
     [/package_needs_setup_request/, () => "A package with work is quoted on the business's setup request.", 422],
     [/package_below_floor/, () => `The lowest price for what is left is GHS ${money(tail(/package_below_floor: ([\d.]+)/))}.`, 422],
     [/package_above_list/, () => `The list price for what is left is GHS ${money(tail(/package_above_list: ([\d.]+)/))}. A package is never priced above it.`, 422],
+    [/package_places_one_place/, () => "This business has one place, so the package covers it whole.", 422],
+    [/package_places_invalid/, () => "One of those places is not an open place of this business. Refresh the page.", 422],
+    [/package_places_nothing/, () => "Only reports can cover some places, and this package has no report pass. Untick the places.", 422],
+    [/Could not find the function public\.write_package_quote_at/, () => "Choosing places needs the database update 0193.", 409],
     [/cost_kind_unknown/, () => "Choose what kind of cost it is.", 422],
     [/cost_needs_words/, () => "Say what it was (4 to 200 characters) and who did or supplied it (2 to 80).", 422],
     [/cost_out_of_range/, () => "The amount must be more than nothing and at most GHS 100,000; days between 0.5 and 365.", 422],
@@ -179,7 +184,9 @@ async function handlePOST(request: NextRequest) {
       return call("retire_package_version", { version_id: body.versionId });
     case "write_quote":
       if (!body.versionId || !body.businessId || !body.requestId) return NextResponse.json({ error: "Choose a package for this request." }, { status: 422 });
-      return call("write_package_quote", {
+      // With places, 0193's write_package_quote_at; without, as before.
+      return call(Array.isArray(body.places) && body.places.length > 0 ? "write_package_quote_at" : "write_package_quote", {
+        ...(Array.isArray(body.places) && body.places.length > 0 ? { places: body.places.filter((x): x is string => typeof x === "string").slice(0, 20) } : {}),
         business_id: body.businessId,
         version_id: body.versionId,
         setup_request_id: body.requestId,

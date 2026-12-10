@@ -12,6 +12,8 @@ export type PartTone = "ok" | "warn" | "info" | "mute" | "teal";
 
 export interface PackagePartView {
   label: string;
+  /** The places a pass covers when not the whole business (0193), e.g. "Osu". */
+  where: string | null;
   kind: "pass" | "pack" | "work";
   /** The status line the owner reads. */
   line: string;
@@ -57,6 +59,8 @@ export interface PendingAddition {
 
 export interface BusinessPackage {
   orderId: string;
+  /** The places its reports cover, when not the whole business (0193). */
+  places: string[] | null;
   orderReference: string;
   name: string;
   amount: number;
@@ -135,6 +139,21 @@ export async function loadPackages(businessId: string, orderId?: string): Promis
     packIds.length ? db.from("usage_entry").select("pack_id, units").in("pack_id", packIds) : Promise.resolve({ data: [] as Array<Record<string, unknown>> }),
   ]);
   const quoteById = new Map(((quotes.data ?? []) as Array<Record<string, unknown>>).map((x) => [x.id as string, x]));
+  // The places each pass covers, from its quote line (0193); none means the whole business.
+  const placeIdsOf = (l: Record<string, unknown>): string[] => {
+    const ls = quoteById.get(l.quote_id as string)?.lines;
+    const line = Array.isArray(ls) ? (ls[Number(l.line_no) - 1] as Record<string, unknown> | undefined) : undefined;
+    return Array.isArray(line?.places) ? (line!.places as unknown[]).filter((x): x is string => typeof x === "string") : [];
+  };
+  const allPlaceIds = Array.from(new Set(rows.flatMap(placeIdsOf)));
+  const { data: placeRows } = allPlaceIds.length
+    ? await db.from("location").select("id, name").eq("business_id", businessId).in("id", allPlaceIds).order("created_at")
+    : { data: [] as Array<{ id: string; name: string }> };
+  const placeName = new Map(((placeRows ?? []) as Array<{ id: string; name: string }>).map((p) => [p.id, p.name]));
+  const whereOf = (l: Record<string, unknown>) => {
+    const names = placeIdsOf(l).map((id) => placeName.get(id) ?? "one of your places");
+    return names.length ? names.join(" and ") : null;
+  };
   const reqIds = Array.from(quoteById.values()).map((x) => x.setup_request_id as string | null).filter((x): x is string => !!x);
   const { data: reqs } = reqIds.length
     ? await db.from("setup_request").select("id, sku, reference, wants, ready_at, delivered_at").in("id", reqIds).eq("business_id", businessId)
@@ -204,7 +223,7 @@ export async function loadPackages(businessId: string, orderId?: string): Promis
     const packsOn: string[] = [];
     for (const l of mine) {
       const kind = l.kind as PackagePartView["kind"];
-      const base = { label: l.label as string, kind, productSetKey: (l.product_set_key as string) ?? null, capability: (l.capability as string) ?? null, amount: Number(l.amount ?? 0), addedAt: addedAt(l), refund: refundWords(l.id as string), steps: stepsOf(l.id as string) };
+      const base = { label: l.label as string, where: whereOf(l), kind, productSetKey: (l.product_set_key as string) ?? null, capability: (l.capability as string) ?? null, amount: Number(l.amount ?? 0), addedAt: addedAt(l), refund: refundWords(l.id as string), steps: stepsOf(l.id as string) };
       if (kind === "work" && l.status === "cancelled") {
         parts.push({ ...base, on: false, line: "Cancelled with a refund. Ascend will not do this part.", chip: "Cancelled", tone: "mute" });
       } else if (kind === "work") {
@@ -280,8 +299,10 @@ export async function loadPackages(businessId: string, orderId?: string): Promis
           })(),
         };
       });
+    const placeList = Array.from(new Set(mine.flatMap(placeIdsOf))).map((id) => placeName.get(id) ?? "one of your places");
     out.push({
       orderId: o.id as string,
+      places: placeList.length ? placeList : null,
       orderReference: o.reference as string,
       name: (qr?.description as string) ?? "Your business solution",
       amount: Number(o.amount),

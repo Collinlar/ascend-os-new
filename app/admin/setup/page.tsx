@@ -137,6 +137,15 @@ export default async function AdminSetup() {
   const packages: PackageVersion[] = pkgVersions.error
     ? []
     : ((pkgVersions.data ?? []) as Array<Record<string, unknown>>).map((r) => toVersion(r, (r.template as { name: string } | null)?.name ?? (r.template_key as string)));
+  // Each business's open places, for a package that covers some of them (0193).
+  const placeBiz = Array.from(new Set(openRows.map((r) => r.businessId)));
+  const { data: placeRows } = placeBiz.length
+    ? await db.from("location").select("id, name, business_id").in("business_id", placeBiz).eq("active", true).order("created_at").limit(1000)
+    : { data: [] as Array<{ id: string; name: string; business_id: string }> };
+  const placesOf = new Map<string, Array<{ id: string; name: string }>>();
+  for (const p of (placeRows ?? []) as Array<{ id: string; name: string; business_id: string }>) {
+    placesOf.set(p.business_id, [...(placesOf.get(p.business_id) ?? []), { id: p.id, name: p.name }]);
+  }
   const holdings = new Map<string, Holding>();
   for (const e of (holdingRows.data ?? []) as Array<{ business_id: string; product_set_key: string; expires_at: string | null }>) {
     if (e.expires_at && new Date(e.expires_at).getTime() <= Date.now()) continue;
@@ -206,7 +215,7 @@ export default async function AdminSetup() {
                 {canChange && (
                   <div className="mt-1 flex flex-col gap-2">
                     <QuoteWriter requestId={r.id} firstLine={{ label: r.offerName, amount: r.offerAmount }} />
-                    <PackageQuoter requestId={r.id} businessId={r.businessId} versions={packages} held={holdings.get(r.businessId) ?? {}} />
+                    <PackageQuoter requestId={r.id} businessId={r.businessId} versions={packages} held={holdings.get(r.businessId) ?? {}} places={placesOf.get(r.businessId) ?? []} />
                     <DeclineRequest requestId={r.id} />
                   </div>
                 )}
@@ -234,7 +243,7 @@ export default async function AdminSetup() {
                   {canChange && (
                     <div className="mt-1 flex flex-col gap-2">
                       <QuoteWriter requestId={r.id} firstLine={{ label: r.offerName, amount: r.quote?.amount ?? r.offerAmount }} requote />
-                      <PackageQuoter requestId={r.id} businessId={r.businessId} versions={packages} held={holdings.get(r.businessId) ?? {}} requote />
+                      <PackageQuoter requestId={r.id} businessId={r.businessId} versions={packages} held={holdings.get(r.businessId) ?? {}} places={placesOf.get(r.businessId) ?? []} requote />
                       <DeclineRequest requestId={r.id} />
                     </div>
                   )}
