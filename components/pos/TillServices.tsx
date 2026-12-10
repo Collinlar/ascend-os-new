@@ -3,7 +3,8 @@
 // Services at the till (0198), on Counter setup. Two choices, one tap each;
 // until the owner picks, Ascend picks from the kind of business and says so.
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { servicesShowByKind } from "@/lib/pos/till-services";
 import { useRouter } from "next/navigation";
 
 interface Props {
@@ -14,12 +15,18 @@ interface Props {
   shows: boolean;
   /** "a shop", "a business that takes bookings", or null when not said. */
   kind: string | null;
+  /** The raw kind (business.archetype), to show what handing back would do. */
+  archetype?: string | null;
   services: number;
   canChange: boolean;
 }
 
-export default function TillServices({ businessId, choice, shows, kind, services, canChange }: Props) {
+export default function TillServices({ businessId, choice: savedChoice, shows: savedShows, kind, archetype, services, canChange }: Props) {
   const router = useRouter();
+  // What the screen shows follows the last save at once, not the next page load.
+  const [choice, setChoice] = useState(savedChoice);
+  const [shows, setShows] = useState(savedShows);
+  useEffect(() => { setChoice(savedChoice); setShows(savedShows); }, [savedChoice, savedShows]);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -34,7 +41,11 @@ export default function TillServices({ businessId, choice, shows, kind, services
       });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) setError(j.error ?? "That did not go through. Tap again.");
-      else router.refresh();
+      else {
+        setChoice(show);
+        setShows(show === null ? servicesShowByKind(archetype) : show);
+        router.refresh();
+      }
     } catch {
       setError("We could not reach Ascend just now. Check your connection and tap again.");
     } finally {
@@ -55,7 +66,9 @@ export default function TillServices({ businessId, choice, shows, kind, services
       <p className="mt-1 max-w-2xl text-sm font-medium text-slate-grey">
         {services === 0
           ? "You have no services with a price yet, so this changes nothing today."
-          : `You have ${services} service${services === 1 ? "" : "s"} with a price. They are ${shows ? "on" : "off"} your tills now.`}
+          : services === 1
+            ? `You have 1 service with a price. It is ${shows ? "on" : "off"} your tills now.`
+            : `You have ${services} services with a price. They are ${shows ? "on" : "off"} your tills now.`}
       </p>
 
       <div role="radiogroup" aria-label="Services at the till" className="mt-4 grid max-w-3xl grid-cols-1 gap-3 sm:grid-cols-2">

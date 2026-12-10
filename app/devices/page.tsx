@@ -24,7 +24,7 @@ interface PageData {
   devices: DeviceRow[];
   staff: StaffRow[];
   /** Services at the till (0198); null before it is run. */
-  tillServices: { choice: boolean | null; shows: boolean; kind: string | null; services: number; canChange: boolean } | null;
+  tillServices: { choice: boolean | null; shows: boolean; kind: string | null; archetype: string | null; services: number; canChange: boolean } | null;
 }
 
 async function load(): Promise<PageData | null> {
@@ -61,6 +61,7 @@ async function load(): Promise<PageData | null> {
           choice: bizRow.till_shows_services,
           shows: tillShowsServices(bizRow.till_shows_services, bizRow.archetype),
           kind: kindLabel(bizRow.archetype),
+          archetype: bizRow.archetype,
           services: svc.count ?? 0,
           canChange: !!authority?.permissions.has("catalogue.manage"),
         };

@@ -60,6 +60,15 @@ export function supabaseServer() {
       ],
       "Supabase service role (secret) key"
     ),
-    { auth: { persistSession: false } }
+    {
+      auth: { persistSession: false },
+      // Next.js keeps a copy of server fetches in its data cache unless told
+      // not to, and route segment settings did not stop it here: the till's
+      // catalogue pull went on reading a business, its items and its stock as
+      // they were at the first request (seen 10 Dec 2026, dev and a
+      // production build alike). Every read through this client is of live
+      // business data, so none of it may come from a cache.
+      global: { fetch: (input, init) => fetch(input, { ...init, cache: "no-store" }) },
+    }
   );
 }
