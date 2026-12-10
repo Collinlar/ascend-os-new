@@ -59,8 +59,36 @@ const ROUTE_GROUP: Record<string, string> = {
   "readiness/mot": "growth",
   sharing: "growth",
   "payments/initiate": "growth",
+  // Adding a customer by hand: owners and managers (customers.manage, 0088).
+  customers: "customers",
   "customers/[id]/consent": "customers",
   "customers/[id]/history": "customers",
+};
+
+/**
+ * Routes whose policy names a permission but which sit in no group, because
+ * the permission is already checked where the work is done. The table above
+ * only logs these; what is listed here refuses on its own. npm run check
+ * fails for a route with a permission that is in neither (a new route once
+ * let a cashier change an owner's setting that way, 10 Dec 2026).
+ */
+export const CHECKED_ELSEWHERE: Record<string, string> = {
+  "business/attribution": "attribute_business checks business.settings (0165)",
+  billing: "every action's database function checks business.settings or external_access.authorize (0149 to 0166)",
+  workflows: "save_workflow, approve_workflow, set_workflow_status, save_win_back and approve_win_back check business.settings",
+  "devices/rename": "the route allows only the owner or a manager",
+  "devices/close-shift": "the route allows only the owner or a manager",
+  "devices/this-phone": "the route allows only the owner or a manager",
+  setup: "the route checks catalogue.manage, and its database functions check it again",
+  "setup/report": "the route checks catalogue.manage",
+  "payments/record": "record_order_payment checks the permission (0141)",
+  "payments/refund": "the route allows only the owner or a manager; request_refund checks again",
+  "services/bookings/[id]/customer": "return_booking_deposit checks bookings.manage or bookings.manage_assigned (0151)",
+  "services/classes": "schedule_class and cancel_class check bookings.manage (0152)",
+  "services/booking-settings": "set_booking_settings and answer_booking_wish check bookings.manage (0151)",
+  "reports/export": "the route checks data.export",
+  "reports/advanced": "the route checks reports.view, and inventory.manage for do-not-reorder",
+  "reports/advanced/raw": "the route checks reports.view",
 };
 
 /** Pages in each group. */
