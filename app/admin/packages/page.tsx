@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { currentAdmin } from "@/lib/auth/admin";
 import { supabaseServer } from "@/lib/supabase";
 import { EmptyState, PageHeader, PageShell, Panel } from "@/components/shell/Page";
+import { versionPerformance, type PerfOrder, type PerfQuote } from "@/lib/billing/package-performance";
 import { BlockerForm, ChangeQuoter, ClearBlocker, CostForm, PackageEditor, PartRefund, StepTick, VersionAction, VoidCost, costKindLabel, type Saleable } from "@/components/admin/PackageDesk";
 import { ghsText, partSummary, toVersion, type PackageVersion } from "@/lib/billing/packages";
 
@@ -25,7 +26,7 @@ export default async function AdminPackages() {
     db.from("package_template").select("key, name, description, created_at").order("created_at").limit(200),
     db.from("package_version").select("*").order("version", { ascending: false }).limit(1000),
     db.from("price_book_entry").select("sku, name, kind, amount, duration_days, capacity, product_set_key").eq("country_code", "GH").eq("active", true).eq("offer_mode", "buy").order("sort").limit(500),
-    db.from("ascend_quote").select("package_version_id, status, order_id").not("package_version_id", "is", null).limit(5000),
+    db.from("ascend_quote").select("id, package_version_id, business_id, status, order_id, amount, held_until, change_of_order_id, lines").not("package_version_id", "is", null).limit(5000),
     db.from("platform_admin").select("person_id").eq("role", "admin").is("revoked_at", null).limit(50),
   ]);
   if (templates.error || versions.error) {
@@ -50,17 +51,35 @@ export default async function AdminPackages() {
 
   const names = new Map(((templates.data ?? []) as Array<{ key: string; name: string }>).map((t) => [t.key, t.name]));
   const all: PackageVersion[] = ((versions.data ?? []) as Array<Record<string, unknown>>).map((r) => toVersion(r, names.get(r.template_key as string) ?? (r.template_key as string)));
-  const quoteRows = (quotes.data ?? []) as Array<{ package_version_id: string; order_id: string | null }>;
-  const orderIds = quoteRows.map((q) => q.order_id).filter((x): x is string => !!x);
-  const { data: orders } = orderIds.length ? await db.from("ascend_order").select("id").in("id", orderIds).eq("status", "paid") : { data: [] as Array<{ id: string }> };
-  const paidIds = new Set(((orders ?? []) as Array<{ id: string }>).map((o) => o.id));
-  const sold = new Map<string, { quoted: number; paid: number }>();
-  for (const q of quoteRows) {
-    const s = sold.get(q.package_version_id) ?? { quoted: 0, paid: 0 };
-    s.quoted += 1;
-    if (q.order_id && paidIds.has(q.order_id)) s.paid += 1;
-    sold.set(q.package_version_id, s);
-  }
+  // How each version sells and earns (build order item 5). Ascend only.
+  const quoteRows = (quotes.data ?? []) as Array<Record<string, unknown>>;
+  const perfQuotes: PerfQuote[] = quoteRows.map((q) => ({
+    id: q.id as string,
+    versionId: q.package_version_id as string,
+    businessId: q.business_id as string,
+    status: q.status as string,
+    orderId: (q.order_id as string) ?? null,
+    amount: Number(q.amount ?? 0),
+    heldUntil: (q.held_until as string) ?? null,
+    changeOf: (q.change_of_order_id as string) ?? null,
+    lines: Array.isArray(q.lines) ? (q.lines as PerfQuote["lines"]) : [],
+  }));
+  const orderIds = Array.from(new Set(perfQuotes.map((q) => q.orderId).filter((x): x is string => !!x)));
+  const [perfOrders, perfRefunds, perfCosts] = await Promise.all([
+    orderIds.length ? db.from("ascend_order").select("id, status, amount, refunded_amount, recorded_at, delivered_at").in("id", orderIds) : Promise.resolve({ data: [] as Array<Record<string, unknown>> }),
+    db.from("package_line").select("package_order_id, refunded_amount").gt("refunded_amount", 0).limit(5000).then((r) => (r.error ? { data: [] as Array<Record<string, unknown>> } : r)),
+    db.from("package_cost").select("package_order_id, amount").is("voided_at", null).limit(10000).then((r) => (r.error ? { data: [] as Array<Record<string, unknown>> } : r)),
+  ]);
+  const perfOrderById = new Map<string, PerfOrder>(((perfOrders.data ?? []) as Array<Record<string, unknown>>).map((o) => [o.id as string, { id: o.id as string, status: o.status as string, amount: Number(o.amount ?? 0), refundedAmount: Number(o.refunded_amount ?? 0), recordedAt: (o.recorded_at as string) ?? null, deliveredAt: (o.delivered_at as string) ?? null }]));
+  const sumBy = (rows: Array<Record<string, unknown>>, key: string, val: string) => {
+    const m = new Map<string, number>();
+    for (const r of rows) m.set(r[key] as string, (m.get(r[key] as string) ?? 0) + Number(r[val] ?? 0));
+    return m;
+  };
+  const refundsByPackage = sumBy((perfRefunds.data ?? []) as Array<Record<string, unknown>>, "package_order_id", "refunded_amount");
+  const costsByPackage = sumBy((perfCosts.data ?? []) as Array<Record<string, unknown>>, "package_order_id", "amount");
+  const perfOf = (id: string) => versionPerformance(id, perfQuotes, perfOrderById, refundsByPackage, costsByPackage);
+  const pct = (x: number | null) => (x === null ? "" : `${Math.round(x * 100)}%`);
   const twoAdmins = (admins.data ?? []).length > 1;
   const canChange = admin.role === "admin";
   const tpl = (templates.data ?? []) as Array<{ key: string; name: string; description: string | null }>;
@@ -323,7 +342,7 @@ export default async function AdminPackages() {
                   </p>
                 </div>
                 {vs.map((v) => {
-                  const s = sold.get(v.id);
+                  const s = perfOf(v.id);
                   return (
                     <div key={v.id} className="flex flex-col gap-2 border-t border-neutral-100 px-5 py-3">
                       <span className="flex flex-wrap items-baseline gap-x-2">
@@ -353,8 +372,59 @@ export default async function AdminPackages() {
                       <span className="text-[12px] text-neutral-600">
                         {v.parts.some((p) => p.starts === "go_live") ? `Parts that wait for the setup start within ${v.startWithinDays} days of payment. ` : ""}
                         {v.approvedAt ? `Approved ${day(v.approvedAt)}. ` : ""}
-                        {s ? `Quoted ${s.quoted} time${s.quoted === 1 ? "" : "s"}, paid ${s.paid}.` : "Not quoted yet."}
+                        {s.businessesQuoted === 0 ? "Not quoted yet." : ""}
                       </span>
+                      {s.businessesQuoted > 0 && (
+                        <dl className="grid grid-cols-2 gap-x-4 gap-y-1 rounded-[10px] bg-neutral-50 px-3 py-2 text-[12.5px] sm:grid-cols-4">
+                          <div>
+                            <dt className="text-neutral-600">Quoted</dt>
+                            <dd className="num font-semibold text-ink">
+                              {s.businessesQuoted} business{s.businessesQuoted === 1 ? "" : "es"}
+                              {s.openNow ? `, ${s.openNow} open` : ""}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt className="text-neutral-600">Paid</dt>
+                            <dd className="num font-semibold text-ink">
+                              {s.paid} ({pct(s.conversion)})
+                            </dd>
+                          </div>
+                          <div>
+                            <dt className="text-neutral-600">Below list</dt>
+                            <dd className="num font-semibold text-ink">{s.averageDiscount === null ? "None paid yet" : `${pct(s.averageDiscount)} on average`}</dd>
+                          </div>
+                          <div>
+                            <dt className="text-neutral-600">Payment to acceptance</dt>
+                            <dd className="num font-semibold text-ink">
+                              {s.averageDeliveryDays === null ? "None accepted yet" : `${Math.round(s.averageDeliveryDays * 10) / 10} days, ${s.delivered} accepted`}
+                            </dd>
+                          </div>
+                          {s.paid > 0 && (
+                            <>
+                              <div>
+                                <dt className="text-neutral-600">Kept</dt>
+                                <dd className="num font-semibold text-ink">{ghsText(s.kept)}</dd>
+                              </div>
+                              <div>
+                                <dt className="text-neutral-600">Delivery cost</dt>
+                                <dd className="num font-semibold text-ink">{ghsText(s.cost)}</dd>
+                              </div>
+                              <div className="col-span-2">
+                                <dt className="text-neutral-600">Margin</dt>
+                                <dd className={`num font-semibold ${s.margin < 0 ? "text-danger-ink" : "text-ink"}`}>
+                                  {ghsText(s.margin)}
+                                  {s.kept > 0 ? ` (${pct(s.margin / s.kept)})` : ""}
+                                  {s.withCosts < s.paid && (
+                                    <span className="block font-normal text-gold-ink">
+                                      Costs recorded on {s.withCosts} of {s.paid} paid package{s.paid === 1 ? "" : "s"}, so this margin is higher than real.
+                                    </span>
+                                  )}
+                                </dd>
+                              </div>
+                            </>
+                          )}
+                        </dl>
+                      )}
                       {v.terms.length > 0 && <span className="text-[12px] text-neutral-600">Terms: {v.terms.join(" · ")}</span>}
                       {canChange && v.status === "draft" && (
                         <div className="flex flex-col gap-2">
