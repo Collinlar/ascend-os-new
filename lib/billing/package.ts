@@ -22,6 +22,23 @@ export interface PackagePartView {
   on: boolean;
   capability: string | null;
   amount: number;
+  /** When it was added to the package after the first payment (0188). */
+  addedAt: string | null;
+}
+
+/** An addition the owner has not paid yet (0188). */
+export interface PendingAddition {
+  id: string;
+  reference: string;
+  title: string;
+  lines: Array<{ label: string; amount: number; detail: string | null }>;
+  amount: number;
+  heldUntil: string;
+  terms: string[];
+  scope: { included: string[]; excluded: string[]; ownerProvides: string[]; estimate: string };
+  note: string | null;
+  /** Accepted, money not arrived yet. */
+  paying: boolean;
 }
 
 export interface BusinessPackage {
@@ -47,6 +64,9 @@ export interface BusinessPackage {
   /** Product sets this package has on today, and its packs, so they are not listed twice. */
   setsOn: string[];
   packIds: string[];
+  /** Paid additions, each with its own receipt (0188). */
+  additions: Array<{ orderId: string; orderReference: string; title: string; amount: number; paidAt: string | null }>;
+  pending: PendingAddition[];
 }
 
 const DAY = 864e5;
@@ -65,16 +85,25 @@ const UNIT: Record<string, string> = {
 /** Every package this business paid for, newest first. Empty before 0186. */
 export async function loadPackages(businessId: string, orderId?: string): Promise<BusinessPackage[]> {
   const db = supabaseServer();
-  let q = db
-    .from("package_line")
-    .select("order_id, quote_id, line_no, kind, label, product_set_key, capability, units, amount, status, start_by, started_at, entitlement_id, usage_pack_id")
-    .eq("business_id", businessId)
-    .order("line_no")
-    .limit(400);
-  if (orderId) q = q.eq("order_id", orderId);
-  const { data: lines, error } = await q;
+  const COLS = "order_id, quote_id, line_no, kind, label, product_set_key, capability, units, amount, status, start_by, started_at, entitlement_id, usage_pack_id, created_at";
+  const read = (withPackage: boolean) => {
+    let q = db
+      .from("package_line")
+      .select(withPackage ? `${COLS}, package_order_id` : COLS)
+      .eq("business_id", businessId)
+      .order("created_at")
+      .order("line_no")
+      .limit(400);
+    if (orderId) q = withPackage ? q.or(`order_id.eq.${orderId},package_order_id.eq.${orderId}`) : q.eq("order_id", orderId);
+    return q;
+  };
+  // package_order_id arrives with 0188; before it, each order is its own package.
+  let res = await read(true);
+  if (res.error) res = await read(false);
+  const { data: lines, error } = res;
   if (error || !lines || lines.length === 0) return [];
-  const rows = lines as Array<Record<string, unknown>>;
+  const rows = lines as unknown as Array<Record<string, unknown>>;
+  const groupOf = (l: Record<string, unknown>) => ((l.package_order_id as string) ?? (l.order_id as string));
   const orderIds = Array.from(new Set(rows.map((l) => l.order_id as string)));
   const quoteIds = Array.from(new Set(rows.map((l) => l.quote_id as string)));
   const entIds = rows.map((l) => l.entitlement_id as string | null).filter((x): x is string => !!x);
@@ -98,21 +127,49 @@ export async function loadPackages(businessId: string, orderId?: string): Promis
   const usedBy = new Map<string, number>();
   for (const u of (used.data ?? []) as Array<{ pack_id: string; units: number }>) usedBy.set(u.pack_id, (usedBy.get(u.pack_id) ?? 0) + Number(u.units));
 
+  const orderById = new Map(((orders.data ?? []) as Array<Record<string, unknown>>).map((x) => [x.id as string, x]));
+  const groups = Array.from(new Set(rows.map(groupOf)));
+
+  // Additions not paid yet: sent and held, or accepted and waiting for the money.
+  const { data: open } = await db
+    .from("ascend_quote")
+    .select("id, reference, description, lines, amount, held_until, terms, scope, status, order_id, change_of_order_id")
+    .eq("business_id", businessId)
+    .in("change_of_order_id", groups)
+    .in("status", ["open", "accepted"])
+    .order("created_at", { ascending: false })
+    .limit(50)
+    .then((r) => (r.error ? { data: [] as Array<Record<string, unknown>> } : r));
+  const openRows = (open ?? []) as Array<Record<string, unknown>>;
+  const waitingIds = openRows.filter((x) => x.status === "accepted" && x.order_id).map((x) => x.order_id as string);
+  const { data: waitingOrders } = waitingIds.length
+    ? await db.from("ascend_order").select("id, status").in("id", waitingIds)
+    : { data: [] as Array<Record<string, unknown>> };
+  const waitingSet = new Set(((waitingOrders ?? []) as Array<{ id: string; status: string }>).filter((x) => x.status === "waiting").map((x) => x.id));
+  const list = (x: unknown) => (Array.isArray(x) ? x.map(String) : []);
+  const linesOf = (v: unknown) => (Array.isArray(v) ? (v as Array<Record<string, unknown>>) : []).map((x) => ({ label: String(x.label ?? ""), amount: Number(x.amount ?? 0), detail: (x.detail as string) ?? null }));
+
   const now = Date.now();
   const out: BusinessPackage[] = [];
-  for (const o of ((orders.data ?? []) as Array<Record<string, unknown>>).filter((x) => x.status === "paid")) {
-    const mine = rows.filter((l) => l.order_id === o.id);
-    const qr = quoteById.get(mine[0].quote_id as string) ?? null;
+  for (const g of groups) {
+    const o = orderById.get(g);
+    if (!o || o.status !== "paid") continue;
+    const mine = rows.filter((l) => groupOf(l) === g);
+    const own = mine.find((l) => l.order_id === g) ?? mine[0];
+    const qr = quoteById.get(own.quote_id as string) ?? null;
     const rq = qr?.setup_request_id ? reqById.get(qr.setup_request_id as string) ?? null : null;
+    const addedAt = (l: Record<string, unknown>) => (l.order_id === g ? null : ((orderById.get(l.order_id as string)?.recorded_at as string) ?? (l.created_at as string)));
     const parts: PackagePartView[] = [];
     const setsOn: string[] = [];
     const packsOn: string[] = [];
     for (const l of mine) {
       const kind = l.kind as PackagePartView["kind"];
-      const base = { label: l.label as string, kind, productSetKey: (l.product_set_key as string) ?? null, capability: (l.capability as string) ?? null, amount: Number(l.amount ?? 0) };
+      const base = { label: l.label as string, kind, productSetKey: (l.product_set_key as string) ?? null, capability: (l.capability as string) ?? null, amount: Number(l.amount ?? 0), addedAt: addedAt(l) };
       if (kind === "work") {
         const done = l.status === "done";
-        parts.push({ ...base, on: false, line: done ? `Done${rq?.delivered_at ? `, you accepted it on ${dayLabel(rq.delivered_at as string)}` : ""}` : rq?.ready_at ? "Ready for you to check and accept" : "Ascend is doing this", chip: done ? "Done" : rq?.ready_at ? "Ready to check" : "In progress", tone: done ? "ok" : rq?.ready_at ? "warn" : "info" });
+        // Work added after the setup was accepted is Ascend's to finish, not the setup's.
+        const wrq = rq && !(base.addedAt && rq.delivered_at) ? rq : null;
+        parts.push({ ...base, on: false, line: done ? `Done${wrq?.delivered_at ? `, you accepted it on ${dayLabel(wrq.delivered_at as string)}` : ""}` : wrq?.ready_at ? "Ready for you to check and accept" : "Ascend is doing this", chip: done ? "Done" : wrq?.ready_at ? "Ready to check" : "In progress", tone: done ? "ok" : wrq?.ready_at ? "warn" : "info" });
       } else if (kind === "pass") {
         if (l.status === "waiting") {
           parts.push({ ...base, on: false, line: `Starts the day you accept the setup, or on ${dayLabel(l.start_by as string)} at the latest`, chip: "Starts with your setup", tone: "info" });
@@ -151,7 +208,29 @@ export async function loadPackages(businessId: string, orderId?: string): Promis
       }
     }
     const scope = (qr?.scope ?? null) as Record<string, unknown> | null;
-    const list = (x: unknown) => (Array.isArray(x) ? x.map(String) : []);
+    const additions = Array.from(new Set(mine.filter((l) => l.order_id !== g).map((l) => l.order_id as string))).map((id) => {
+      const ao = orderById.get(id);
+      const aq = quoteById.get(mine.find((l) => l.order_id === id)?.quote_id as string);
+      return { orderId: id, orderReference: (ao?.reference as string) ?? "", title: (aq?.description as string) ?? "An addition", amount: Number(ao?.amount ?? 0), paidAt: (ao?.recorded_at as string) ?? null };
+    });
+    const pending: PendingAddition[] = openRows
+      .filter((x) => x.change_of_order_id === g)
+      .filter((x) => (x.status === "open" ? new Date(x.held_until as string).getTime() > now : waitingSet.has(x.order_id as string)))
+      .map((x) => {
+        const sc = (x.scope ?? {}) as Record<string, unknown>;
+        return {
+          id: x.id as string,
+          reference: x.reference as string,
+          title: x.description as string,
+          lines: linesOf(x.lines),
+          amount: Number(x.amount),
+          heldUntil: x.held_until as string,
+          terms: (x.terms as string[]) ?? [],
+          scope: { included: list(sc.included), excluded: list(sc.excluded), ownerProvides: list(sc.owner_provides), estimate: String(sc.estimate ?? "") },
+          note: (sc.note as string) ?? null,
+          paying: x.status === "accepted",
+        };
+      });
     out.push({
       orderId: o.id as string,
       orderReference: o.reference as string,
@@ -162,7 +241,7 @@ export async function loadPackages(businessId: string, orderId?: string): Promis
       quote: qr
         ? {
             reference: qr.reference as string,
-            lines: (Array.isArray(qr.lines) ? (qr.lines as Array<Record<string, unknown>>) : []).map((x) => ({ label: String(x.label ?? ""), amount: Number(x.amount ?? 0), detail: (x.detail as string) ?? null })),
+            lines: linesOf(qr.lines),
             terms: (qr.terms as string[]) ?? [],
             included: list(scope?.included),
             excluded: list(scope?.excluded),
@@ -175,6 +254,8 @@ export async function loadPackages(businessId: string, orderId?: string): Promis
       parts,
       setsOn,
       packIds: packsOn,
+      additions,
+      pending,
     });
   }
   return out.sort((a, b) => (b.paidAt ?? "").localeCompare(a.paidAt ?? ""));
@@ -187,6 +268,7 @@ export function packageSummary(p: BusinessPackage): { line: string; chip: string
   const ready = p.parts.some((x) => x.chip === "Ready to check");
   if (p.refunded) return { line: `Refunded. ${on} part${on === 1 ? "" : "s"} still on.`, chip: "Refunded", tone: "mute" };
   if (ready) return { line: "Ascend has finished the setup. Check it and accept it to start the rest.", chip: "Ready to check", tone: "warn" };
+  if (p.pending.some((x) => !x.paying)) return { line: "Ascend sent an addition to your package. Check it, and pay when you are ready.", chip: "Addition waiting", tone: "warn" };
   if (p.settingUp) return { line: `Setup in progress. ${on} part${on === 1 ? "" : "s"} on${waiting ? `, ${waiting} start${waiting === 1 ? "s" : ""} when you accept the setup` : ""}.`, chip: "Being set up", tone: "info" };
   if (on === 0) return { line: "Every part has ended. Your records stay yours.", chip: "Ended", tone: "mute" };
   return { line: `${on} part${on === 1 ? "" : "s"} on.`, chip: "Active", tone: "ok" };

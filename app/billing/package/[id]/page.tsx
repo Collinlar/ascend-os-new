@@ -11,6 +11,9 @@ import { checkPageAccess } from "@/lib/authority/page";
 import { loadPackages, packageSummary } from "@/lib/billing/package";
 import { PACK_USE, USE } from "@/lib/billing/my-services";
 import { setupChecklist } from "@/lib/billing/setup-check";
+import { QuoteSheet } from "@/components/commercial/QuoteSheet";
+import { loadBilling } from "@/lib/billing/load";
+import { onlinePaymentsReady } from "@/lib/billing/pay-online";
 
 export const dynamic = "force-dynamic";
 
@@ -37,6 +40,9 @@ export default async function MyPackagePage({ params }: { params: { id: string }
   if (!p) notFound();
   const sum = packageSummary(p);
   const checks = p.settingUp && p.request ? await setupChecklist(workspace.businessId, p.request.wants, p.request.sku).catch(() => []) : [];
+  // An addition waiting for the owner is paid here, the way any quote is.
+  const toPay = p.pending.filter((x) => !x.paying);
+  const d = toPay.length ? await loadBilling(workspace.businessId) : null;
 
   return (
     <ModulePage identity={MODULES.billing} tabs={billingTabs("/billing")}>
@@ -64,6 +70,34 @@ export default async function MyPackagePage({ params }: { params: { id: string }
           </Card>
         )}
 
+        {toPay.map((a) => (
+          <div key={a.id} className="flex flex-col gap-2">
+            <h3 className="font-heading text-[17px] font-bold text-ink-heading">Ascend added to your package</h3>
+            {a.note && <p className="rounded-[14px] bg-teal-light px-4 py-3 text-[13.5px] text-ink">{a.note}</p>}
+            <QuoteSheet
+              businessId={workspace.businessId}
+              quote={{ id: a.id, reference: a.reference, title: a.title, lines: a.lines, amount: a.amount, heldUntil: a.heldUntil, terms: a.terms, freeAlternative: null, freeAlternativeHref: null, scope: a.scope }}
+              ownAvailable={d?.balance.ownAvailable ?? 0}
+              sponsored={d?.balance.sponsored ?? 0}
+              online={onlinePaymentsReady()}
+              returnPath={`/billing/package/${p.orderId}`}
+            />
+          </div>
+        ))}
+        {p.pending
+          .filter((x) => x.paying)
+          .map((a) => (
+            <Card key={a.id}>
+              <span className="flex flex-wrap items-center gap-2">
+                <span className="text-[14.5px] font-bold text-ink">{a.title}</span>
+                <Pill tone="info">Payment pending</Pill>
+              </span>
+              <p className="mt-1 text-[13px] text-neutral-600">
+                {ghsExact(a.amount)}, quote {a.reference}. Its parts switch on when your payment is confirmed.
+              </p>
+            </Card>
+          ))}
+
         <Card className="!px-0 !py-0 overflow-hidden">
           <h3 className="px-[18px] pb-3 pt-4 font-heading text-[17px] font-bold text-ink-heading sm:px-5">What is in it</h3>
           {p.parts.map((x, k) => {
@@ -75,7 +109,10 @@ export default async function MyPackagePage({ params }: { params: { id: string }
                     <span className="text-[14.5px] font-bold text-ink">{x.label}</span>
                     <Pill tone={x.tone}>{x.chip}</Pill>
                   </span>
-                  <span className="text-[13px] leading-snug text-neutral-600">{x.line}</span>
+                  <span className="text-[13px] leading-snug text-neutral-600">
+                    {x.line}
+                    {x.addedAt ? `. Added on ${dayLabel(x.addedAt)}` : ""}
+                  </span>
                 </span>
                 {use && (
                   <Link href={use.href} className="tap inline-flex min-h-[44px] flex-none items-center self-start text-[13.5px] font-bold text-teal-700 hover:text-teal-800 sm:self-center">
@@ -137,6 +174,25 @@ export default async function MyPackagePage({ params }: { params: { id: string }
               <Link href={`/billing/receipt/${p.orderId}`} className="tap inline-flex min-h-[44px] items-center self-start text-[13.5px] font-bold text-teal-700 hover:text-teal-800">
                 See the receipt {p.orderReference}
               </Link>
+              {p.additions.length > 0 && (
+                <ul className="flex flex-col gap-1 border-t border-neutral-100 pt-3">
+                  <li className="text-[11px] font-bold uppercase tracking-eyebrow text-neutral-500">Added since</li>
+                  {p.additions.map((a) => (
+                    <li key={a.orderId} className="flex flex-wrap items-baseline justify-between gap-x-3 text-[13.5px]">
+                      <span className="text-ink">
+                        {a.title}
+                        {a.paidAt ? <span className="text-neutral-600">, paid on {dayLabel(a.paidAt)}</span> : null}
+                      </span>
+                      <span className="flex items-baseline gap-3">
+                        <span className="num text-ink">{ghsExact(a.amount)}</span>
+                        <Link href={`/billing/receipt/${a.orderId}`} className="tap inline-flex min-h-[44px] items-center font-bold text-teal-700 hover:text-teal-800">
+                          Receipt
+                        </Link>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           </details>
         )}

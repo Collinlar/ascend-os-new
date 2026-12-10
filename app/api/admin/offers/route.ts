@@ -58,6 +58,7 @@ async function handlePOST(request: NextRequest) {
     if (!body.orderId) return NextResponse.json({ error: "We could not tell which order." }, { status: 422 });
     const { data, error } = await db.rpc("record_ascend_delivery", { p: { admin_person_id: admin.personId, order_id: body.orderId } });
     if (error) {
+      if (/package_needs_owner_acceptance/.test(error.message)) return NextResponse.json({ error: "This is accepted by the owner with their package's setup. It cannot be marked delivered before." }, { status: 409 });
       if (/order_not_preparing/.test(error.message)) return NextResponse.json({ error: "This order is not being prepared any more. Refresh the page." }, { status: 409 });
       if (/admin_only/.test(error.message)) return NextResponse.json({ error: "Only a platform admin can mark a delivery." }, { status: 403 });
       return NextResponse.json({ error: "That did not go through." }, { status: 500 });

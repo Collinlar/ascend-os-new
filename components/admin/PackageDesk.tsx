@@ -6,7 +6,7 @@
 // Totals and floors shown here are worked out the way the database works
 // them out; the database checks them again when the quote is written.
 
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { coveredUntil, floorFor, ghsText, partSummary, type Holding, type PackageVersion } from "@/lib/billing/packages";
 
@@ -36,7 +36,7 @@ export interface Saleable {
   units: number | null;
 }
 
-interface Row {
+export interface Row {
   kind: "pass" | "pack" | "work";
   sku: string;
   starts: "payment" | "go_live";
@@ -59,8 +59,6 @@ export interface EditorStart {
 
 export function PackageEditor({ saleable, start, newTemplate = false, label }: { saleable: Saleable[]; start?: EditorStart; newTemplate?: boolean; label: string }) {
   const router = useRouter();
-  const passes = saleable.filter((s) => s.kind === "pass");
-  const packs = saleable.filter((s) => s.kind === "pack");
   const bySku = new Map(saleable.map((s) => [s.sku, s]));
   const [open, setOpen] = useState(false);
   const [key, setKey] = useState(start?.templateKey ?? "");
@@ -87,12 +85,7 @@ export function PackageEditor({ saleable, start, newTemplate = false, label }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const list = rows.reduce((n, r) => {
-    if (r.kind === "work") return n + (Number(r.amount) || 0);
-    const s = bySku.get(r.sku);
-    return n + (s ? s.amount * (r.kind === "pack" ? Math.max(1, parseInt(r.quantity, 10) || 1) : 1) : 0);
-  }, 0);
-  const set = (k: number, patch: Partial<Row>) => setRows(rows.map((x, i) => (i === k ? { ...x, ...patch } : x)));
+  const list = listOf(rows, bySku);
 
   if (!open) {
     return (
@@ -147,76 +140,7 @@ export function PackageEditor({ saleable, start, newTemplate = false, label }: {
         </div>
       ) : null}
 
-      <fieldset className="flex flex-col gap-2">
-        <legend className="text-[13px] font-bold text-ink">Parts</legend>
-        <p className="text-[12.5px] text-neutral-600">Only what Ascend sells today. Each pass or pack switches on by itself when the owner pays; work is what Ascend does.</p>
-        {rows.map((row, k) => {
-          const s = bySku.get(row.sku);
-          return (
-            <div key={k} className="flex flex-col gap-2 rounded-[12px] border border-neutral-200 bg-white p-2">
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-[150px_1fr]">
-                <select aria-label={`Part ${k + 1} kind`} value={row.kind} onChange={(e) => set(k, { kind: e.target.value as Row["kind"], sku: "" })} className={input}>
-                  <option value="work">Work Ascend does</option>
-                  <option value="pass">A pass</option>
-                  <option value="pack">A pack of units</option>
-                </select>
-                {row.kind === "work" ? (
-                  <div className="grid grid-cols-[1fr_120px] gap-2">
-                    <input aria-label={`Part ${k + 1} name`} value={row.label} onChange={(e) => set(k, { label: e.target.value })} maxLength={80} placeholder="Setup at one place" className={input} />
-                    <input aria-label={`Part ${k + 1} list price in GHS`} value={row.amount} onChange={(e) => set(k, { amount: e.target.value })} inputMode="decimal" placeholder="GHS" className={input} />
-                  </div>
-                ) : (
-                  <select aria-label={`Part ${k + 1}`} value={row.sku} onChange={(e) => set(k, { sku: e.target.value })} className={input}>
-                    <option value="">Choose what it switches on</option>
-                    {(row.kind === "pass" ? passes : packs).map((x) => (
-                      <option key={x.sku} value={x.sku}>
-                        {x.name}, {ghsText(x.amount)}
-                        {x.kind === "pass" ? `, ${x.durationDays === 365 ? "12 months" : `${x.durationDays} days`}` : `, ${(x.units ?? 0).toLocaleString("en-GB")} units`}
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </div>
-              {row.kind === "pass" && (
-                <div className="flex flex-wrap gap-x-4 gap-y-1" role="radiogroup" aria-label={`When part ${k + 1} starts`}>
-                  {(["payment", "go_live"] as const).map((w) => (
-                    <label key={w} className="flex min-h-[44px] items-center gap-2 text-[13px] text-ink">
-                      <input type="radio" name={`starts-${k}`} checked={row.starts === w} onChange={() => set(k, { starts: w })} className="h-5 w-5 accent-teal-700" />
-                      {w === "payment" ? "Starts at payment" : "Starts when the owner accepts the setup"}
-                    </label>
-                  ))}
-                </div>
-              )}
-              {row.kind === "pack" && (
-                <label className="flex items-center gap-2 text-[13px] text-ink">
-                  How many
-                  <input aria-label={`Part ${k + 1} how many`} value={row.quantity} onChange={(e) => set(k, { quantity: e.target.value })} inputMode="numeric" className={`${input} w-20`} />
-                  {s && <span className="text-neutral-600">{((s.units ?? 0) * (parseInt(row.quantity, 10) || 1)).toLocaleString("en-GB")} units in all</span>}
-                </label>
-              )}
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                {row.kind !== "work" && (
-                  <input aria-label={`Part ${k + 1} name the owner reads`} value={row.label} onChange={(e) => set(k, { label: e.target.value })} maxLength={80} placeholder={s ? s.name : "Name the owner reads"} className={input} />
-                )}
-                <input aria-label={`Part ${k + 1} detail`} value={row.detail} onChange={(e) => set(k, { detail: e.target.value })} maxLength={120} placeholder={row.kind === "work" ? "Up to 200 products from your Excel file" : "Leave empty to say when it starts"} className={input} />
-              </div>
-              {rows.length > 1 && (
-                <button type="button" onClick={() => setRows(rows.filter((_, i) => i !== k))} className={`${plain} self-start`}>
-                  Take this part out
-                </button>
-              )}
-            </div>
-          );
-        })}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          {rows.length < 12 && (
-            <button type="button" onClick={() => setRows([...rows, { kind: "pass", sku: "", starts: "payment", quantity: "1", label: "", amount: "", detail: "" }])} className="tap min-h-[44px] text-[13px] font-semibold text-teal-700">
-              Add a part
-            </button>
-          )}
-          <span className="num text-[13.5px] font-bold text-ink">List price {ghsText(list)}</span>
-        </div>
-      </fieldset>
+      <PartRows rows={rows} setRows={setRows} saleable={saleable} goLive />
 
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         <label className="flex flex-col gap-1">
@@ -449,6 +373,195 @@ export function PackageQuoter({
       <div className="flex flex-wrap gap-2">
         <button type="submit" disabled={busy || !view || view.keptList <= 0} className={strong}>
           {busy ? "Sending the quote" : requote ? "Replace the quote" : "Send the package quote to the owner"}
+        </button>
+        <button type="button" onClick={() => setOpen(false)} className={plain}>
+          Put it away
+        </button>
+      </div>
+      {error && <p role="alert" className="text-[12.5px] text-danger-ink">{error}</p>}
+    </form>
+  );
+}
+
+/** The list price of a set of parts, as the database works it out. */
+export function listOf(rows: Row[], bySku: Map<string, Saleable>): number {
+  return rows.reduce((n, r) => {
+    if (r.kind === "work") return n + (Number(r.amount) || 0);
+    const s = bySku.get(r.sku);
+    return n + (s ? s.amount * (r.kind === "pack" ? Math.max(1, parseInt(r.quantity, 10) || 1) : 1) : 0);
+  }, 0);
+}
+
+export const blankRow = (kind: Row["kind"] = "pass"): Row => ({ kind, sku: "", starts: "payment", quantity: "1", label: "", amount: "", detail: "" });
+
+export function toComponents(rows: Row[]) {
+  return rows.map((x) =>
+    x.kind === "work"
+      ? { kind: "work", label: x.label, amount: Number(x.amount), detail: x.detail }
+      : { kind: x.kind, sku: x.sku, starts: x.starts, quantity: parseInt(x.quantity, 10) || 1, label: x.label, detail: x.detail },
+  );
+}
+
+/** Choosing parts: work with a list price, or passes and packs on sale. */
+function PartRows({ rows, setRows, saleable, goLive }: { rows: Row[]; setRows: (r: Row[]) => void; saleable: Saleable[]; goLive: boolean }) {
+  const uid = useId();
+  const passes = saleable.filter((s) => s.kind === "pass");
+  const packs = saleable.filter((s) => s.kind === "pack");
+  const bySku = new Map(saleable.map((s) => [s.sku, s]));
+  const list = listOf(rows, bySku);
+  const set = (k: number, patch: Partial<Row>) => setRows(rows.map((x, i) => (i === k ? { ...x, ...patch } : x)));
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="text-[13px] font-bold text-ink">Parts</legend>
+      <p className="text-[12.5px] text-neutral-600">Only what Ascend sells today. Each pass or pack switches on by itself when the owner pays; work is what Ascend does.</p>
+      {rows.map((row, k) => {
+        const s = bySku.get(row.sku);
+        return (
+          <div key={k} className="flex flex-col gap-2 rounded-[12px] border border-neutral-200 bg-white p-2">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-[150px_1fr]">
+              <select aria-label={`Part ${k + 1} kind`} value={row.kind} onChange={(e) => set(k, { kind: e.target.value as Row["kind"], sku: "" })} className={input}>
+                <option value="work">Work Ascend does</option>
+                <option value="pass">A pass</option>
+                <option value="pack">A pack of units</option>
+              </select>
+              {row.kind === "work" ? (
+                <div className="grid grid-cols-[1fr_120px] gap-2">
+                  <input aria-label={`Part ${k + 1} name`} value={row.label} onChange={(e) => set(k, { label: e.target.value })} maxLength={80} placeholder="Setup at one place" className={input} />
+                  <input aria-label={`Part ${k + 1} list price in GHS`} value={row.amount} onChange={(e) => set(k, { amount: e.target.value })} inputMode="decimal" placeholder="GHS" className={input} />
+                </div>
+              ) : (
+                <select aria-label={`Part ${k + 1}`} value={row.sku} onChange={(e) => set(k, { sku: e.target.value })} className={input}>
+                  <option value="">Choose what it switches on</option>
+                  {(row.kind === "pass" ? passes : packs).map((x) => (
+                    <option key={x.sku} value={x.sku}>
+                      {x.name}, {ghsText(x.amount)}
+                      {x.kind === "pass" ? `, ${x.durationDays === 365 ? "12 months" : `${x.durationDays} days`}` : `, ${(x.units ?? 0).toLocaleString("en-GB")} units`}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+            {row.kind === "pass" && (
+              <div className="flex flex-wrap gap-x-4 gap-y-1" role="radiogroup" aria-label={`When part ${k + 1} starts`}>
+                {(goLive ? (["payment", "go_live"] as const) : (["payment"] as const)).map((w) => (
+                  <label key={w} className="flex min-h-[44px] items-center gap-2 text-[13px] text-ink">
+                    <input type="radio" name={`${uid}-starts-${k}`} checked={row.starts === w} onChange={() => set(k, { starts: w })} className="h-5 w-5 accent-teal-700" />
+                    {w === "payment" ? "Starts at payment" : "Starts when the owner accepts the setup"}
+                  </label>
+                ))}
+              </div>
+            )}
+            {row.kind === "pack" && (
+              <label className="flex items-center gap-2 text-[13px] text-ink">
+                How many
+                <input aria-label={`Part ${k + 1} how many`} value={row.quantity} onChange={(e) => set(k, { quantity: e.target.value })} inputMode="numeric" className={`${input} w-20`} />
+                {s && <span className="text-neutral-600">{((s.units ?? 0) * (parseInt(row.quantity, 10) || 1)).toLocaleString("en-GB")} units in all</span>}
+              </label>
+            )}
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {row.kind !== "work" && (
+                <input aria-label={`Part ${k + 1} name the owner reads`} value={row.label} onChange={(e) => set(k, { label: e.target.value })} maxLength={80} placeholder={s ? s.name : "Name the owner reads"} className={input} />
+              )}
+              <input aria-label={`Part ${k + 1} detail`} value={row.detail} onChange={(e) => set(k, { detail: e.target.value })} maxLength={120} placeholder={row.kind === "work" ? "Up to 200 products from your Excel file" : "Leave empty to say when it starts"} className={input} />
+            </div>
+            {rows.length > 1 && (
+              <button type="button" onClick={() => setRows(rows.filter((_, i) => i !== k))} className={`${plain} self-start`}>
+                Take this part out
+              </button>
+            )}
+          </div>
+        );
+      })}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        {rows.length < 12 && (
+          <button type="button" onClick={() => setRows([...rows, { kind: "pass", sku: "", starts: "payment", quantity: "1", label: "", amount: "", detail: "" }])} className="tap min-h-[44px] text-[13px] font-semibold text-teal-700">
+            Add a part
+          </button>
+        )}
+        <span className="num text-[13.5px] font-bold text-ink">List price {ghsText(list)}</span>
+      </div>
+    </fieldset>
+  );
+}
+
+/** Adding to a paid package (0188): parts, a price within the package's own discount, sent to the owner's My Package. */
+export function ChangeQuoter({ orderId, saleable, goLive, ratio }: { orderId: string; saleable: Saleable[]; goLive: boolean; ratio: number }) {
+  const router = useRouter();
+  const bySku = new Map(saleable.map((s) => [s.sku, s]));
+  const [open, setOpen] = useState(false);
+  const [rows, setRows] = useState<Row[]>([blankRow("pack")]);
+  const [amount, setAmount] = useState("");
+  const [title, setTitle] = useState("");
+  const [estimate, setEstimate] = useState("");
+  const [note, setNote] = useState("");
+  const [held, setHeld] = useState("7");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const list = listOf(rows, bySku);
+  const floor = Math.round(list * ratio * 100) / 100;
+  const price = amount === "" ? list : Number(amount);
+
+  if (!open) {
+    return (
+      <button type="button" onClick={() => setOpen(true)} className={quiet}>
+        Add to this package
+      </button>
+    );
+  }
+  return (
+    <form
+      className="flex flex-col gap-3 rounded-[14px] bg-neutral-50 p-3"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        setError(null);
+        const r = await post({ action: "write_change", orderId, components: toComponents(rows), amount: price, title, estimate, note, heldDays: parseInt(held, 10) });
+        setBusy(false);
+        if (!r.ok) return setError((r.data.error as string) ?? "That did not go through.");
+        setOpen(false);
+        router.refresh();
+      }}
+    >
+      <p className="text-[12.5px] text-neutral-600">
+        {goLive
+          ? "The owner has not accepted the setup yet, so work added here is accepted with it, and a pass can start with it."
+          : "The setup is accepted, so passes start at payment, and work added here is done when you mark it delivered on Offers and delivery."}
+      </p>
+      <PartRows rows={rows} setRows={setRows} saleable={saleable} goLive={goLive} />
+      {list > 0 && (
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <label className="flex flex-col gap-1">
+            <span className="text-[13px] font-bold text-ink">Price for this addition, GHS</span>
+            <input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" placeholder={String(list)} className={input} />
+          </label>
+          <p className="self-end text-[12.5px] leading-[1.5] text-neutral-600">
+            List {ghsText(list)} · lowest {ghsText(floor)}, the package&apos;s own discount
+            {price > 0 && price < floor && <span className="block font-semibold text-danger-ink">Below the lowest price.</span>}
+            {price > list && <span className="block font-semibold text-danger-ink">Above the list price.</span>}
+          </p>
+        </div>
+      )}
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_140px]">
+        <label className="flex flex-col gap-1">
+          <span className="text-[13px] font-bold text-ink">Estimate, if there is work</span>
+          <input value={estimate} onChange={(e) => setEstimate(e.target.value)} maxLength={120} placeholder="2 more working days" className={input} />
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className="text-[13px] font-bold text-ink">Held for days</span>
+          <input value={held} onChange={(e) => setHeld(e.target.value)} inputMode="numeric" className={input} />
+        </label>
+      </div>
+      <label className="flex flex-col gap-1">
+        <span className="text-[13px] font-bold text-ink">Name the owner reads, if not the default</span>
+        <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} placeholder="Another 250 products" className={input} />
+      </label>
+      <label className="flex flex-col gap-1">
+        <span className="text-[13px] font-bold text-ink">A note to the owner</span>
+        <textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} rows={2} placeholder="As we discussed on WhatsApp, the second shop's stock." className={`${input} py-2`} />
+      </label>
+      <div className="flex flex-wrap gap-2">
+        <button type="submit" disabled={busy || list <= 0} className={strong}>
+          {busy ? "Sending the addition" : "Send the addition to the owner"}
         </button>
         <button type="button" onClick={() => setOpen(false)} className={plain}>
           Put it away

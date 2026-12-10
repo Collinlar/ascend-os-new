@@ -131,7 +131,7 @@ export default async function AdminSetup() {
       ? db.from("entitlement").select("business_id, product_set_key, expires_at").in("business_id", Array.from(new Set(openRows.map((r) => r.businessId)))).in("status", ["active", "grace"]).limit(2000)
       : Promise.resolve({ data: [] as Array<Record<string, unknown>>, error: null }),
     paidRows.length
-      ? db.from("package_line").select("order_id, line_no, kind, label, status, start_by").in("order_id", paidRows.map((r) => r.order?.id).filter((x): x is string => !!x)).order("line_no").limit(500)
+      ? db.from("package_line").select("order_id, package_order_id, line_no, kind, label, status, start_by").in("package_order_id", paidRows.map((r) => r.order?.id).filter((x): x is string => !!x)).order("created_at").order("line_no").limit(500)
       : Promise.resolve({ data: [] as Array<Record<string, unknown>>, error: null }),
   ]);
   const packages: PackageVersion[] = pkgVersions.error
@@ -148,9 +148,11 @@ export default async function AdminSetup() {
   }
   const partsByOrder = new Map<string, Array<{ label: string; status: string; startBy: string | null }>>();
   for (const l of (lineRows.error ? [] : lineRows.data ?? []) as Array<Record<string, unknown>>) {
-    const list = partsByOrder.get(l.order_id as string) ?? [];
+    // Grouped by the package, so additions (0188) sit with it.
+    const key = (l.package_order_id ?? l.order_id) as string;
+    const list = partsByOrder.get(key) ?? [];
     list.push({ label: l.label as string, status: l.status as string, startBy: (l.start_by as string) ?? null });
-    partsByOrder.set(l.order_id as string, list);
+    partsByOrder.set(key, list);
   }
   const partState = (x: { status: string; startBy: string | null }) =>
     x.status === "active"

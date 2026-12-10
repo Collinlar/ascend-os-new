@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { currentAdmin } from "@/lib/auth/admin";
 import { supabaseServer } from "@/lib/supabase";
 import { EmptyState, PageHeader, PageShell, Panel } from "@/components/shell/Page";
-import { PackageEditor, VersionAction, type Saleable } from "@/components/admin/PackageDesk";
+import { ChangeQuoter, PackageEditor, VersionAction, type Saleable } from "@/components/admin/PackageDesk";
 import { ghsText, partSummary, toVersion, type PackageVersion } from "@/lib/billing/packages";
 
 export const dynamic = "force-dynamic";
@@ -65,6 +65,35 @@ export default async function AdminPackages() {
   const canChange = admin.role === "admin";
   const tpl = (templates.data ?? []) as Array<{ key: string; name: string; description: string | null }>;
 
+  // Paid packages, newest first, with what was added to each (0188).
+  const { data: pkgQuotes } = await db
+    .from("ascend_quote")
+    .select("id, reference, description, amount, status, order_id, package_version_id, setup_request_id, change_of_order_id, held_until, business:business_id(id, name)")
+    .not("package_version_id", "is", null)
+    .order("created_at", { ascending: false })
+    .limit(500);
+  const pq = (pkgQuotes ?? []) as Array<Record<string, unknown>>;
+  const mains = pq.filter((q) => !q.change_of_order_id && q.order_id);
+  const changes = pq.filter((q) => q.change_of_order_id);
+  const pkgOrderIds = Array.from(new Set([...mains.map((q) => q.order_id as string), ...changes.map((q) => q.order_id as string | null).filter((x): x is string => !!x)]));
+  const reqIds = mains.map((q) => q.setup_request_id as string | null).filter((x): x is string => !!x);
+  const [pkgOrders, pkgReqs] = await Promise.all([
+    pkgOrderIds.length ? db.from("ascend_order").select("id, reference, status, recorded_at, delivered_at, refunded_at, delivery_status").in("id", pkgOrderIds) : Promise.resolve({ data: [] as Array<Record<string, unknown>> }),
+    reqIds.length ? db.from("setup_request").select("id, reference, delivered_at").in("id", reqIds) : Promise.resolve({ data: [] as Array<Record<string, unknown>> }),
+  ]);
+  const orderById = new Map(((pkgOrders.data ?? []) as Array<Record<string, unknown>>).map((o) => [o.id as string, o]));
+  const reqById = new Map(((pkgReqs.data ?? []) as Array<Record<string, unknown>>).map((r) => [r.id as string, r]));
+  const paid = mains
+    .map((q) => ({ q, o: orderById.get(q.order_id as string) }))
+    .filter((x): x is { q: Record<string, unknown>; o: Record<string, unknown> } => !!x.o && x.o.status === "paid");
+  const changeState = (c: Record<string, unknown>) => {
+    const o = c.order_id ? orderById.get(c.order_id as string) : null;
+    if (o?.status === "paid") return o.delivery_status === "preparing" ? "paid, work to do" : "paid, switched on";
+    if (o?.status === "waiting") return "accepted, waiting for payment";
+    if (c.status === "open") return new Date(c.held_until as string).getTime() > Date.now() ? `sent, held until ${day(c.held_until as string)}` : "lapsed";
+    return "cancelled";
+  };
+
   const startFrom = (v: PackageVersion, keepId: boolean) => ({
     versionId: keepId ? v.id : undefined,
     templateKey: v.templateKey,
@@ -93,6 +122,54 @@ export default async function AdminPackages() {
             </div>
           </Panel>
         )}
+
+        <Panel>
+          <h2 className="px-5 pb-1 pt-4 font-heading text-base font-bold text-ink-heading">
+            Paid packages {paid.length > 0 && <span className="text-neutral-500">({paid.length})</span>}
+          </h2>
+          <p className="px-5 pb-2 text-[12.5px] text-neutral-600">Add to a package the owner has paid for. The addition is paid on their My Package page, and its parts switch on as the package's did.</p>
+          {paid.length === 0 ? (
+            <p className="border-t border-neutral-100 px-5 py-4 text-sm text-neutral-600">No package paid yet.</p>
+          ) : (
+            paid.map(({ q, o }) => {
+              const b = q.business as { id: string; name: string } | null;
+              const v = all.find((x) => x.id === q.package_version_id) ?? null;
+              const rq = q.setup_request_id ? reqById.get(q.setup_request_id as string) : null;
+              const accepted = !!o.delivered_at || !q.setup_request_id || !!rq?.delivered_at;
+              const adds = changes.filter((c) => c.change_of_order_id === o.id);
+              return (
+                <div key={o.id as string} className="flex flex-col gap-2 border-t border-neutral-100 px-5 py-3">
+                  <span className="flex flex-wrap items-baseline gap-x-2">
+                    {b ? (
+                      <Link href={`/admin/businesses/${b.id}`} className="text-[14px] font-semibold text-ink underline-offset-2 hover:underline">
+                        {b.name}
+                      </Link>
+                    ) : null}
+                    <span className="text-[13px] text-ink">{q.description as string}</span>
+                    <span className="num font-mono text-[12px] text-neutral-500">{o.reference as string}</span>
+                  </span>
+                  <span className="text-[12.5px] text-neutral-600">
+                    {ghsText(Number(q.amount))} paid{o.recorded_at ? ` ${day(o.recorded_at as string)}` : ""} ·{" "}
+                    {o.refunded_at ? "refunded" : accepted ? "setup accepted" : "setup not accepted yet"}
+                  </span>
+                  {adds.length > 0 && (
+                    <ul className="flex flex-col gap-0.5 rounded-[10px] bg-neutral-50 px-3 py-2">
+                      <li className="text-[11px] font-bold uppercase tracking-[0.18em] text-neutral-500">Additions</li>
+                      {adds.map((c) => (
+                        <li key={c.id as string} className="text-[13px] text-ink">
+                          {c.description as string}, {ghsText(Number(c.amount))} <span className="text-neutral-600">· {changeState(c)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {canChange && !o.refunded_at && v && (
+                    <ChangeQuoter orderId={o.id as string} saleable={saleable} goLive={!accepted} ratio={v.floorAmount / v.listAmount} />
+                  )}
+                </div>
+              );
+            })
+          )}
+        </Panel>
 
         {tpl.length === 0 ? (
           <EmptyState title="No packages yet." detail="Draft one above. It is quoted on the setup desk once approved." />

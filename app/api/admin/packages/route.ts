@@ -23,7 +23,9 @@ interface Part {
 }
 
 interface Body {
-  action?: "save_version" | "approve" | "retire" | "write_quote";
+  action?: "save_version" | "approve" | "retire" | "write_quote" | "write_change";
+  orderId?: string;
+  note?: string;
   templateKey?: string;
   name?: string;
   description?: string;
@@ -75,6 +77,11 @@ function said(message: string): [string, number] {
     [/package_needs_setup_request/, () => "A package with work is quoted on the business's setup request.", 422],
     [/package_below_floor/, () => `The lowest price for what is left is GHS ${money(tail(/package_below_floor: ([\d.]+)/))}.`, 422],
     [/package_above_list/, () => `The list price for what is left is GHS ${money(tail(/package_above_list: ([\d.]+)/))}. A package is never priced above it.`, 422],
+    [/package_not_paid/, () => "Only a paid package can be added to. Refresh the page.", 409],
+    [/package_refunded/, () => "This package was refunded. Write a new package quote instead.", 409],
+    [/not_a_package|change_of_a_change/, () => "Add to the package itself, not to one of its additions.", 422],
+    [/change_go_live_after_setup/, () => "The owner has accepted the setup already, so a pass in an addition starts at payment.", 422],
+    [/package_needs_owner_acceptance/, () => "The owner accepts this with the package's setup. It cannot be marked delivered before.", 409],
     [/quote_scope_invalid/, () => "Give an estimate for this job, up to 12 included and excluded lines, and hold it 1 to 14 days.", 422],
     [/request_not_open/, () => "This request has moved on. Refresh the page.", 409],
     [/request_not_found|business_not_found/, () => "We could not find that request.", 404],
@@ -147,6 +154,17 @@ async function handlePOST(request: NextRequest) {
         excluded: strings(body.excluded, 12),
         owner_provides: strings(body.ownerProvides, 8),
         estimate: text(body.estimate, 120),
+        held_days: String(Number.isInteger(body.heldDays) ? body.heldDays : 7),
+      });
+    case "write_change":
+      if (!body.orderId) return NextResponse.json({ error: "Choose the package to add to." }, { status: 422 });
+      return call("write_change_quote", {
+        order_id: body.orderId,
+        components: parts(body.components),
+        amount: String(Number(body.amount)),
+        title: text(body.title, 80),
+        estimate: text(body.estimate, 120),
+        note: text(body.note, 300),
         held_days: String(Number.isInteger(body.heldDays) ? body.heldDays : 7),
       });
   }
