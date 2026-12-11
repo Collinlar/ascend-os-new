@@ -58,7 +58,7 @@ export const SERVICES: Service[] = [
     detail: "Move a big product list from a spreadsheet or another POS.",
     skus: ["bulk_setup_250", "bulk_setup_1000", "bulk_setup_2500", "bulk_setup_5000"], optionLabel: "Capacity, for 90 days", how: "Pay once, after the free check",
     includes: ["Columns matched and duplicates found for you", "Missing prices flagged, never guessed", "Opening stock reconciled before anything goes live"],
-    free: "Check any file free, and use the standard import template.", cta: { kind: "page", href: "/products/setup" }, ctaLabel: "Open Products and setup",
+    free: "Check any file free, and use the standard import template.", cta: { kind: "page", href: "/products/add/list" }, ctaLabel: "Upload a product list",
   },
   {
     key: "assisted_setup", job: "setup", icon: "users", name: "Done-for-you setup",

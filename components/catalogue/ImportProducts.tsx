@@ -50,17 +50,21 @@ export default function ImportProducts({
   places,
   canStock,
   past,
+  initial = null,
 }: {
   businessId: string;
   places: Array<{ id: string; name: string }>;
   canStock: boolean;
   past: PastImport[] | null;
+  /** A file already read on Upload a product list, or a counted file's
+   *  rows: the column match starts straight away, no second choosing. */
+  initial?: { grid: string[][]; name: string } | null;
 }) {
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
-  const [fileName, setFileName] = useState("");
-  const [grid, setGrid] = useState<string[][] | null>(null);
-  const [columns, setColumns] = useState<Partial<Record<ImportField, number>>>({});
+  const [fileName, setFileName] = useState(initial?.name ?? "");
+  const [grid, setGrid] = useState<string[][] | null>(initial?.grid ?? null);
+  const [columns, setColumns] = useState<Partial<Record<ImportField, number>>>(() => (initial ? guessColumns(initial.grid[0] ?? []) : {}));
   const [check, setCheck] = useState<{ hash: string; counts: { new: number; update: number; skip: number; problem: number }; rows: CheckedRow[] } | null>(null);
   const [place, setPlace] = useState(places[0]?.id ?? "");
   const [busy, setBusy] = useState<"check" | "save" | null>(null);

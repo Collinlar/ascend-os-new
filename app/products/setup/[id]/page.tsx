@@ -8,7 +8,7 @@ import { QuoteSheet } from "@/components/commercial/QuoteSheet";
 import { CancelOrder, PayOnline } from "@/components/billing/BillingActions";
 import { MappingEditor, RemoveJob } from "@/components/setup/BulkSetup";
 import { ImportRunner } from "@/components/setup/BulkReview";
-import { MODULES, setupTabs } from "@/lib/nav/modules";
+import { MODULES, productsTabs } from "@/lib/nav/modules";
 import { currentWorkspace, earns } from "@/lib/nav/workspace";
 import { checkPageAccess } from "@/lib/authority/page";
 import { resolveAuthority } from "@/lib/authority/context";
@@ -21,7 +21,13 @@ import { loadJob, loadOutcome, loadSetupAccess, type JobOutcome } from "@/lib/se
 
 export const dynamic = "force-dynamic";
 
-// A Bulk Setup job: the free analysis (round 8, R4), from the December
+// A product list's assessment (spec v1.0, section 7.2 to 7.4; first built
+// as the Bulk Setup job, round 8, R4). Coverage the business already owns
+// comes first; a price shows only for a real shortfall, as one recommended
+// pack with the others a tap away; the free way (import it yourself) stays
+// on the page whatever the file looks like.
+//
+// The free analysis (round 8, R4), from the December
 // design (Ascend Products and Setup, screen 22). What the file holds,
 // counted; how its columns map, saved for next time; the capacity it needs
 // and the pack that covers it, with a held quote. Prices are never guessed,
@@ -39,8 +45,8 @@ export default async function SetupJobPage({ params, searchParams }: { params: {
   const ctx = await resolveAuthority(workspace.personId, workspace.businessId).catch(() => null);
   if (!ctx || !ctx.permissions.has("catalogue.manage")) {
     return (
-      <ModulePage identity={MODULES.setup} title="Bulk Setup">
-        <EmptyState title="Bulk Setup is for whoever manages your products." detail="Ask the owner if you need to see it." />
+      <ModulePage identity={MODULES.products} title="Your product list">
+        <EmptyState title="Product lists are for whoever manages your products." detail="Ask the owner if you need to see it." />
       </ModulePage>
     );
   }
@@ -81,11 +87,7 @@ export default async function SetupJobPage({ params, searchParams }: { params: {
   const broughtLabel = `${brought.toLocaleDateString("en-GB", { timeZone: "Africa/Accra", day: "numeric", month: "short" })}, ${brought.toLocaleTimeString("en-GB", { timeZone: "Africa/Accra", hour: "2-digit", minute: "2-digit" })}`;
 
   return (
-    <ModulePage identity={MODULES.setup} title="Bulk Setup" tabs={setupTabs(workspace.capabilities, null)}>
-      <Link href="/products/setup" className="tap mb-3 inline-flex min-h-[44px] items-center gap-1.5 text-[13.5px] font-semibold text-teal-700 hover:text-teal-800">
-        <Icon name="back" size={16} />
-        Products and setup
-      </Link>
+    <ModulePage identity={MODULES.products} title="Your product list" tabs={productsTabs("history", true)}>
       <div className="flex flex-col gap-4">
         <section className="flex flex-col gap-2 rounded-[16px] border border-neutral-200 bg-white px-5 py-4 sm:flex-row sm:items-center sm:gap-4">
           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -96,7 +98,7 @@ export default async function SetupJobPage({ params, searchParams }: { params: {
             </span>
           </span>
           <span className={`self-start rounded-full px-2.5 py-0.5 text-[12px] font-bold sm:self-auto ${job.status === "importing" ? "bg-info-light text-info-ink" : "bg-success-tint text-success-ink"}`}>
-            {job.status === "done" ? "Imported" : job.status === "importing" ? "Importing" : "Free count done"}
+            {job.status === "done" ? "Imported" : job.status === "importing" ? "Importing" : "Assessment complete"}
           </span>
         </section>
 
@@ -186,7 +188,7 @@ export default async function SetupJobPage({ params, searchParams }: { params: {
                 </section>
 
                 <section className={card} aria-labelledby="does">
-                  <h3 id="does" className="font-heading text-[16px] font-bold text-ink-heading">What Bulk Setup does with your file</h3>
+                  <h3 id="does" className="font-heading text-[16px] font-bold text-ink-heading">What Ascend does when it prepares your list</h3>
                   <ul className="grid grid-cols-1 gap-2 text-[13.5px] text-ink sm:grid-cols-2">
                     {[
                       "Maps every column and saves the mapping",
@@ -208,22 +210,50 @@ export default async function SetupJobPage({ params, searchParams }: { params: {
 
               <div className="flex flex-col gap-4">
                 <section className={card} aria-labelledby="capacity">
-                  <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <h3 id="capacity" className="font-heading text-[16px] font-bold text-ink-heading">Capacity</h3>
-                    <span className="text-[12.5px] text-neutral-600">{s(needed, "product", "products")} to bring in</span>
-                  </div>
-                  <p className="text-[13px] text-neutral-700">Only products that come in use capacity. Duplicates, products already here and rows with problems never do.</p>
                   {covered ? (
-                    <div className="flex flex-col gap-1 rounded-[12px] bg-teal-50 px-3.5 py-3">
-                      <strong className="text-[14px] text-ink">{needed === 0 ? "Nothing in this file needs capacity" : "Your capacity covers this file"}</strong>
-                      <span className="text-[13px] text-neutral-700">
-                        {needed === 0 ? "Every row is a duplicate, already here, or has a problem." : `You have ${n(access.bulkLeft)}. Bringing these in uses at most ${n(needed)}.`}
-                      </span>
-                    </div>
-                  ) : null}
+                    <>
+                      <span className="text-[11px] font-bold uppercase tracking-eyebrow text-teal-800">{needed === 0 ? "Nothing to prepare" : "Already covered"}</span>
+                      <h3 id="capacity" className="font-heading text-[18px] font-bold leading-snug text-ink-heading">
+                        {needed === 0 ? "Nothing in this file needs preparing." : access.fromPackage ? "Your package covers this setup." : "Your available capacity covers this."}
+                      </h3>
+                      {needed === 0 ? (
+                        <p className="text-[13.5px] text-neutral-700">Every row is a duplicate, already in your catalogue, or has a problem to fix.</p>
+                      ) : (
+                        <dl className="flex flex-col divide-y divide-neutral-100 text-[13.5px]">
+                          {(
+                            [
+                              ["Available capacity", n(access.bulkLeft)],
+                              ["Estimated use", n(needed)],
+                              ["Additional payment", ghs(0)],
+                            ] as Array<[string, string]>
+                          ).map(([k, v]) => (
+                            <div key={k} className="flex items-center justify-between gap-3 py-2">
+                              <dt>{k}</dt>
+                              <dd className="num font-bold text-ink">{v}</dd>
+                            </div>
+                          ))}
+                        </dl>
+                      )}
+                      {access.fromPackage && needed > 0 && <p className="text-[12.5px] text-neutral-600">Included in your {access.fromPackage}. Only products you accept use it.</p>}
+                    </>
+                  ) : (
+                    <>
+                      <span className="text-[11px] font-bold uppercase tracking-eyebrow text-neutral-500">Optional</span>
+                      <h3 id="capacity" className="font-heading text-[18px] font-bold leading-snug text-ink-heading">
+                        {access.bulkLeft > 0
+                          ? `You already have ${s(access.bulkLeft, "product", "products")} covered. You need ${n(needed - access.bulkLeft)} more.`
+                          : "Let Ascend prepare your product list."}
+                      </h3>
+                      <p className="text-[13.5px] text-neutral-700">
+                        {access.bulkLeft > 0
+                          ? "Ascend uses what you have first. Only products you accept use capacity; duplicates, products already here and rows with problems never do."
+                          : "Ascend maps your columns, groups duplicates, flags missing prices and reconciles stock before anything goes live. Only products you accept use capacity."}
+                      </p>
+                    </>
+                  )}
                   {open && covered && job.mapping.name !== undefined && (needed > 0 || a.missingPrices > 0) ? (
                     <Link href={`/products/setup/${job.id}/review`} className="tap inline-flex min-h-[48px] items-center justify-center gap-2 rounded-control bg-teal-700 px-5 text-[14.5px] font-bold text-white hover:bg-teal-800">
-                      Review before anything goes live
+                      Prepare my products
                     </Link>
                   ) : null}
                   {covered ? null : tooBig ? (
@@ -236,33 +266,51 @@ export default async function SetupJobPage({ params, searchParams }: { params: {
                       )}
                     </div>
                   ) : !access.ready ? (
-                    <p className="text-[13.5px] text-neutral-700">Buying capacity switches on after this week&apos;s update.</p>
-                  ) : (
-                    <div className="flex flex-col gap-2" role="list">
-                      {choices.map((p) => {
-                        const on = chosen?.sku === p.sku;
-                        return (
-                          <Link
-                            key={p.sku}
-                            role="listitem"
-                            href={`?pack=${p.sku}`}
-                            scroll={false}
-                            aria-current={on ? "true" : undefined}
-                            className={`tap flex min-h-[56px] items-center gap-3 rounded-[14px] border-[1.5px] px-3.5 py-2.5 ${on ? "border-teal-700 bg-teal-50" : "border-neutral-200 bg-white hover:border-teal-brand"}`}
-                          >
-                            <span aria-hidden className={`flex h-[18px] w-[18px] flex-none items-center justify-center rounded-full border-2 ${on ? "border-teal-700" : "border-neutral-300"}`}>
-                              {on && <span className="h-2 w-2 rounded-full bg-teal-700" />}
-                            </span>
-                            <span className="flex flex-1 flex-col">
-                              <strong className="text-[13.5px] text-ink">{n(p.units)} products</strong>
-                              <span className="text-[12px] text-neutral-600">{n(p.units - (needed - access.bulkLeft))} left over after this file</span>
-                            </span>
-                            {p.sku === rec?.sku && <span className="rounded-full bg-white px-2 py-0.5 text-[11.5px] font-bold text-teal-800">Recommended</span>}
-                            <strong className="num text-[13.5px] text-ink">{ghs(p.price as number)}</strong>
-                          </Link>
-                        );
-                      })}
+                    <p className="text-[13.5px] text-neutral-700">Ascend&apos;s preparation switches on after this week&apos;s update.</p>
+                  ) : chosen ? (
+                    <div className="flex flex-col gap-2">
+                      <div className="flex items-center gap-3 rounded-[14px] border-[1.5px] border-teal-700 bg-teal-50 px-3.5 py-3">
+                        <span className="flex flex-1 flex-col">
+                          <span className="text-[11.5px] font-bold text-teal-800">{chosen.sku === rec?.sku ? "Recommended" : "Your choice"}</span>
+                          <strong className="text-[14px] text-ink">{n(chosen.units)} products</strong>
+                          <span className="text-[12px] text-neutral-600">{n(chosen.units - (needed - access.bulkLeft))} left over after this file, kept for your next list</span>
+                        </span>
+                        <strong className="num font-heading text-[20px] text-ink-heading">{ghs(chosen.price as number)}</strong>
+                      </div>
+                      {choices.length > 1 && (
+                        <details className="group">
+                          <summary className="tap inline-flex min-h-[44px] cursor-pointer list-none items-center text-[13px] font-bold text-teal-700 hover:text-teal-800">
+                            See other pack sizes
+                          </summary>
+                          <div className="flex flex-col gap-2" role="list">
+                            {choices
+                              .filter((p) => p.sku !== chosen.sku)
+                              .map((p) => (
+                                <Link
+                                  key={p.sku}
+                                  role="listitem"
+                                  href={`?pack=${p.sku}`}
+                                  scroll={false}
+                                  className="tap flex min-h-[52px] items-center gap-3 rounded-[14px] border-[1.5px] border-neutral-200 bg-white px-3.5 py-2 hover:border-teal-brand"
+                                >
+                                  <span className="flex flex-1 flex-col">
+                                    <strong className="text-[13.5px] text-ink">{n(p.units)} products</strong>
+                                    <span className="text-[12px] text-neutral-600">{n(p.units - (needed - access.bulkLeft))} left over after this file</span>
+                                  </span>
+                                  {p.sku === rec?.sku && <span className="rounded-full bg-teal-50 px-2 py-0.5 text-[11.5px] font-bold text-teal-800">Recommended</span>}
+                                  <strong className="num text-[13.5px] text-ink">{ghs(p.price as number)}</strong>
+                                </Link>
+                              ))}
+                          </div>
+                        </details>
+                      )}
                     </div>
+                  ) : null}
+                  {/* Complexity is never a reason to remove the free way (7.3). */}
+                  {open && needed > 0 && (
+                    <Link href={`/products/add/list?job=${job.id}`} className="tap inline-flex min-h-[44px] items-center self-start text-[13.5px] font-bold text-teal-700 hover:text-teal-800">
+                      {covered ? "Import it myself instead, free" : "Prepare and import it myself for free"}
+                    </Link>
                   )}
                 </section>
 
@@ -295,8 +343,8 @@ export default async function SetupJobPage({ params, searchParams }: { params: {
                         quote={{
                           id: quote.id,
                           reference: quote.reference,
-                          title: "Bulk Setup quote",
-                          lines: [{ label: `Bulk Setup, ${n(chosen.units)} products`, amount: quote.amount, detail: "Capacity for 90 days" }],
+                          title: "Product preparation quote",
+                          lines: [{ label: `Ascend prepares up to ${n(chosen.units)} products`, amount: quote.amount, detail: "Capacity for 90 days" }],
                           amount: quote.amount,
                           heldUntil: quote.heldUntil,
                           terms: quote.terms,
@@ -327,7 +375,6 @@ export default async function SetupJobPage({ params, searchParams }: { params: {
           </>
         )}
 
-        <p className="rounded-[12px] bg-gold-100 px-3.5 py-2.5 text-[12.5px] font-semibold text-gold-700">Pack prices are Ghana price tests, not approved prices. Live prices always come from the approved price list.</p>
       </div>
     </ModulePage>
   );

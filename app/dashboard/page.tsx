@@ -167,7 +167,7 @@ export default async function Dashboard() {
 
   // --------------------------------------------------------- quick actions --
   const quick: Array<{ label: string; href: string; icon: IconName }> = [];
-  if (caps.has("catalogue.core")) quick.push({ label: "Add products", href: "/products/setup", icon: "plus" });
+  if (caps.has("catalogue.core")) quick.push({ label: "Add products", href: "/products/add", icon: "plus" });
   if (caps.has("documents.issue")) quick.push({ label: "Create an invoice", href: "/documents", icon: "file" });
   if (caps.has("customers.core") || caps.has("customers.basic"))
     quick.push({ label: "Add a customer", href: "/customers", icon: "users" });

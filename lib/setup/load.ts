@@ -1,4 +1,5 @@
-// What the Products and setup pages read (round 8, R4): Bulk Setup capacity
+// What the Products and setup pages read (now Products, Add products and
+// Setup history) (round 8, R4): Bulk Setup capacity
 // and its prices, Smart Setup units, and the recent setup jobs alongside
 // the free imports, newest first.
 
@@ -75,7 +76,7 @@ export async function loadRecentJobs(businessId: string, limit = 6): Promise<Rec
       id: j.id as string,
       kind: "bulk",
       name: (j.file_name as string) || "Your file",
-      detail: `Bulk Setup · ${num(j.rows_found).toLocaleString("en-GB")} rows found · ${num(j.capacity_needed).toLocaleString("en-GB")} to bring in`,
+      detail: `Product list · ${num(j.rows_found).toLocaleString("en-GB")} rows found · ${num(j.capacity_needed).toLocaleString("en-GB")} to bring in`,
       status: j.status as string,
       at: j.created_at as string,
       href: `/products/setup/${j.id}`,
@@ -86,13 +87,29 @@ export async function loadRecentJobs(businessId: string, limit = 6): Promise<Rec
       id: i.id as string,
       kind: "import",
       name: (i.file_name as string) || (i.reference as string),
-      detail: `Free import · ${num(i.created_count).toLocaleString("en-GB")} products added`,
+      detail: `Imported yourself, free · ${num(i.created_count).toLocaleString("en-GB")} products added`,
       status: i.status === "undone" ? "undone" : "done",
       at: i.created_at as string,
       href: "/products/import",
     });
   }
   return out.sort((a, b) => (a.at < b.at ? 1 : -1)).slice(0, limit);
+}
+
+/** The newest setup job still waiting on the merchant (counted, being
+ *  reviewed or importing), so Products can say "Continue your product
+ *  setup" instead of inviting a second job for the same file. */
+export async function unfinishedJob(businessId: string): Promise<{ id: string; name: string; status: string } | null> {
+  const { data, error } = await supabaseServer()
+    .from("setup_job")
+    .select("id, file_name, status")
+    .eq("business_id", businessId)
+    .in("status", ["analysed", "reviewing", "importing"])
+    .order("created_at", { ascending: false })
+    .limit(1);
+  const row = ((data ?? []) as Array<{ id: string; file_name: string | null; status: string }>)[0];
+  if (error || !row) return null;
+  return { id: row.id, name: row.file_name || "Your file", status: row.status };
 }
 
 export interface SetupJob {

@@ -267,21 +267,16 @@ export default function AddProducts({
   ).length;
 
   return (
-    <main className="min-h-screen bg-white">
-      <div className="mx-auto max-w-md px-5 pb-24 pt-14">
-        <p className="text-sm font-medium text-teal-dark">
-          {sellsOnline ? "Ascend Shop" : "What you sell"}
-        </p>
-        <h1 className="mt-6 text-3xl font-semibold leading-display text-ink">
+    <div className="max-w-[560px]">
+      <div className="rounded-[16px] border border-line-brand bg-white px-5 pb-8 pt-6">
+        <h2 className="font-heading text-[22px] font-bold leading-tight text-ink-heading md:text-[26px]">
+          Turn your photos into products.
+        </h2>
+        <p className="mt-2 text-[14px] leading-relaxed text-neutral-700">
+          Upload product photos and Ascend will prepare details for your review.
+          Prices, stock, costs and anything Ascend is unsure of stay yours to confirm.{" "}
           {sellsOnline
-            ? "Your photos become your Shop."
-            : "Your photos become what you sell."}
-        </h1>
-        <p className="mt-3 text-ink-muted">
-          Add photos of everything you sell, as many at once as you like. We
-          suggest the name and description, you approve and set the price.{" "}
-          {sellsOnline
-            ? "Your Shop preview builds as you go."
+            ? "Nothing shows in your Shop until you approve it."
             : "Each one reaches your till on its next sync."}
         </p>
 
@@ -301,24 +296,24 @@ export default function AddProducts({
         <button
           onClick={() => fileInput.current?.click()}
           disabled={namingCount > 0}
-          className="tap mt-8 w-full border-2 border-dashed border-teal bg-teal-light px-4 py-8 font-medium text-teal-dark disabled:opacity-60"
+          className="tap mt-6 w-full rounded-[14px] border-2 border-dashed border-teal-700 bg-teal-50 px-4 py-8 font-bold text-teal-800 disabled:opacity-60"
         >
           {namingCount > 0
-            ? `Naming your photos... ${namingCount} to go`
+            ? `Reading your photos... ${namingCount} to go`
             : drafts.length > 0
-              ? "Add more photos"
-              : "Add product photos"}
+              ? "Choose more photos"
+              : "Choose photos"}
         </button>
 
         {setupLeft !== null && (
           <p className="mt-3 text-sm text-ink-muted">
             {setupLeft > 0 ? (
               <>
-                Smart Setup: {setupLeft} product{setupLeft === 1 ? "" : "s"} from photos left. Only products you save use one.
+                {setupLeft} product{setupLeft === 1 ? "" : "s"} covered. Only products you approve use one.
               </>
             ) : (
               <>
-                Your Smart Setup products are used up. You can still name products yourself for free, or{" "}
+                Your photo capacity is used up. You can still name products yourself for free, or{" "}
                 <a href="/billing/get/smart_setup_10" className="font-semibold text-teal-700 underline-offset-2 hover:underline">
                   get 10 more for GHS 10
                 </a>
@@ -328,8 +323,8 @@ export default function AddProducts({
           </p>
         )}
 
-        <a href="/products/import" className="tap mt-4 flex min-h-[44px] items-center text-sm font-semibold text-teal-700 underline-offset-2 hover:underline">
-          Have a list in Excel? Import it for free
+        <a href="/products/add/list" className="tap mt-4 flex min-h-[44px] items-center text-sm font-semibold text-teal-700 underline-offset-2 hover:underline">
+          Have a list instead? Upload it, the assessment is free
         </a>
 
         {canAsk && (
@@ -458,6 +453,6 @@ export default function AddProducts({
           </div>
         )}
       </div>
-    </main>
+    </div>
   );
 }

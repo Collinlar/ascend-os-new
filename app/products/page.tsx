@@ -1,5 +1,5 @@
 import { ModulePage } from "@/components/shell/Module";
-import { MODULES, inventoryTabs } from "@/lib/nav/modules";
+import { MODULES, productsTabs } from "@/lib/nav/modules";
 import { currentWorkspace, earns } from "@/lib/nav/workspace";
 import Link from "next/link";
 import { supabaseServer } from "@/lib/supabase";
@@ -11,6 +11,7 @@ import { Icon } from "@/components/shell/icons";
 import type { StockRow } from "@/app/api/catalogue/items/route";
 import { checkPageAccess } from "@/lib/authority/page";
 import { OfferSlot } from "@/components/commercial/OfferSlot";
+import { loadRecentJobs, unfinishedJob } from "@/lib/setup/load";
 
 export const dynamic = "force-dynamic";
 
@@ -160,27 +161,31 @@ export default async function Products() {
   await checkPageAccess("/products");
 
   const data = await load();
-  // Inside Inventory as its Products tab when the business counts stock;
-  // its own screen when it only sells.
-  const caps = (await currentWorkspace().catch(() => null))?.capabilities ?? new Set<string>();
-  const inInventory = earns(caps, "/inventory");
+  // Products is its own destination now (spec v1.0, section 4): what you
+  // sell, beside Inventory's what you have, never folded inside it.
+  const workspace = await currentWorkspace().catch(() => null);
+  const caps = workspace?.capabilities ?? new Set<string>();
+  const countsStock = earns(caps, "/inventory");
+  const [pending, history] =
+    data.kind === "ok"
+      ? await Promise.all([unfinishedJob(data.businessId).catch(() => null), loadRecentJobs(data.businessId, 1).catch(() => [])])
+      : [null, []];
+  const resume = pending ? { href: `/products/setup/${pending.id}`, name: pending.name } : null;
 
   return (
     <ModulePage
-      identity={inInventory ? MODULES.inventory : MODULES.products}
+      identity={MODULES.products}
       title="Products"
-      tabs={inInventory ? inventoryTabs(caps, "stock") : []}
-      action={data.kind === "ok" && data.items.length > 0 ? (
+      tabs={productsTabs("all", history.length > 0)}
+      action={data.kind === "ok" ? (
             <>
-              {data.items.some((i) => i.trackStock) && (
-                <Link href="/inventory" className={secondaryAction}>
+              {countsStock && data.items.some((i) => i.trackStock) && (
+                <Link href="/inventory?tab=stock" className={secondaryAction}>
                   <Icon name="box" size={16} />
                   See my stock
                 </Link>
               )}
-              {/* Round 6, S5: with products already here, the import is also a
-                  catalogue refresh (T24). */}
-              <Link href="/products/setup" className={primaryAction}>
+              <Link href="/products/add" className={primaryAction}>
                 <Icon name="plus" size={16} />
                 Add products
               </Link>
@@ -204,7 +209,25 @@ export default async function Products() {
         <EmptyState
           title="We could not load your products just now."
           detail="Refresh in a moment."
+          action={
+            <Link href="/products" className={secondaryAction}>
+              Load my products again
+            </Link>
+          }
         />
+      )}
+      {/* A file already counted and waiting: pick it up rather than start a
+          second job for the same products (spec 5.3). */}
+      {data.kind === "ok" && resume && data.items.length > 0 && (
+        <div className="mb-4 flex flex-col gap-2 rounded-[16px] border border-line-brand bg-teal-50 px-[18px] py-3 sm:flex-row sm:items-center sm:justify-between">
+          <span className="min-w-0 text-[14px] text-ink">
+            <strong className="font-semibold">Continue your product setup.</strong>{" "}
+            <span className="text-neutral-700">{resume.name} is waiting for your review.</span>
+          </span>
+          <Link href={resume.href} className={`${secondaryAction} flex-none`}>
+            Pick up where I stopped
+          </Link>
+        </div>
       )}
       {data.kind === "ok" && data.allPlacesShowing && (
         <p className="mb-4 rounded-2xl bg-[#E6F1FB] px-4 py-3 text-sm text-[#111827]">
@@ -222,6 +245,7 @@ export default async function Products() {
           locationId={data.locationId}
           items={data.items}
           sellsOnline={data.sellsOnline}
+          resume={resume}
         />
       )}
       {/* An offer, if the rules allow one (K3). After the work, never before it. */}

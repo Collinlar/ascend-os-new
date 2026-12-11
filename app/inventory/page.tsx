@@ -346,7 +346,7 @@ export default async function Inventory({ searchParams }: { searchParams: Params
           title="Add your products first."
           detail="Stock is counted against the products you sell."
           action={
-            <Link href="/products/setup" className="tap inline-flex min-h-[44px] items-center rounded-control bg-teal-700 px-4 text-[14px] font-bold text-white hover:bg-teal-800">
+            <Link href="/products/add" className="tap inline-flex min-h-[44px] items-center rounded-control bg-teal-700 px-4 text-[14px] font-bold text-white hover:bg-teal-800">
               Add my products
             </Link>
           }

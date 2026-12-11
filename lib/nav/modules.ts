@@ -82,14 +82,7 @@ export const MODULES = {
     kicker: "Ascend Products",
     title: "Products",
     icon: "tag",
-    tagline: "One list for your till and your shop: prices, barcodes and counts.",
-  },
-  // Products and setup (round 8): its own module in the December design.
-  setup: {
-    kicker: "Ascend Setup",
-    title: "Products and setup",
-    icon: "clipboard",
-    tagline: "Add products your way. Hand over as much of the work as you want, from nothing to everything.",
+    tagline: "Manage what your business sells.",
   },
   sales: {
     kicker: "Ascend Sales",
@@ -201,17 +194,19 @@ export function inventoryTabs(
     }));
 }
 
-export type SetupView = "add" | "counter";
+export type ProductsTab = "all" | "history";
 
-/** Products and setup (round 8): the design's own module tabs. Add products
- *  is the five routes; a Bulk Setup job, its review, report and supplier
- *  update open from there; Counter setup is the Devices page. */
-export function setupTabs(capabilities: Set<string>, current: SetupView | null): ModuleTab[] {
-  const tabs: Array<[SetupView, string, string, boolean]> = [
-    ["add", "Add products", "/products/setup", true],
-    ["counter", "Counter setup", "/devices", earns(capabilities, "/devices")],
+/** Products (Products, Catalogue & Setup spec v1.0, section 4.1): the
+ *  catalogue by default, and Setup history once the business has a setup
+ *  job to come back to. A business with none sees no tabs at all. Counter
+ *  setup is no longer here: it lives on Devices. Categories are kept on
+ *  each product until a shared category screen exists, so no tab for them. */
+export function productsTabs(current: ProductsTab | null, hasHistory: boolean): ModuleTab[] {
+  if (!hasHistory) return [];
+  return [
+    { label: "All products", href: "/products", current: current === "all" },
+    { label: "Setup history", href: "/products/setup/history", current: current === "history" },
   ];
-  return tabs.filter(([, , , shown]) => shown).map(([key, label, href]) => ({ label, href, current: key === current }));
 }
 
 /** Shop (Modules M6a): the overview, its orders, and the products on it. */

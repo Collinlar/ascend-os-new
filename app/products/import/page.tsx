@@ -2,8 +2,8 @@ import Link from "next/link";
 import { ModulePage } from "@/components/shell/Module";
 import { EmptyState } from "@/components/shell/Page";
 import ImportProducts, { type PastImport } from "@/components/catalogue/ImportProducts";
-import { MODULES, inventoryTabs } from "@/lib/nav/modules";
-import { currentWorkspace, earns } from "@/lib/nav/workspace";
+import { MODULES } from "@/lib/nav/modules";
+import { currentWorkspace } from "@/lib/nav/workspace";
 import { checkPageAccess } from "@/lib/authority/page";
 import { currentPersonId } from "@/lib/auth/session";
 import { resolveAuthority } from "@/lib/authority/context";
@@ -46,18 +46,13 @@ export default async function ImportPage({ searchParams }: { searchParams: { fro
         skipped: Number(r.skipped_count),
         status: r.status as string,
       }));
-  const inInventory = earns(workspace.capabilities, "/inventory");
   // From Products with a catalogue already here: a refresh (T24, S5).
   const refresh = searchParams.from === "T24";
 
   return (
-    <ModulePage
-      identity={inInventory ? MODULES.inventory : MODULES.products}
-      title="Import from a spreadsheet"
-      tabs={inInventory ? inventoryTabs(workspace.capabilities, "stock") : []}
-    >
-      <Link href="/products" className="tap mb-3 inline-flex min-h-[44px] items-center text-[13.5px] font-semibold text-teal-700 hover:text-teal-800">
-        Back to products
+    <ModulePage identity={MODULES.products} title="Import it yourself">
+      <Link href="/products/add/list" className="tap mb-3 inline-flex min-h-[44px] items-center text-[13.5px] font-semibold text-teal-700 hover:text-teal-800">
+        Upload a product list
       </Link>
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="min-w-0">

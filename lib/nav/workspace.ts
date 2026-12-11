@@ -125,10 +125,11 @@ const DESTINATIONS: Array<NavItem & { requires: string | string[] }> = [
   // The staff directory. Inside Office as its People tab whenever Office is
   // there; on its own only for a business that has staff but no Office.
   { href: "/team", label: "Team", short: "Team", icon: "team", group: "run", rank: 11, requires: ["people.cashiers", "people.core"] },
-  // Products and setup (round 8; the design's menu under Run the business,
-  // before Inventory): every way to add products, free first, Bulk Setup
-  // and supplier updates. Not folded: it is its own module in the design.
-  { href: "/products/setup", label: "Products and setup", short: "Setup", icon: "clipboard", group: "run", rank: 7.5, requires: "catalogue.core" },
+  // Products (Products, Catalogue & Setup spec v1.0, section 4): the
+  // catalogue is the permanent destination, before Inventory. Adding
+  // products, file imports, photos and setup history open from inside it;
+  // "Products and setup" is gone from the menu and its address redirects.
+  { href: "/products", label: "Products", short: "Products", icon: "tag", group: "run", rank: 7.5, requires: "catalogue.core" },
   {
     href: "/inventory",
     label: "Inventory",
@@ -139,9 +140,6 @@ const DESTINATIONS: Array<NavItem & { requires: string | string[] }> = [
     // POS counts stock itself; Shop reads what a till keeps.
     requires: ["inventory.basic", "inventory.connection"],
   },
-  // The catalogue. Inside Inventory as its Products tab whenever Inventory
-  // is there; on its own for a business that sells without counting stock.
-  { href: "/products", label: "Products", short: "Products", icon: "tag", group: "run", rank: 9, requires: "catalogue.core" },
   // Reports (round 8, R1): basic reports are free for every business that
   // sells, whatever it sells through. Last of Run the business, as the
   // design draws it.
@@ -193,10 +191,10 @@ const DESTINATIONS: Array<NavItem & { requires: string | string[] }> = [
 ];
 
 // A screen that lives inside another module once that module is there:
-// Team is Office's People tab, Products is Inventory's Products tab.
+// Team is Office's People tab. Products is no longer folded into Inventory:
+// what you sell and what you have are separate destinations (spec v1.0).
 const FOLDED_INTO: Record<string, string> = {
   "/team": "/work",
-  "/products": "/inventory",
   // Orders are Shop's Orders tab (Modules M6a).
   "/orders": "/shop",
 };

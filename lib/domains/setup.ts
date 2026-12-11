@@ -150,7 +150,7 @@ export async function setupPath(
         label: "Add what you sell",
         detail: "One at a time, from a spreadsheet or from photos. The free ways come first.",
         done: itemCount > 0,
-        href: "/products/setup",
+        href: "/products/add",
         cta: "Add products",
       },
       {

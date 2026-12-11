@@ -110,7 +110,7 @@ async function handlePOST(request: NextRequest) {
       const denied = deniedByDatabase(error);
       if (denied) return denied;
       const cap = /no_capacity: (\d+) (\d+)/.exec(error.message);
-      if (cap) return NextResponse.json({ error: `Your Bulk Setup capacity ran out: the next batch needs ${cap[1]} and ${cap[2]} are left. Get more on Products and setup, then pick up where it stopped.`, capacity: true }, { status: 402 });
+      if (cap) return NextResponse.json({ error: `Your Bulk Setup capacity ran out: the next batch needs ${cap[1]} and ${cap[2]} are left. Get more from your product list, then pick up where it stopped.`, capacity: true }, { status: 402 });
       const [msg, status] = saidFor(error.message);
       return NextResponse.json({ error: msg === "We could not keep your file just now. Tap again in a moment." ? "That batch did not finish. Nothing from it was kept. Pick up where it stopped." : msg }, { status });
     }

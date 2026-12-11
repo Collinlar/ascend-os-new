@@ -99,9 +99,12 @@ export function AddOneProduct({ businessId, categories }: { businessId: string; 
           <Link href="/products" className="tap inline-flex min-h-[44px] items-center text-[13.5px] font-bold text-teal-700 hover:text-teal-800">
             See my products
           </Link>
-          <Link href="/products/setup" className="tap inline-flex min-h-[44px] items-center text-[13.5px] font-bold text-teal-700 hover:text-teal-800">
-            Have many? Bring a spreadsheet
-          </Link>
+          {/* Spec 11: after a save, never inside the form. */}
+          {saved.length > 0 && (
+            <Link href="/products/add" className="tap inline-flex min-h-[44px] items-center text-[13.5px] font-bold text-teal-700 hover:text-teal-800">
+              Have more products to add? Bring a list or photos
+            </Link>
+          )}
         </div>
       </section>
     </div>

@@ -325,7 +325,7 @@ export function ReviewForm(p: ReviewProps) {
             <div className="flex flex-col gap-2">
               {p.places.length > 1 && (
                 <label className="flex flex-col gap-1 text-[12.5px] font-semibold text-neutral-700">
-                  The stock is at
+                  Which location is this stock for?
                   <select value={place} onChange={(e) => setPlace(e.target.value)} className="min-h-[44px] rounded-control border-[1.5px] border-neutral-200 bg-white px-3 text-[16px] font-normal text-ink">
                     {p.places.map((x) => (
                       <option key={x.id} value={x.id}>{x.name}</option>
@@ -427,7 +427,7 @@ export function ImportRunner({ businessId, jobId, total, done: start }: { busine
           <p role="alert" className="rounded-[12px] bg-gold-100 px-3 py-2 text-[13px] text-gold-700">{error}</p>
           <div className="flex flex-wrap gap-2">
             <button type="button" className={btn} disabled={running} onClick={run}>{running ? "Picking up..." : "Pick up where it stopped"}</button>
-            {capacity && <a href="/products/setup" className={btn2}>Get more capacity</a>}
+            {capacity && <a href="/billing/get/bulk_setup_250" className={btn2}>Get more capacity</a>}
           </div>
         </>
       ) : (

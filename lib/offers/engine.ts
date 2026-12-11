@@ -138,7 +138,7 @@ const EVALUATORS: Record<string, Evaluator> = {
       // The line already says how many are free; a price shows only when it is paid.
       price: left > 0 ? undefined : starter ? ghs(starter.amount) : undefined,
       priceNote: left > 0 ? undefined : "for 10 products",
-      action: left > 0 ? { label: "Add products from photos", href: "/products/add" } : { label: "Explore faster setup", href: `/billing/get/${starter!.sku}?from=T01` },
+      action: left > 0 ? { label: "Add products from photos", href: "/products/add/photos" } : { label: "Explore faster setup", href: `/billing/get/${starter!.sku}?from=T01` },
       free: { label: "Keep adding them myself", href: "/products" },
       why: `products you added in the last day. ${HIDE}`,
     };

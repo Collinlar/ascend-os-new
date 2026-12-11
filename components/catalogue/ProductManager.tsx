@@ -10,9 +10,10 @@ import { EmptyState, Panel as Surface } from "@/components/shell/Page";
 import Pills from "@/components/shell/Pills";
 import { categoryTint, monogram, tileSurface } from "@/lib/pos/tint";
 
-// The design's product table, from 1024px: product, barcode, price, stock,
+// The design's product table, from 1280px (at 1024 beside the sidebar the
+// name column had no room left): product, barcode, price, stock,
 // and the row's two actions. Below that each product is a card.
-const COLS = "lg:grid lg:grid-cols-[minmax(0,1fr)_160px_110px_110px_168px] lg:items-center lg:gap-4";
+const COLS = "xl:grid xl:grid-cols-[minmax(0,1fr)_160px_110px_110px_168px] xl:items-center xl:gap-4";
 
 // The merchant's own view of what they sell. Price, barcode and what is on
 // the shelf, in one list, because those are the three things that go wrong
@@ -25,12 +26,15 @@ export default function ProductManager({
   locationId,
   items,
   sellsOnline,
+  resume = null,
 }: {
   businessId: string;
   locationId: string;
   items: StockRow[];
   /** Shop fields appear only for a business that has Shop. */
   sellsOnline: boolean;
+  /** A setup job still waiting: the empty catalogue points back to it. */
+  resume?: { href: string; name: string } | null;
 }) {
   const [rows, setRows] = useState(items);
   const [open, setOpen] = useState<string | null>(null);
@@ -292,18 +296,19 @@ export default function ProductManager({
   }
 
   if (rows.length === 0) {
+    // Spec 5.3: one way forward, no prices. A file already counted comes
+    // first, so nobody starts a second job for the same products.
     return (
       <EmptyState
-        title="No products yet."
-        detail="Add what you sell, then set your prices and counts here."
+        title={resume ? "Continue your product setup." : "Add your first product."}
+        detail={resume ? `${resume.name} is counted and waiting for your review.` : "Enter it yourself, upload a list or use a photo."}
         action={
           <span className="flex flex-wrap items-center gap-3">
-            {/* Round 8: every way in, free first, from one page. */}
             <Link
-              href="/products/setup"
-              className="tap flex items-center rounded-[13px] bg-teal px-[22px] font-bold text-white shadow-action hover:bg-teal-hover"
+              href={resume ? resume.href : "/products/add"}
+              className="tap flex min-h-[44px] items-center rounded-[13px] bg-teal-700 px-[22px] font-bold text-white shadow-action hover:bg-teal-800"
             >
-              Add my first products
+              {resume ? "Pick up where I stopped" : "Add products"}
             </Link>
           </span>
         }
@@ -427,7 +432,7 @@ export default function ProductManager({
         return (
           <div
             key={row.itemId}
-            className={`${i > 0 ? "border-t border-neutral-100" : "lg:border-t lg:border-neutral-100"} ${
+            className={`${i > 0 ? "border-t border-neutral-100" : "xl:border-t xl:border-neutral-100"} ${
               row.active ? "" : "opacity-60"
             }`}
           >
@@ -458,9 +463,9 @@ export default function ProductManager({
                   {row.name}
                 </p>
                 {row.category && (
-                  <p className="hidden truncate text-xs text-neutral-500 lg:block">{row.category}</p>
+                  <p className="hidden truncate text-xs text-neutral-500 xl:block">{row.category}</p>
                 )}
-                <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 lg:hidden">
+                <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 xl:hidden">
                   {noPrice ? (
                     // The till hides unpriced items, so say so here rather
                     // than let a merchant wonder where it went.
@@ -504,7 +509,7 @@ export default function ProductManager({
               </div>
 
               {/* Desktop columns. */}
-              <span className="hidden min-w-0 lg:block">
+              <span className="hidden min-w-0 xl:block">
                 <span className="sr-only">Barcode: </span>
                 {row.barcode ? (
                   <span className="mono block truncate text-[12.5px] text-neutral-600">{row.barcode}</span>
@@ -512,7 +517,7 @@ export default function ProductManager({
                   <span className="rounded-full bg-danger-tint px-2 py-0.5 text-[11.5px] font-bold text-danger-ink">No barcode</span>
                 )}
               </span>
-              <span className="hidden text-right lg:block">
+              <span className="hidden text-right xl:block">
                 <span className="sr-only">Price: </span>
                 {noPrice ? (
                   <span className="rounded-full bg-gold-100 px-2 py-0.5 text-[11.5px] font-bold text-gold-700">No price</span>
@@ -521,7 +526,7 @@ export default function ProductManager({
                 )}
               </span>
               <span
-                className={`num hidden text-right text-[13.5px] lg:block ${
+                className={`num hidden text-right text-[13.5px] xl:block ${
                   !row.trackStock ? "text-neutral-500" : low ? "font-bold text-gold-700" : "text-ink"
                 }`}
               >
@@ -530,7 +535,7 @@ export default function ProductManager({
                 {!row.active && <span className="block text-[11.5px] font-semibold text-neutral-500">Not selling</span>}
               </span>
 
-              <div className="flex w-full flex-none justify-end gap-2 sm:w-auto lg:w-full">
+              <div className="flex w-full flex-none justify-end gap-2 sm:w-auto xl:w-full">
                 <button
                   onClick={() => openStock(row)}
                   className="tap flex items-center rounded-chip bg-teal-light px-4 text-[13px] font-bold text-teal-dark hover:bg-teal-pale"
