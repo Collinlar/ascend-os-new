@@ -218,6 +218,9 @@ export const ROUTE_POLICY: Record<string, Partial<Record<Method, Policy>>> = {
   // Round 8, R4: Bulk Setup jobs (analyse, remap, cancel).
   setup: { POST: member("body", { permission: ["catalogue.manage"], capability: ["catalogue.core"] }) },
   "setup/report": { GET: member("active", { permission: ["catalogue.manage"], capability: ["catalogue.core"] }) },
+  // Bulk changes from the Products list (spec v1.0, 5.1): category, Shop
+  // visibility, archive. Prices are not changed here.
+  "catalogue/bulk": { POST: member("body", { permission: ["catalogue.manage"], capability: ["catalogue.core"] }) },
   "catalogue/photo": { POST: member("body", { permission: ["catalogue.manage"], capability: ["catalogue.core"] }) },
   // Stock is kept by POS (inventory.basic) or read by Shop (inventory.connection).
   "catalogue/stock": { POST: member("body", { permission: ["inventory.manage"], capability: ["inventory.basic", "inventory.connection"], location: "body" }) },
