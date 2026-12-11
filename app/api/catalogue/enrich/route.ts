@@ -8,10 +8,12 @@
 //            capacity left, as photo naming does.
 //   save     saves what the merchant approved (up to 50), only the fields
 //            sent, through update_catalogue_item. A product whose text
-//            actually changes uses one Smart Setup unit, once per product
-//            (use_pack_unit keys it by the product, so one already paid for
-//            from a photo, or improved before, is not charged again). No
-//            change, no unit. Prices, stock, photos and identifiers are
+//            actually changes uses one Smart Setup unit, once per product:
+//            use_pack_unit keys it as "item_details" plus the product, so
+//            improving it again is free, and it is kept apart from the unit
+//            that made the product (a photo, or Bulk Setup's
+//            "catalogue_item"), which 0156 matches by key alone. No change,
+//            no unit. Prices, stock, photos and identifiers are
 //            never touched here.
 
 import { NextRequest, NextResponse } from "next/server";
@@ -28,6 +30,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 const UUID = /^[0-9a-f-]{36}$/i;
+const ENTITY = "item_details";
 type Field = "description" | "category";
 
 interface Body {
@@ -257,7 +260,7 @@ async function handlePOST(request: NextRequest) {
         p: {
           business_id: business,
           capability: "smart_setup",
-          entity_type: "catalogue_item",
+          entity_type: ENTITY,
           entity_id: id,
         },
       });
@@ -279,7 +282,7 @@ async function handlePOST(request: NextRequest) {
         if (!used.duplicate)
           await db.rpc("return_pack_unit", {
             p_business: business,
-            p_type: "catalogue_item",
+            p_type: ENTITY,
             p_entity: id,
           });
         const denied = deniedByDatabase(saveError);
