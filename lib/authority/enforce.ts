@@ -106,6 +106,7 @@ const PAGE_GROUP: Record<string, string> = {
   "/documents": "documents",
   "/products": "catalogue",
   "/products/add": "catalogue",
+  "/products/categories": "catalogue",
   "/inventory": "catalogue",
   "/inventory/count": "catalogue",
   "/inventory/arrivals": "catalogue",

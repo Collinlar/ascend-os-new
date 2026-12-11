@@ -410,6 +410,7 @@ export const PAGE_POLICY: Record<string, MemberRule> = {
   "/products/add": { permission: ["catalogue.manage"], capability: ["catalogue.core"] },
   "/products/import": { permission: ["catalogue.manage"], capability: ["catalogue.core"] },
   "/products/setup": { permission: ["catalogue.manage"], capability: ["catalogue.core"] },
+  "/products/categories": { permission: ["catalogue.manage"], capability: ["catalogue.core"] },
   "/inventory/count": { capability: ["inventory.basic", "inventory.connection"] },
   "/inventory/arrivals": { capability: ["inventory.transfers"] },
   "/inventory": { permission: ["inventory.manage"], capability: ["inventory.basic", "inventory.connection"] },

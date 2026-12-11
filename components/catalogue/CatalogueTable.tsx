@@ -15,6 +15,7 @@ import { EmptyState } from "@/components/shell/Page";
 import { categoryTint, monogram, tileSurface } from "@/lib/pos/tint";
 import { PAGE_SIZE, filterQuery, type CatalogueFilters, type CataloguePage, type CatalogueRow } from "@/lib/catalogue/page";
 import ProductEditor from "./ProductEditor";
+import { applyInBatches, matchIds, type BulkChange } from "@/lib/catalogue/bulk-client";
 
 const n = (v: number) => v.toLocaleString("en-GB");
 const chip = (on: boolean) =>
@@ -27,7 +28,7 @@ const field = "min-h-[44px] rounded-control border-[1.5px] border-neutral-200 bg
 const COLS_SHOP = "xl:grid xl:grid-cols-[28px_minmax(0,1fr)_130px_130px_130px_150px] xl:items-center xl:gap-4";
 const COLS = "xl:grid xl:grid-cols-[28px_minmax(0,1fr)_130px_130px_150px] xl:items-center xl:gap-4";
 
-type Change = { kind: "category"; value: string | null } | { kind: "shop"; visible: boolean } | { kind: "active"; active: boolean };
+type Change = BulkChange;
 
 /** The confirm button says what will happen and to how many. */
 function confirmLabel(c: Change, count: number): string {
@@ -126,25 +127,11 @@ export default function CatalogueTable({
     });
   }
 
-  async function post(body: Record<string, unknown>) {
-    const res = await fetch("/api/catalogue/bulk", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ businessId, ...body }),
-      signal: AbortSignal.timeout(60000),
-    });
-    const out = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(out.error ?? "That did not go through. Tap again.");
-    return out;
-  }
-
   async function selectAllMatching() {
     setGathering(true);
     setError(null);
     try {
-      const params = Object.fromEntries(new URLSearchParams(filterQuery(f, { page: 1 }).slice(1)));
-      const out = await post({ action: "match", filters: params });
-      setAllMatching({ ids: out.ids as string[], total: Number(out.total) });
+      setAllMatching(await matchIds(businessId, Object.fromEntries(new URLSearchParams(filterQuery(f, { page: 1 }).slice(1)))));
     } catch (e) {
       setError(e instanceof Error ? e.message : "We could not gather those products just now.");
     } finally {
@@ -156,26 +143,14 @@ export default function CatalogueTable({
     setPending(null);
     setError(null);
     setNote(null);
-    let done = 0;
-    let failed = 0;
     try {
-      // The first 50 go alone; if the server changes them in one call
-      // (0201), the rest go 1,000 at a time, otherwise 50 at a time.
-      let size = 50;
-      for (let i = 0; i < ids.length; ) {
-        const batch = ids.slice(i, i + size);
-        setProgress(`${verb} ${n(Math.min(i + batch.length, ids.length))} of ${n(ids.length)}...`);
-        const out = await post({ action: "apply", ids: batch, change });
-        done += Number(out.done ?? 0);
-        failed += Array.isArray(out.failed) ? out.failed.length : 0;
-        i += batch.length;
-        size = out.mode === "bulk" ? 1000 : 50;
-      }
+      const { done, failed } = await applyInBatches(businessId, ids, change, (sent, total) => setProgress(`${verb} ${n(sent)} of ${n(total)}...`));
       setNote(done1 && done === 1 && !failed ? done1 : `${n(done)} ${done === 1 ? "product" : "products"} changed.${failed ? ` ${n(failed)} could not be changed; open them one by one.` : ""}`);
       setPicked(new Set());
       setAllMatching(null);
       refresh();
     } catch (e) {
+      const done = Number((e as { done?: number }).done ?? 0);
       setError(`${e instanceof Error ? e.message : "That did not go through."} ${done ? `${n(done)} were changed before it stopped.` : ""}`.trim());
       refresh();
     } finally {

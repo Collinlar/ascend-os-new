@@ -82,7 +82,7 @@ export default async function Products({ searchParams }: { searchParams: Record<
     <ModulePage
       identity={MODULES.products}
       title="Products"
-      tabs={productsTabs("all", history.length > 0)}
+      tabs={productsTabs("all", history.length > 0, data.kind === "ok" && !empty)}
       action={data.kind === "ok" ? (
             <>
               {countsStock && (

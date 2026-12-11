@@ -45,7 +45,8 @@ export function parseFilters(sp: Params): CatalogueFilters {
     till: pick(one(sp.till), ["", "on", "off"] as const, ""),
     shop: pick(one(sp.shop), ["", "on", "off"] as const, ""),
     fix: pick(one(sp.fix), ["", "price", "barcode", "photo"] as const, ""),
-    cat: one(sp.cat).trim().slice(0, 80),
+    // Exactly as stored: a category typed with a stray space is its own name.
+    cat: one(sp.cat).slice(0, 80),
     sort,
     dir: pick(one(sp.dir), ["asc", "desc"] as const, sort === "new" ? "desc" : "asc"),
     page: Math.max(1, Math.min(1000, Math.floor(Number(one(sp.page)) || 1))),
@@ -245,7 +246,7 @@ async function categoriesOf(db: SupabaseClient, businessId: string): Promise<str
     Array.from({ length: Math.max(0, Math.ceil(total / 1000) - 1) }, (_, i) => q().order("id").range((i + 1) * 1000, (i + 2) * 1000 - 1))
   );
   const names = new Set<string>();
-  for (const r of [first, ...rest]) for (const row of (r.data ?? []) as Array<{ category: string | null }>) if (row.category?.trim()) names.add(row.category.trim());
+  for (const r of [first, ...rest]) for (const row of (r.data ?? []) as Array<{ category: string | null }>) if (row.category?.trim()) names.add(row.category);
   return Array.from(names).sort((a, b) => a.localeCompare(b)).slice(0, 300);
 }
 

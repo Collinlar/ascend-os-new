@@ -194,18 +194,19 @@ export function inventoryTabs(
     }));
 }
 
-export type ProductsTab = "all" | "history";
+export type ProductsTab = "all" | "categories" | "history";
 
 /** Products (Products, Catalogue & Setup spec v1.0, section 4.1): the
  *  catalogue by default, and Setup history once the business has a setup
  *  job to come back to. A business with none sees no tabs at all. Counter
- *  setup is no longer here: it lives on Devices. Categories are kept on
- *  each product until a shared category screen exists, so no tab for them. */
-export function productsTabs(current: ProductsTab | null, hasHistory: boolean): ModuleTab[] {
-  if (!hasHistory) return [];
+ *  setup is no longer here: it lives on Devices. Categories come once there
+ *  are products to put in them. */
+export function productsTabs(current: ProductsTab | null, hasHistory: boolean, hasProducts = true): ModuleTab[] {
+  if (!hasHistory && !hasProducts) return [];
   return [
     { label: "All products", href: "/products", current: current === "all" },
-    { label: "Setup history", href: "/products/setup/history", current: current === "history" },
+    ...(hasProducts ? [{ label: "Categories", href: "/products/categories", current: current === "categories" }] : []),
+    ...(hasHistory ? [{ label: "Setup history", href: "/products/setup/history", current: current === "history" }] : []),
   ];
 }
 
