@@ -30,6 +30,10 @@ interface Body {
   deliveryWay?: string;
   city?: string;
   from?: string;
+  /** ask_quote from Products' Get help (0202): the work asked for and the
+   *  system used today; locationId (below) is the place it is for. */
+  helpScope?: string[];
+  currentSystem?: string;
   /** withdraw_request (S1). */
   requestId?: string;
   /** dismiss (K3): the offer rule, for the record, and where it was dismissed. */
@@ -138,6 +142,25 @@ async function handlePOST(request: NextRequest) {
   }
 
   if (body.action === "ask_quote") {
+    const helpScope = Array.isArray(body.helpScope) ? body.helpScope.filter((w) => typeof w === "string").slice(0, 6) : [];
+    const currentSystem = (body.currentSystem ?? "").trim().slice(0, 80);
+    const helpLocation = typeof body.locationId === "string" && /^[0-9a-f-]{36}$/i.test(body.locationId) ? body.locationId : "";
+    // Before 0202 the database has nowhere to keep these, so they are added
+    // to the note for whoever writes the quote rather than lost.
+    let note = (body.note ?? "").slice(0, 600);
+    if (helpScope.length || currentSystem || helpLocation) {
+      const probe = await db.from("setup_request").select("help_scope").limit(0);
+      if (probe.error) {
+        const { HELP_SCOPES } = await import("@/lib/billing/setup");
+        const place = helpLocation ? (await db.from("location").select("name").eq("id", helpLocation).eq("business_id", business).maybeSingle()).data?.name : null;
+        const extra = [
+          helpScope.length ? `Help with: ${helpScope.map((k) => HELP_SCOPES.find((h) => h.key === k)?.label ?? k).join(", ")}.` : "",
+          currentSystem ? `Uses now: ${currentSystem}.` : "",
+          place ? `For: ${place}.` : "",
+        ].filter(Boolean).join(" ");
+        note = [extra, note].filter(Boolean).join("\n").slice(0, 600);
+      }
+    }
     const { data, error } = await db.rpc("request_setup", {
       p: {
         business_id: business,
@@ -149,8 +172,11 @@ async function handlePOST(request: NextRequest) {
         places: Number.isInteger(body.places) ? String(body.places) : "",
         delivery_way: body.deliveryWay ?? "",
         city: (body.city ?? "").slice(0, 60),
-        note: (body.note ?? "").slice(0, 600),
+        note,
         from: body.from && /^[TA][0-9]{2}$/.test(body.from) ? body.from : "",
+        help_scope: helpScope,
+        current_system: currentSystem,
+        location_id: helpLocation,
       },
     });
     if (error) {
@@ -158,6 +184,7 @@ async function handlePOST(request: NextRequest) {
       if (denied) return denied;
       const said: Array<[RegExp, string, number]> = [
         [/say_what_you_want_ready/, "Pick at least one thing you want ready.", 422],
+        [/location_not_found/, "That place is not one of your business's. Pick it from the list.", 422],
         [/_check/, "One of the answers was not one we know. Pick from the list.", 422],
         [/not_by_quote/, "This one is bought straight away, from its own page. No quote is needed.", 409],
         [/not_in_the_price_book/, "That is not offered for your country right now.", 404],

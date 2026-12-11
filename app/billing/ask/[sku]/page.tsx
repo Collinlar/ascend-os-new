@@ -19,6 +19,7 @@ import { checkPageAccess } from "@/lib/authority/page";
 import { ascendWhatsApp, ghs, loadBilling } from "@/lib/billing/load";
 import {
   DELIVERY_WAYS,
+  HELP_SCOPES,
   PRODUCT_COUNTS,
   RECORDS_NOW,
   WANTS,
@@ -127,6 +128,18 @@ export default async function AskPage({ params, searchParams }: { params: { sku:
             <Card>
               <h2 className="font-heading text-base font-bold text-ink-heading">What you asked for</h2>
               <dl className="mt-2 grid grid-cols-1 gap-x-4 gap-y-2 text-[13.5px] sm:grid-cols-[180px_1fr]">
+                {r.helpScope.length > 0 && (
+                  <>
+                    <dt className="text-neutral-600">Help with</dt>
+                    <dd className="text-ink">{r.helpScope.map((w) => labelOf(HELP_SCOPES, w) ?? w).join(", ")}</dd>
+                  </>
+                )}
+                {r.locationName && (
+                  <>
+                    <dt className="text-neutral-600">For</dt>
+                    <dd className="text-ink">{r.locationName}</dd>
+                  </>
+                )}
                 {r.wants.length > 0 && setup && (
                   <>
                     <dt className="text-neutral-600">Ready</dt>
@@ -143,6 +156,12 @@ export default async function AskPage({ params, searchParams }: { params: { sku:
                   <>
                     <dt className="text-neutral-600">Records now</dt>
                     <dd className="text-ink">{labelOf(RECORDS_NOW, r.recordsNow)}</dd>
+                  </>
+                )}
+                {r.currentSystem && (
+                  <>
+                    <dt className="text-neutral-600">Uses now</dt>
+                    <dd className="text-ink">{r.currentSystem}</dd>
                   </>
                 )}
                 {r.places && (

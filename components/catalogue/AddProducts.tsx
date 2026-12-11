@@ -332,7 +332,7 @@ export default function AddProducts({
             <a href="/billing/ask/setup_starter?from=T03" className="tap flex min-h-[44px] items-center font-semibold text-teal-700 underline-offset-2 hover:underline">
               Want Ascend to set this up with you?
             </a>
-            <a href="/billing/ask/setup_migration?from=T02" className="tap flex min-h-[44px] items-center font-semibold text-teal-700 underline-offset-2 hover:underline">
+            <a href="/products/add/help?from=T02" className="tap flex min-h-[44px] items-center font-semibold text-teal-700 underline-offset-2 hover:underline">
               Moving from Excel or another system? Ascend can help
             </a>
             <span className="text-ink-muted">You get a quote first. Adding products yourself stays free.</span>

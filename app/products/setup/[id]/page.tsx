@@ -260,7 +260,7 @@ export default async function SetupJobPage({ params, searchParams }: { params: {
                     <div className="flex flex-col gap-2 rounded-[12px] bg-gold-100 px-3.5 py-3 text-[13px] text-gold-700">
                       <span>This file needs more than 5,000. Larger catalogues are by quote, or split the file in two.</span>
                       {canBuy && (
-                        <Link href="/billing/ask/setup_migration?from=T02" className="tap inline-flex min-h-[44px] items-center self-start font-bold text-teal-700">
+                        <Link href="/products/add/help?from=T02" className="tap inline-flex min-h-[44px] items-center self-start font-bold text-teal-700">
                           Ask Ascend for a quote
                         </Link>
                       )}

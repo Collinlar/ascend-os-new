@@ -71,7 +71,7 @@ export default async function ImportPage({ searchParams }: { searchParams: { fro
           </p>
           <p className="text-neutral-700">Customers, invoices and past sales are not imported here.</p>
           {canAsk && (
-            <Link href={`/billing/ask/setup_migration?from=${refresh ? "T24" : "T02"}`} className="tap inline-flex min-h-[44px] items-center font-semibold text-teal-700">
+            <Link href={`/products/add/help?from=${refresh ? "T24" : "T02"}`} className="tap inline-flex min-h-[44px] items-center font-semibold text-teal-700">
               {refresh ? "A big supplier list? Ascend can prepare it for you" : "Records in another system? Ascend can move them for you"}
             </Link>
           )}

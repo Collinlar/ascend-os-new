@@ -16,6 +16,7 @@ import {
   REQUEST_COLUMNS,
   WANTS,
   labelOf,
+  HELP_SCOPES,
   queryAssignments,
   withQuotes,
   type Assignment,
@@ -41,9 +42,12 @@ type Row = SetupRequest & { businessId: string; businessName: string; offerName:
 
 function Answers({ r }: { r: Row }) {
   const parts = [
+    r.helpScope.length ? `Help with: ${r.helpScope.map((w) => labelOf(HELP_SCOPES, w) ?? w).join(", ")}` : null,
     r.wants.length ? `Ready: ${r.wants.map((w) => labelOf(WANTS, w) ?? w).join(", ")}` : null,
     r.productCount ? `Products: ${labelOf(PRODUCT_COUNTS, r.productCount)}` : null,
     r.recordsNow ? `Records: ${labelOf(RECORDS_NOW, r.recordsNow)}` : null,
+    r.currentSystem ? `Uses now: ${r.currentSystem}` : null,
+    r.locationName ? `For: ${r.locationName}` : null,
     r.places ? `Places: ${r.places}` : null,
     r.deliveryWay ? labelOf(DELIVERY_WAYS, r.deliveryWay) : null,
     r.city,

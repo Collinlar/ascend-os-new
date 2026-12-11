@@ -414,6 +414,9 @@ export const PAGE_POLICY: Record<string, MemberRule> = {
   "/products/import": { permission: ["catalogue.manage"], capability: ["catalogue.core"] },
   "/products/setup": { permission: ["catalogue.manage"], capability: ["catalogue.core"] },
   "/products/categories": { permission: ["catalogue.manage"], capability: ["catalogue.core"] },
+  // Asking for help is the owner's (the API checks business.settings); the
+  // page shows anyone who manages products where a request stands.
+  "/products/add/help": { permission: ["catalogue.manage"], capability: ["catalogue.core"] },
   "/products/ready": { permission: ["catalogue.manage"], capability: ["catalogue.core"] },
   "/inventory/count": { capability: ["inventory.basic", "inventory.connection"] },
   "/inventory/arrivals": { capability: ["inventory.transfers"] },

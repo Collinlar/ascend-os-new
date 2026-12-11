@@ -128,7 +128,7 @@ export default async function AddProductsPage({ searchParams }: { searchParams?:
           <p className="flex flex-col gap-1 border-t border-neutral-200 pt-4 text-[13.5px] text-neutral-700 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-2">
             <strong className="text-ink">Want us to handle everything?</strong>
             <span>Get professional setup and migration assistance.</span>
-            <Link href="/billing/ask/setup_migration?from=T02" className="tap inline-flex min-h-[44px] items-center font-bold text-teal-700 hover:text-teal-800">
+            <Link href="/products/add/help?from=T02" className="tap inline-flex min-h-[44px] items-center font-bold text-teal-700 hover:text-teal-800">
               Get help
             </Link>
           </p>

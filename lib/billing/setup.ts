@@ -40,6 +40,17 @@ export const DELIVERY_WAYS: Array<{ key: string; label: string }> = [
   { key: "either", label: "Either is fine" },
 ];
 
+/** The human work a merchant can ask Ascend for (spec v1.0, section 10;
+ *  0202). Asking for one is not buying it: the quote says what is in it. */
+export const HELP_SCOPES: Array<{ key: string; label: string; detail: string }> = [
+  { key: "mapping", label: "Matching my list to Ascend", detail: "Your file's columns, names and prices put in the right places" },
+  { key: "migration", label: "Moving from my old system", detail: "Products and records out of another app or till" },
+  { key: "stocktaking", label: "Counting my stock", detail: "Opening stock counted and entered, at your place" },
+  { key: "photography", label: "Taking product photos", detail: "Photos for your Shop, taken at your place" },
+  { key: "training", label: "Training my staff", detail: "Your team shown how to sell and keep stock" },
+  { key: "deployment", label: "Setting up my till and devices", detail: "Phones, tablets, printers and scanners working with Ascend" },
+];
+
 export const labelOf = (list: Array<{ key: string; label: string }>, key: string | null) => list.find((x) => x.key === key)?.label ?? null;
 
 export type RequestStatus = "new" | "quoted" | "accepted" | "declined" | "withdrawn";
@@ -68,6 +79,10 @@ export interface SetupRequest {
   correctionAt: string | null;
   correctionNote: string | null;
   deliveredAt: string | null;
+  /** What help, which system and which place (0202). Empty before 0202. */
+  helpScope: string[];
+  currentSystem: string | null;
+  locationName: string | null;
   /** The order the accepted quote made, when there is one. */
   order: { id: string; reference: string; status: string; deliveryStatus: string | null } | null;
 }
@@ -100,6 +115,9 @@ export function toRequest(
     correctionAt: (r.correction_at as string) ?? null,
     correctionNote: (r.correction_note as string) ?? null,
     deliveredAt: (r.delivered_at as string) ?? null,
+    helpScope: (r.help_scope as string[]) ?? [],
+    currentSystem: (r.current_system as string) ?? null,
+    locationName: ((r.help_location as { name?: string } | null)?.name as string) ?? null,
     quote: quoteRow ? { ...toQuote(quoteRow), status: quoteRow.status as string, orderId: (quoteRow.order_id as string) ?? null } : null,
     order: orderRow
       ? { id: orderRow.id as string, reference: orderRow.reference as string, status: orderRow.status as string, deliveryStatus: (orderRow.delivery_status as string) ?? null }
@@ -132,6 +150,12 @@ export async function withQuotes(rows: Array<Record<string, unknown>>): Promise<
     .select("id, ready_at, ready_note, correction_at, correction_note, delivered_at")
     .in("id", rows.map((r) => r.id as string));
   const stepOf = new Map(((steps ?? []) as Array<Record<string, unknown>>).map((x) => [x.id as string, x]));
+  // What help, which system and which place: 0202, read apart the same way.
+  const { data: help } = await db
+    .from("setup_request")
+    .select("id, help_scope, current_system, help_location:location_id(name)")
+    .in("id", rows.map((r) => r.id as string));
+  for (const x of (help ?? []) as Array<Record<string, unknown>>) stepOf.set(x.id as string, { ...(stepOf.get(x.id as string) ?? {}), ...x });
   return rows.map((r) => {
     const qr = latest.get(r.id as string) ?? null;
     return toRequest({ ...r, ...(stepOf.get(r.id as string) ?? {}) }, qr, qr?.order_id ? byId.get(qr.order_id as string) ?? null : null);
