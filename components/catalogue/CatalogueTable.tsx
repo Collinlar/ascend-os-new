@@ -159,11 +159,17 @@ export default function CatalogueTable({
     let done = 0;
     let failed = 0;
     try {
-      for (let i = 0; i < ids.length; i += 50) {
-        setProgress(`${verb} ${n(Math.min(i + 50, ids.length))} of ${n(ids.length)}...`);
-        const out = await post({ action: "apply", ids: ids.slice(i, i + 50), change });
+      // The first 50 go alone; if the server changes them in one call
+      // (0201), the rest go 1,000 at a time, otherwise 50 at a time.
+      let size = 50;
+      for (let i = 0; i < ids.length; ) {
+        const batch = ids.slice(i, i + size);
+        setProgress(`${verb} ${n(Math.min(i + batch.length, ids.length))} of ${n(ids.length)}...`);
+        const out = await post({ action: "apply", ids: batch, change });
         done += Number(out.done ?? 0);
         failed += Array.isArray(out.failed) ? out.failed.length : 0;
+        i += batch.length;
+        size = out.mode === "bulk" ? 1000 : 50;
       }
       setNote(done1 && done === 1 && !failed ? done1 : `${n(done)} ${done === 1 ? "product" : "products"} changed.${failed ? ` ${n(failed)} could not be changed; open them one by one.` : ""}`);
       setPicked(new Set());
@@ -287,7 +293,7 @@ export default function CatalogueTable({
                 <strong>{pending.label}</strong>
                 {count > 300 && (
                   <span className="mt-1 block text-[13px] text-neutral-700">
-                    Each product is checked and saved on its own, about a minute for every 500. Keep this page open until it finishes.
+                    Keep this page open until it finishes.
                   </span>
                 )}
               </p>

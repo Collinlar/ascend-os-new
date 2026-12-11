@@ -3,11 +3,14 @@
 //
 //   match  the ids of every product matching the list's filters (up to
 //          5,000), for "select all matching"; nothing is written.
-//   apply  one change to up to 50 of those ids: a category, Shop
-//          visibility, or archive / bring back. Each goes through the same
-//          database functions as editing one product (update_catalogue_item,
-//          set_channel_listing), so permissions and history are checked and
-//          kept per product. The page sends the batches and shows progress.
+//   apply  one change to a batch of those ids: a category, Shop
+//          visibility, or archive / bring back. With migration 0201 the
+//          whole batch (up to 1,000) is one call to
+//          bulk_update_catalogue_items, which checks the permission in the
+//          database and refreshes Discover once. Before 0201, up to 50 at a
+//          time go through the functions that edit one product
+//          (update_catalogue_item, set_channel_listing), about ten a second.
+//          The answer says which ("mode"), so the page sizes its batches.
 //
 // Prices are not changed here: a price change needs its own review.
 
@@ -21,7 +24,8 @@ import { catalogueScope, matchingIds, parseFilters } from "@/lib/catalogue/page"
 
 export const dynamic = "force-dynamic";
 
-const BATCH = 50;
+const BATCH = 1000;
+const ONE_BY_ONE = 50;
 const UUID = /^[0-9a-f-]{36}$/i;
 
 type Change = { kind: "category"; value: string | null } | { kind: "shop"; visible: boolean } | { kind: "active"; active: boolean };
@@ -69,6 +73,28 @@ async function handlePOST(request: NextRequest) {
     return NextResponse.json({ error: "Keep the category to 60 characters." }, { status: 422 });
   }
 
+  // One call for the batch (0201). The database keeps to this business's
+  // products whatever ids are sent.
+  const bulk = await db.rpc("bulk_update_catalogue_items", {
+    p: {
+      business_id: business,
+      actor_membership_id: membership.id,
+      item_ids: ids,
+      change: c.kind === "category" ? { category: (c.value ?? "").trim() } : c.kind === "active" ? { active: c.active } : { shop_visible: c.visible },
+    },
+  });
+  if (!bulk.error) {
+    const changed = Number((bulk.data as { changed?: number } | null)?.changed ?? 0);
+    return NextResponse.json({ mode: "bulk", done: changed, failed: Array.from({ length: Math.max(0, ids.length - changed) }, () => ({ why: "Not one of your products" })) });
+  }
+  const missing = bulk.error.code === "PGRST202" || /bulk_update_catalogue_items/.test(bulk.error.message);
+  if (!missing) {
+    const denied = deniedByDatabase(bulk.error);
+    if (denied) return denied;
+    return NextResponse.json({ error: "We could not change those products just now. Tap again in a moment." }, { status: 500 });
+  }
+  if (ids.length > ONE_BY_ONE) return NextResponse.json({ error: `Send ${ONE_BY_ONE} products at a time.`, mode: "single" }, { status: 422 });
+
   // Only this business's products, whatever ids were sent.
   const { data: owned, error: ownedError } = await db.from("catalogue_item").select("id").eq("business_id", business).in("id", ids);
   if (ownedError) return NextResponse.json({ error: "We could not reach your products just now. Tap again." }, { status: 500 });
@@ -98,7 +124,7 @@ async function handlePOST(request: NextRequest) {
   }
   if (refused) return refused;
   for (const id of ids) if (!mine.includes(id)) failed.push({ id, why: "Not one of your products" });
-  return NextResponse.json({ done, failed });
+  return NextResponse.json({ mode: "single", done, failed });
 }
 
 export const POST = withAuthority("catalogue/bulk", "POST", handlePOST);
