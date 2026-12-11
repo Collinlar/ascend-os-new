@@ -220,6 +220,9 @@ export const ROUTE_POLICY: Record<string, Partial<Record<Method, Policy>>> = {
   "setup/report": { GET: member("active", { permission: ["catalogue.manage"], capability: ["catalogue.core"] }) },
   // Bulk changes from the Products list (spec v1.0, 5.1): category, Shop
   // visibility, archive. Prices are not changed here.
+  // Ascend's help with existing products' details (spec 9.3). Uses the
+  // business's Smart Setup capacity, so setup operators are not given it.
+  "catalogue/enrich": { POST: member("body", { permission: ["catalogue.manage"], capability: ["catalogue.core"] }) },
   "catalogue/bulk": { POST: member("body", { permission: ["catalogue.manage"], capability: ["catalogue.core"] }) },
   "catalogue/photo": { POST: member("body", { permission: ["catalogue.manage"], capability: ["catalogue.core"] }) },
   // Stock is kept by POS (inventory.basic) or read by Shop (inventory.connection).
@@ -411,6 +414,7 @@ export const PAGE_POLICY: Record<string, MemberRule> = {
   "/products/import": { permission: ["catalogue.manage"], capability: ["catalogue.core"] },
   "/products/setup": { permission: ["catalogue.manage"], capability: ["catalogue.core"] },
   "/products/categories": { permission: ["catalogue.manage"], capability: ["catalogue.core"] },
+  "/products/ready": { permission: ["catalogue.manage"], capability: ["catalogue.core"] },
   "/inventory/count": { capability: ["inventory.basic", "inventory.connection"] },
   "/inventory/arrivals": { capability: ["inventory.transfers"] },
   "/inventory": { permission: ["inventory.manage"], capability: ["inventory.basic", "inventory.connection"] },

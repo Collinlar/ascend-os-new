@@ -12,7 +12,9 @@ const ENDPOINT = "https://api.groq.com/openai/v1/chat/completions";
 // accepts images, which is the whole job here. Groq's catalogue changes and
 // models get retired, so it is overridable without a deploy, and a
 // decommissioned model reports itself plainly rather than as a failed photo.
-const DEFAULT_MODEL = "qwen/qwen3.6-27b";
+// qwen3.6-27b was retired by December 2026 (model_not_found); 3.8 is its
+// successor on the same key and reads photos.
+const DEFAULT_MODEL = "qwen/qwen3.8-27b";
 
 function model(): string {
   return process.env.GROQ_MODEL || DEFAULT_MODEL;
@@ -185,4 +187,95 @@ export async function suggestCatalogueFromPhoto(
     throw new AiUnavailable("unusable", "Could not read a suggestion from the reply");
   }
   return suggestion;
+}
+
+// ---------------------------------------------------------------------------
+// Improving an existing product (spec v1.0, 9.3): a description and a
+// category from what the merchant already has, its name and category, and
+// its photo when there is one. Only the fields asked for come back. The
+// merchant reviews every word before anything is saved.
+// ---------------------------------------------------------------------------
+
+export interface DetailsSuggestion {
+  description?: string;
+  category?: string;
+  confidence: "high" | "medium" | "low";
+}
+
+const DETAILS_PROMPT = `You help Ghanaian small business owners describe products they already sell, so customers shopping online know what they are getting. You write as if a human expert who knows Ghana wrote it, not as an AI assistant summarising information.
+
+Context: the merchant sells to Ghanaian customers in shops in Accra, Kumasi or Takoradi and online. Prices are in GHS and customers pay with MTN MoMo, Telecel Cash or cash.
+
+You are given the product's name, its current category if any, and sometimes its photo. Work only from these.
+
+Never invent facts. Do not state sizes, weights, volumes, quantities, ingredients, materials, origins, brands, prices, expiry, health or safety claims, certifications or specifications unless they are written in the product name or clearly visible in the photo. When the name is vague, write something short, true and useful rather than guessing. A number on its own in the name, or in brackets, is a stock or model code, not a pack size or quantity: never say "pack of", "carton of" or "set of" unless those words are in the name, and do not mention the number at all. For example "Milo 400g tin (30)" is one 400g tin of Milo; write about the tin, and say nothing about 30. Write only about the product itself, never about its name. Do not claim popularity or what customers prefer.
+
+Reply with a single JSON object and nothing else. No commentary, no code fences, no reasoning. Include only the keys you are asked for, plus "confidence":
+- "description": string. 1 to 2 short sentences a customer reads on the product page. Plain, warm and direct, like a good market seller who respects your time. No exclamation marks.
+- "category": string. One familiar retail category in plain English, 1 to 3 words. When one of the merchant's existing categories fits, return it exactly as written.
+- "confidence": one of "high", "medium", "low". "high" only when the product is unmistakable from the name or photo.
+
+Your output must not contain em dashes. Your output must not contain any of the following phrases: "In today's fast-paced world", "Leverage your full potential", "Unlock the power of", "Take your business to the next level", "Seamlessly integrate", "Best-in-class", "Cutting-edge", "Robust solution", "Streamlined", "Game-changing", "Innovative approach", "Transformative experience", "Empowering businesses to", "In the digital age", "In an increasingly competitive landscape", "It's never been easier to".`;
+
+const clean = (s: string) => s.replace(/\u2014|\u2013/g, ", ").replace(/\s+/g, " ").trim();
+
+export async function suggestProductDetails(
+  product: { name: string; category: string | null; photoUrl: string | null },
+  fields: Array<"description" | "category">,
+  existingCategories: string[]
+): Promise<DetailsSuggestion> {
+  const key = process.env.GROQ_API_KEY;
+  if (!key) throw new AiUnavailable("unconfigured", "GROQ_API_KEY is not set");
+  const facts = [
+    `Product name: ${product.name}`,
+    product.category ? `Current category: ${product.category}` : "No category yet.",
+    existingCategories.length ? `The merchant's categories: ${existingCategories.slice(0, 60).join("; ")}` : "",
+    `Return these keys: ${[...fields, "confidence"].join(", ")}. JSON only.`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+  const content: Array<Record<string, unknown>> = [{ type: "text", text: facts }];
+  if (product.photoUrl && /^https:\/\//.test(product.photoUrl)) content.push({ type: "image_url", image_url: { url: product.photoUrl } });
+
+  let response: Response;
+  try {
+    response = await fetch(ENDPOINT, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: model(),
+        max_tokens: 900,
+        temperature: 0.2,
+        reasoning_effort: "none",
+        messages: [
+          { role: "system", content: DETAILS_PROMPT },
+          { role: "user", content },
+        ],
+      }),
+      signal: AbortSignal.timeout(40_000),
+    });
+  } catch {
+    throw new AiUnavailable("unusable", "Could not reach Groq");
+  }
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    const message = String((body as { error?: { message?: string } } | null)?.error?.message ?? "");
+    if (response.status === 429) throw new AiUnavailable("rate_limited", message || "Rate limited");
+    if (/decommissioned|does not exist|not found/i.test(message)) throw new AiUnavailable("bad_model", message);
+    throw new AiUnavailable("unusable", message || `Groq returned ${response.status}`);
+  }
+  const data = (await response.json().catch(() => null)) as { choices?: Array<{ message?: { content?: string } }> } | null;
+  const v = extractJson(data?.choices?.[0]?.message?.content ?? "") as Record<string, unknown> | null;
+  if (!v || typeof v !== "object") throw new AiUnavailable("unusable", "Could not read a suggestion from the reply");
+  const out: DetailsSuggestion = {
+    confidence: ["high", "medium", "low"].includes(String(v.confidence)) ? (v.confidence as DetailsSuggestion["confidence"]) : "low",
+  };
+  if (fields.includes("description") && typeof v.description === "string" && v.description.trim()) out.description = clean(v.description).slice(0, 600);
+  if (fields.includes("category") && typeof v.category === "string" && v.category.trim()) {
+    const c = clean(v.category).slice(0, 60);
+    // Keep the merchant's own spelling when the suggestion is one of theirs.
+    out.category = existingCategories.find((e) => e.toLowerCase() === c.toLowerCase()) ?? c;
+  }
+  if (!out.description && !out.category) throw new AiUnavailable("unusable", "The reply had none of the fields asked for");
+  return out;
 }

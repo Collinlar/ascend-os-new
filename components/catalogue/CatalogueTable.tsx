@@ -316,6 +316,9 @@ export default function CatalogueTable({
               ) : (
                 <div className="flex flex-wrap gap-2">
                   <button type="button" className={btn2} onClick={() => setAskCategory(true)}>Change category</button>
+                  {f.status !== "archived" && selected.length <= 50 && (
+                    <Link href={`/products/ready?ids=${selected.join(",")}`} className={btn2}>Improve product details</Link>
+                  )}
                   {sellsOnline && (
                     <>
                       <button type="button" className={btn2} onClick={() => setPending({ change: { kind: "shop", visible: true }, label: `Show ${n(selected.length)} on your Shop? Customers can order them once they have a price.` })}>Show on Shop</button>

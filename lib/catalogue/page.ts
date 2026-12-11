@@ -237,7 +237,7 @@ export async function loadCataloguePage(db: SupabaseClient, scope: Scope, f: Cat
 
 /** Every category the business uses. The database answers at most 1,000
  *  rows a read, so the names are read in pages of 1,000, side by side. */
-async function categoriesOf(db: SupabaseClient, businessId: string): Promise<string[]> {
+export async function categoriesOf(db: SupabaseClient, businessId: string): Promise<string[]> {
   const q = () => db.from("catalogue_item").select("category", { count: "exact" }).eq("business_id", businessId).not("category", "is", null);
   const first = await q().order("id").range(0, 999);
   if (first.error) return [];

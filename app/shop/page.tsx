@@ -11,6 +11,8 @@ import { currentWorkspace } from "@/lib/nav/workspace";
 import { originFromRequest } from "@/lib/origin";
 import { formatGHS } from "@/lib/money";
 import { loadShopOverview, type ShopOverview } from "@/lib/shop/overview";
+import { shopNeedingCount } from "@/lib/catalogue/readiness";
+import { supabaseServer } from "@/lib/supabase";
 import { checkPageAccess } from "@/lib/authority/page";
 import { OfferSlot } from "@/components/commercial/OfferSlot";
 
@@ -33,7 +35,10 @@ export default async function ShopHome() {
   // taking it on is explained, rather than shown a door that does nothing.
   if (!workspace.capabilities.has("shop.storefront")) redirect("/grow");
 
-  const o: ShopOverview | null = await loadShopOverview(workspace.businessId).catch(() => null);
+  const [o, needing]: [ShopOverview | null, number] = await Promise.all([
+    loadShopOverview(workspace.businessId).catch(() => null),
+    shopNeedingCount(supabaseServer(), workspace.businessId).catch(() => 0),
+  ]);
   const url = o?.slug ? `${originFromRequest()}/s/${o.slug}` : null;
   const tabs = shopTabs(workspace.capabilities, "/shop", o?.waitingFor.confirm ?? 0);
 
@@ -141,6 +146,20 @@ export default async function ShopHome() {
                 ))
               )}
             </Card>
+            {/* Spec 11: only when products on the Shop really miss something. */}
+            {needing > 0 && (
+              <section className="flex flex-col gap-2 rounded-[20px] border border-line-brand bg-white px-[18px] py-4 sm:flex-row sm:items-center">
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <strong className="text-[14px] text-ink">Your products are already here. Get them ready to sell online.</strong>
+                  <span className="text-[13px] text-neutral-700">
+                    {needing} product{needing === 1 ? "" : "s"} on your Shop {needing === 1 ? "is" : "are"} missing a photo, a description, a category or a price.
+                  </span>
+                </span>
+                <Link href="/products/ready" className={`${secondaryAction} flex-none`}>
+                  Review my products
+                </Link>
+              </section>
+            )}
             <ShopLink shopUrl={url} businessName={workspace.businessName} />
           </div>
 

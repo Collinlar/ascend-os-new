@@ -35,6 +35,7 @@ const ROUTE_GROUP: Record<string, string> = {
   "catalogue/photo": "catalogue",
   "catalogue/import": "catalogue",
   "catalogue/bulk": "catalogue",
+  "catalogue/enrich": "catalogue",
   "catalogue/stock": "catalogue",
   // Whether tills show services (0198) is a products decision: owners and managers.
   "devices/till-services": "catalogue",
@@ -107,6 +108,7 @@ const PAGE_GROUP: Record<string, string> = {
   "/products": "catalogue",
   "/products/add": "catalogue",
   "/products/categories": "catalogue",
+  "/products/ready": "catalogue",
   "/inventory": "catalogue",
   "/inventory/count": "catalogue",
   "/inventory/arrivals": "catalogue",
