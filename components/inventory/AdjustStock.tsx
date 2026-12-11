@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { MENU_ITEM } from "./menu";
+import ProductPicker from "./ProductPicker";
 import { useSheetItems } from "./useSheetItems";
 import { useRouter } from "next/navigation";
 import { secondaryAction } from "@/components/shell/Page";
@@ -29,22 +30,19 @@ export interface AdjustItem {
 export default function AdjustStock({
   businessId,
   places,
-  items: given,
   startWith,
   menu,
 }: {
   businessId: string;
   places: { id: string; name: string }[];
-  /** Left out, the sheet fetches the list when it first opens. */
-  items?: AdjustItem[];
   startWith?: string;
   /** Draw the trigger as a Stock actions menu row with this label. */
   menu?: string;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const { items, loading: itemsLoading, failed: itemsFailed, retry: retryItems } = useSheetItems(given, open, businessId);
   const [itemId, setItemId] = useState(startWith ?? "");
+  const { items, remember, loading: itemsLoading, failed: itemsFailed, retry: retryItems } = useSheetItems(open, businessId, [itemId]);
   const [placeId, setPlaceId] = useState(places[0]?.id ?? "");
   const [kind, setKind] = useState<Kind>("count_correction");
   const [amount, setAmount] = useState("");
@@ -101,6 +99,9 @@ export default function AdjustStock({
               ? `${item.name}: ${n} written off.`
               : `${item.name}: now ${n} on the shelf.`
       );
+      // The sheet stays open for the next change: keep its figure true.
+      const before = item.onHand[placeId] ?? 0;
+      remember({ ...item, onHand: { ...item.onHand, [placeId]: kind === "count_correction" ? n : before - n } });
       reset();
       router.refresh();
     } catch {
@@ -146,25 +147,26 @@ export default function AdjustStock({
           <p role="alert" className="mb-4 rounded-control bg-danger-tint px-3 py-2.5 text-[13.5px] text-danger-ink">
             {itemsFailed}{" "}
             <button type="button" onClick={retryItems} className="tap font-bold underline">
-              Fetch my products again
+              Look them up again
             </button>
           </p>
         )}
         {done && <p className="mb-4 rounded-control bg-teal-50 px-3 py-2.5 text-[13.5px] font-semibold text-teal-800">{done}</p>}
 
         <div className="flex flex-col gap-4">
-          <label className="text-[13px] font-semibold text-neutral-700">
-            Which product?
-            <select
-                      key={items.length} value={itemId} onChange={(e) => { setItemId(e.target.value); setDone(null); }} className={field}>
-              <option value="">{itemsLoading ? "Getting your products..." : "Pick a product"}</option>
-              {items.map((i) => (
-                <option key={i.id} value={i.id}>
-                  {i.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <ProductPicker
+            businessId={businessId}
+            label="Which product?"
+            value={itemId}
+            chosen={item}
+            loadingChosen={itemsLoading}
+            placeId={placeId}
+            onPick={(it) => {
+              remember(it);
+              setItemId(it.id);
+              setDone(null);
+            }}
+          />
 
           {places.length > 1 && (
             <label className="text-[13px] font-semibold text-neutral-700">

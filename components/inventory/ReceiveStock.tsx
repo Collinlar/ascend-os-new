@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import ProductPicker from "./ProductPicker";
 import { useSheetItems } from "./useSheetItems";
 import { useRouter } from "next/navigation";
 import { primaryAction, secondaryAction } from "@/components/shell/Page";
@@ -53,24 +54,21 @@ const numeric = (v: string) => v.replace(/[^\d.]/g, "");
 export default function ReceiveStock({
   businessId,
   places,
-  items: given,
   order,
   supplierNames,
 }: {
   businessId: string;
   places: { id: string; name: string }[];
-  /** Left out, the sheet fetches the list when it first opens. */
-  items?: { id: string; name: string; averageCost: number | null; tracksExpiry?: boolean }[];
   order?: ReceivableOrder;
   supplierNames?: string[];
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const { items, loading: itemsLoading, failed: itemsFailed, retry: retryItems } = useSheetItems(given, open, businessId);
   const [placeId, setPlaceId] = useState(order?.placeId ?? places[0]?.id ?? "");
   const [supplier, setSupplier] = useState("");
   const [reference, setReference] = useState("");
   const [lines, setLines] = useState<Line[]>(() => (order ? fromOrder(order) : [blank()]));
+  const { items, remember, loading: itemsLoading, failed: itemsFailed, retry: retryItems } = useSheetItems(open, businessId, lines.map((l) => l.itemId));
   const [paid, setPaid] = useState<boolean | null>(null);
   const [method, setMethod] = useState<Method | null>(null);
   const [busy, setBusy] = useState(false);
@@ -200,7 +198,7 @@ export default function ReceiveStock({
           <p role="alert" className="mb-4 rounded-control bg-danger-tint px-3 py-2.5 text-[13.5px] text-danger-ink">
             {itemsFailed}{" "}
             <button type="button" onClick={retryItems} className="tap font-bold underline">
-              Fetch my products again
+              Look them up again
             </button>
           </p>
         )}
@@ -246,23 +244,23 @@ export default function ReceiveStock({
               const avg = items.find((it) => it.id === l.itemId)?.averageCost ?? null;
               return (
                 <div key={l.key} className="rounded-control border border-line-brand p-3">
-                  <div className="flex items-center gap-2">
-                    <select
-                      key={items.length}
-                      aria-label={`Product on line ${i + 1}`}
-                      value={l.itemId}
-                      onChange={(e) => setLine(l.key, { itemId: e.target.value })}
-                      className="h-11 min-w-0 flex-1 rounded-control border-[1.5px] border-line-brand bg-white px-3 text-[16px] text-ink focus:border-teal focus:outline-none"
-                    >
-                      <option value="">{itemsLoading ? "Getting your products..." : "Pick a product"}</option>
-                      {items.map((it) => (
-                        <option key={it.id} value={it.id}>
-                          {it.name}
-                        </option>
-                      ))}
-                    </select>
+                  <div className="flex items-start gap-2">
+                    <div className="min-w-0 flex-1">
+                      <ProductPicker
+                        businessId={businessId}
+                        label={lines.length > 1 ? `Product on line ${i + 1}` : "Which product?"}
+                        value={l.itemId}
+                        chosen={items.find((it) => it.id === l.itemId)}
+                        loadingChosen={itemsLoading}
+                        placeId={placeId}
+                        onPick={(it) => {
+                          remember(it);
+                          setLine(l.key, { itemId: it.id });
+                        }}
+                      />
+                    </div>
                     {lines.length > 1 && (
-                      <button type="button" onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} aria-label={`Remove line ${i + 1}`} className="tap flex h-11 w-11 flex-none items-center justify-center rounded-control text-neutral-600 hover:bg-neutral-100">
+                      <button type="button" onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} aria-label={`Remove line ${i + 1}`} className="tap mt-6 flex h-11 w-11 flex-none items-center justify-center rounded-control text-neutral-600 hover:bg-neutral-100">
                         <Icon name="close" size={16} />
                       </button>
                     )}

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { MENU_ITEM } from "./menu";
+import ProductPicker from "./ProductPicker";
 import { useSheetItems } from "./useSheetItems";
 import { useRouter } from "next/navigation";
 import { secondaryAction } from "@/components/shell/Page";
@@ -24,22 +25,19 @@ const qty = (n: number) => (Number.isInteger(n) ? n.toLocaleString("en-GH") : n.
 export default function SendTransfer({
   businessId,
   places,
-  items: given,
   menu,
 }: {
   businessId: string;
   places: { id: string; name: string }[];
-  /** Left out, the sheet fetches the list when it first opens. */
-  items?: { id: string; name: string; onHand: Record<string, number> }[];
   /** Draw the trigger as a Stock actions menu row with this label. */
   menu?: string;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const { items, loading: itemsLoading, failed: itemsFailed, retry: retryItems } = useSheetItems(given, open, businessId);
   const [fromId, setFromId] = useState(places[0]?.id ?? "");
   const [toId, setToId] = useState(places[1]?.id ?? "");
   const [lines, setLines] = useState<Line[]>([blank()]);
+  const { items, remember, loading: itemsLoading, failed: itemsFailed, retry: retryItems } = useSheetItems(open, businessId, lines.map((l) => l.itemId));
   const [note, setNote] = useState("");
   const [arrived, setArrived] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
@@ -146,7 +144,7 @@ export default function SendTransfer({
           <p role="alert" className="mb-4 rounded-control bg-danger-tint px-3 py-2.5 text-[13.5px] text-danger-ink">
             {itemsFailed}{" "}
             <button type="button" onClick={retryItems} className="tap font-bold underline">
-              Fetch my products again
+              Look them up again
             </button>
           </p>
         )}
@@ -186,31 +184,31 @@ export default function SendTransfer({
               const over = there !== null && Number(l.quantity) > there;
               return (
                 <div key={l.key} className="rounded-control border border-line-brand p-3">
-                  <div className="flex items-center gap-2">
-                    <select
-                      key={items.length}
-                      aria-label={`Product on line ${i + 1}`}
-                      value={l.itemId}
-                      onChange={(e) => setLine(l.key, { itemId: e.target.value })}
-                      className="h-11 min-w-0 flex-1 rounded-control border-[1.5px] border-line-brand bg-white px-3 text-[16px] text-ink focus:border-teal focus:outline-none"
-                    >
-                      <option value="">{itemsLoading ? "Getting your products..." : "Pick a product"}</option>
-                      {items.map((it) => (
-                        <option key={it.id} value={it.id}>
-                          {it.name}
-                        </option>
-                      ))}
-                    </select>
+                  <div className="flex items-start gap-2">
+                    <div className="min-w-0 flex-1">
+                      <ProductPicker
+                        businessId={businessId}
+                        label={lines.length > 1 ? `Product on line ${i + 1}` : "Which product?"}
+                        value={l.itemId}
+                        chosen={items.find((it) => it.id === l.itemId)}
+                        loadingChosen={itemsLoading}
+                        placeId={fromId}
+                        onPick={(it) => {
+                          remember(it);
+                          setLine(l.key, { itemId: it.id });
+                        }}
+                      />
+                    </div>
                     <input
                       aria-label={`How many on line ${i + 1}`}
                       value={l.quantity}
                       onChange={(e) => setLine(l.key, { quantity: numeric(e.target.value) })}
                       inputMode="decimal"
                       placeholder="How many"
-                      className="num h-11 w-28 flex-none rounded-control border-[1.5px] border-line-brand bg-white px-3 text-[16px] text-ink placeholder:text-neutral-500 focus:border-teal focus:outline-none"
+                      className="num mt-6 h-11 w-28 flex-none rounded-control border-[1.5px] border-line-brand bg-white px-3 text-[16px] text-ink placeholder:text-neutral-500 focus:border-teal focus:outline-none"
                     />
                     {lines.length > 1 && (
-                      <button type="button" onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} aria-label={`Remove line ${i + 1}`} className="tap flex h-11 w-11 flex-none items-center justify-center rounded-control text-neutral-600 hover:bg-neutral-100">
+                      <button type="button" onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} aria-label={`Remove line ${i + 1}`} className="tap mt-6 flex h-11 w-11 flex-none items-center justify-center rounded-control text-neutral-600 hover:bg-neutral-100">
                         <Icon name="close" size={16} />
                       </button>
                     )}

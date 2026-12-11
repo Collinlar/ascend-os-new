@@ -2,7 +2,8 @@
 
 import { useMemo, useState } from "react";
 import { MENU_ITEM } from "./menu";
-import { useSheetItems } from "./useSheetItems";
+import ProductPicker from "./ProductPicker";
+import { useSheetItems, type SheetItem } from "./useSheetItems";
 import { useRouter } from "next/navigation";
 import { secondaryAction } from "@/components/shell/Page";
 import { Icon } from "@/components/shell/icons";
@@ -37,7 +38,6 @@ export default function PlaceOrder({
   businessId,
   businessName,
   places,
-  items: given,
   suppliers,
   draft,
   menu,
@@ -45,8 +45,6 @@ export default function PlaceOrder({
   businessId: string;
   businessName: string;
   places: { id: string; name: string }[];
-  /** Left out, the sheet fetches the list when it first opens. */
-  items?: { id: string; name: string; averageCost: number | null }[];
   suppliers: { id: string; name: string; phone: string | null }[];
   draft?: OrderDraft;
   /** Draw the trigger as a Stock actions menu row with this label. */
@@ -54,7 +52,6 @@ export default function PlaceOrder({
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const { items, loading: itemsLoading, failed: itemsFailed, retry: retryItems } = useSheetItems(given, open, businessId);
   // A draft for products with no usual supplier starts with nobody picked,
   // so the order cannot go to the first name on the list by accident.
   const startSupplier = (d?: OrderDraft) => (d ? d.supplierId ?? "" : suppliers[0]?.id ?? NEW);
@@ -64,6 +61,7 @@ export default function PlaceOrder({
   const [expectedOn, setExpectedOn] = useState("");
   const [note, setNote] = useState("");
   const [lines, setLines] = useState<Line[]>(() => (draft ? draftLines(draft) : [blank()]));
+  const { items, remember, loading: itemsLoading, failed: itemsFailed, retry: retryItems } = useSheetItems(open, businessId, lines.map((l) => l.itemId));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<{ number: string; documentId: string; text: string; phone: string | null; supplier: string } | null>(null);
@@ -76,8 +74,9 @@ export default function PlaceOrder({
     setError(null);
   }
 
-  function pickItem(key: string, itemId: string) {
-    const avg = items.find((i) => i.id === itemId)?.averageCost ?? null;
+  function pickItem(key: string, it: SheetItem) {
+    const itemId = it.id;
+    const avg = it.averageCost;
     setLines((ls) => ls.map((l) => (l.key === key ? { ...l, itemId, unitCost: l.unitCost || (avg !== null ? String(Math.round(avg * 100) / 100) : "") } : l)));
     setError(null);
   }
@@ -187,7 +186,7 @@ export default function PlaceOrder({
           <p role="alert" className="mb-4 rounded-control bg-danger-tint px-3 py-2.5 text-[13.5px] text-danger-ink">
             {itemsFailed}{" "}
             <button type="button" onClick={retryItems} className="tap font-bold underline">
-              Fetch my products again
+              Look them up again
             </button>
           </p>
         )}
@@ -253,23 +252,23 @@ export default function PlaceOrder({
               <legend className="mb-1 text-[13px] font-semibold text-neutral-700">What you want</legend>
               {lines.map((l, i) => (
                 <div key={l.key} className="rounded-control border border-line-brand p-3">
-                  <div className="flex items-center gap-2">
-                    <select
-                      key={items.length}
-                      aria-label={`Product on line ${i + 1}`}
-                      value={l.itemId}
-                      onChange={(e) => pickItem(l.key, e.target.value)}
-                      className="h-11 min-w-0 flex-1 rounded-control border-[1.5px] border-line-brand bg-white px-3 text-[16px] text-ink focus:border-teal focus:outline-none"
-                    >
-                      <option value="">{itemsLoading ? "Getting your products..." : "Pick a product"}</option>
-                      {items.map((it) => (
-                        <option key={it.id} value={it.id}>
-                          {it.name}
-                        </option>
-                      ))}
-                    </select>
+                  <div className="flex items-start gap-2">
+                    <div className="min-w-0 flex-1">
+                      <ProductPicker
+                        businessId={businessId}
+                        label={lines.length > 1 ? `Product on line ${i + 1}` : "Which product?"}
+                        value={l.itemId}
+                        chosen={items.find((it) => it.id === l.itemId)}
+                        loadingChosen={itemsLoading}
+                        placeId={placeId}
+                        onPick={(it) => {
+                          remember(it);
+                          pickItem(l.key, it);
+                        }}
+                      />
+                    </div>
                     {lines.length > 1 && (
-                      <button type="button" onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} aria-label={`Remove line ${i + 1}`} className="tap flex h-11 w-11 flex-none items-center justify-center rounded-control text-neutral-600 hover:bg-neutral-100">
+                      <button type="button" onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} aria-label={`Remove line ${i + 1}`} className="tap mt-6 flex h-11 w-11 flex-none items-center justify-center rounded-control text-neutral-600 hover:bg-neutral-100">
                         <Icon name="close" size={16} />
                       </button>
                     )}

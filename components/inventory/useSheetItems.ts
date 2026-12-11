@@ -1,41 +1,56 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
-// The product list a stock sheet picks from (Receive, Adjust, Transfer,
-// Order). A page that already has it passes it in; the Inventory header
-// does not, so a shop with thousands of products does not carry them all on
-// every visit: the list is fetched the first time the sheet opens and kept
-// for the rest of the visit.
+// The products a stock sheet (Receive, Adjust, Transfer, Order) has in hand:
+// the ones picked through ProductPicker, and the ones it opened with (a
+// product already chosen, a prefilled order), looked up by id when the sheet
+// opens. Never the whole catalogue. Each opening starts fresh, so on-hand
+// figures are as of that opening.
 
 export interface SheetItem {
   id: string;
   name: string;
+  sku: string | null;
+  barcode: string | null;
+  tracked: boolean;
   averageCost: number | null;
   tracksExpiry: boolean;
   onHand: Record<string, number>;
 }
 
-const cache = new Map<string, SheetItem[]>();
-
-export function useSheetItems<T extends { id: string; name: string }>(given: T[] | undefined, open: boolean, businessId: string) {
-  const [fetched, setFetched] = useState<SheetItem[] | null>(() => (given ? null : cache.get(businessId) ?? null));
+export function useSheetItems(open: boolean, businessId: string, need: string[]) {
+  const known = useRef(new Map<string, SheetItem>());
+  const [, bump] = useState(0);
   const [failed, setFailed] = useState<string | null>(null);
   const [tries, setTries] = useState(0);
 
+  // A fresh start each time the sheet opens.
   useEffect(() => {
-    if (given || !open || fetched) return;
+    if (open) {
+      known.current = new Map();
+      setFailed(null);
+      bump((n) => n + 1);
+    }
+  }, [open]);
+
+  const missing = need.filter((id) => id && !known.current.has(id));
+  const key = Array.from(new Set(missing)).sort().join(",");
+
+  useEffect(() => {
+    if (!open || !key) return;
     let gone = false;
     setFailed(null);
-    fetch(`/api/inventory/items?businessId=${encodeURIComponent(businessId)}`, { cache: "no-store" })
+    fetch(`/api/inventory/items?businessId=${encodeURIComponent(businessId)}&ids=${key}`, { cache: "no-store" })
       .then(async (r) => {
         const body = await r.json().catch(() => ({}));
-        if (!r.ok) throw new Error(body.error ?? "We could not fetch your products just now. Try again.");
+        if (!r.ok) throw new Error(body.error ?? "We could not fetch these products just now.");
         return body.items as SheetItem[];
       })
       .then((items) => {
-        cache.set(businessId, items);
-        if (!gone) setFetched(items);
+        if (gone) return;
+        for (const it of items) known.current.set(it.id, it);
+        bump((n) => n + 1);
       })
       .catch((e: Error) => {
         if (!gone) setFailed(e.message);
@@ -43,9 +58,13 @@ export function useSheetItems<T extends { id: string; name: string }>(given: T[]
     return () => {
       gone = true;
     };
-  }, [given, open, fetched, businessId, tries]);
+  }, [open, key, businessId, tries]);
 
+  const remember = useCallback((item: SheetItem) => {
+    known.current.set(item.id, item);
+    bump((n) => n + 1);
+  }, []);
   const retry = useCallback(() => setTries((n) => n + 1), []);
-  const items = (given ?? fetched ?? []) as unknown as T[];
-  return { items, loading: !given && !fetched && !failed, failed, retry };
+
+  return { items: Array.from(known.current.values()), remember, loading: open && !!key && !failed, failed, retry };
 }
