@@ -1,432 +1,460 @@
-import { ModulePage } from "@/components/shell/Module";
-import { MODULES } from "@/lib/nav/modules";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { currentWorkspace } from "@/lib/nav/workspace";
-import { activeMembership } from "@/lib/auth/active-business";
-import PayDelivery from "@/components/inventory/PayDelivery";
+import { currentPersonId } from "@/lib/auth/session";
+import { resolveAuthority } from "@/lib/authority/context";
 import { checkPageAccess } from "@/lib/authority/page";
 import { formatGHS } from "@/lib/money";
-import { METHOD_LABEL } from "@/lib/reporting/home";
+import { supabaseServer } from "@/lib/supabase";
+import { loadAccess } from "@/lib/reports/advanced";
 import {
-  KIND_LABEL,
-  loadCashPosition,
+  countUncostedDeliveries,
+  hasRecordedSpending,
   loadCategoryLabels,
+  loadFlows,
+  loadMonthlyFlows,
   loadMovements,
   loadOwed,
+  loadSettlement,
+  loadShiftState,
   loadSupplierDebts,
-  MOVEMENTS_LIMIT,
-  type CashPosition,
-  type MoneyMovement,
+  type MoneyFlows,
+  type MonthFlow,
   type OwedRow,
+  type Settlement,
   type SupplierDebt,
 } from "@/lib/reporting/money";
-import { EmptyState, FigureRow, Panel } from "@/components/shell/Page";
+import { moneyHref, periodQuery, resolvePeriod, todayInAccra, type MoneyPeriod } from "@/lib/reporting/money-period";
+import { EmptyState, Panel, secondaryAction } from "@/components/shell/Page";
+import AttentionList, { type AttentionRow } from "@/components/shell/AttentionList";
+import { DismissSuggestion } from "@/components/billing/BillingActions";
+import { MoneyFrame, canRecordExpense } from "@/components/money/MoneyFrame";
+import { BreakdownLine, Eyebrow, movementLabel, signed, sureness, whenShort } from "@/components/money/parts";
+import { MovementChart } from "@/components/money/MovementChart";
 
 export const dynamic = "force-dynamic";
 
-// Money (v3 design, D3), read from the Financial Foundation.
+// Money Overview (Ascend Money, Financial Operations & Commercial
+// Integration spec v1.0, sections 3 and 4).
 //
-// The figures are kept apart as the Financial Foundation keeps them: money
-// the business recorded itself, money a provider confirmed, money waiting
-// to be paid out, money customers owe, and money the business owes its
-// suppliers for stock (0134). They are never added together and there is
-// no profit figure (FINANCIAL_FOUNDATION_PLAN.md decision 6). Below them,
-// every movement of money in the month, who owes what, and what is owed.
+// What came in, what went out, who owes the business and what it owes,
+// then what needs the owner. Money in and money out are the cash-basis
+// facts of the Financial Foundation (financial_event): recorded and
+// provider-confirmed money stay separate inside each figure, a payout is
+// never money in again, and nothing owed is ever added to money that moved.
+// There is no profit figure. Money out is only as complete as the spending
+// the business records, and says so instead of showing a zero it cannot
+// stand behind.
 
-const ACCRA = "Africa/Accra";
+const INTEL_KEY = "money_intelligence";
 
-export default async function Money({ searchParams }: { searchParams: { tab?: string; month?: string } }) {
+export default async function MoneyOverview({ searchParams }: { searchParams: { tab?: string; month?: string; period?: string; from?: string; to?: string } }) {
+  // The old page's tabs, kept as links (spec section 15).
+  if (searchParams.tab === "owed") redirect("/money/owed");
+  if (searchParams.tab === "you-owe") redirect("/money/bills");
+  if (searchParams.tab === "moves") redirect(moneyHref("/money/transactions", { month: searchParams.month }));
+
   await checkPageAccess("/money");
   const workspace = await currentWorkspace().catch(() => null);
   if (!workspace) redirect("/signin");
+  const personId = await currentPersonId();
+  const ctx = await resolveAuthority(personId, workspace.businessId).catch(() => null);
+  const perms = ctx?.permissions ?? new Set<string>();
+  const today = todayInAccra();
+  const period = resolvePeriod(searchParams, today);
 
-  const today = new Date().toLocaleDateString("en-CA", { timeZone: ACCRA });
-  const months = [0, 1, 2].map((back) => monthOf(today, back));
-  const month = months.find((m) => m.key === searchParams.month) ?? months[0];
-  const tab = searchParams.tab === "owed" ? "owed" : searchParams.tab === "you-owe" ? "you-owe" : "moves";
+  if (!perms.has("payments.view") && !perms.has("*")) {
+    return (
+      <MoneyFrame workspace={workspace} tab="overview" period={period} canRecord={false} periodPicker={false} today={today}>
+        <EmptyState title="You do not have permission to view this information." detail="The owner can give you access to Money from Team." />
+      </MoneyFrame>
+    );
+  }
 
-  const [position, movements, owed, debts, categories, member] = await Promise.all([
-    loadCashPosition(workspace.businessId, month.from, month.to).catch(() => null),
-    tab === "moves" ? loadMovements(workspace.businessId, month.from, month.to).catch(() => null) : Promise.resolve(null),
-    tab === "owed" ? loadOwed(workspace.businessId).catch(() => null) : Promise.resolve(null),
-    tab === "you-owe" ? loadSupplierDebts(workspace.businessId).catch(() => null) : Promise.resolve(null),
-    loadCategoryLabels(workspace.businessId).catch(() => new Map<string, string>()),
-    activeMembership<{ role: { key: string } | null }>(workspace.personId, "role:role_id(key)").catch(() => null),
+  const b = workspace.businessId;
+  const place = workspace.placeFilter;
+  const owner = perms.has("business.settings") || perms.has("*");
+  const [flows, months, owed, debts, uncosted, shifts, settlement, recent, categories, spent, intel] = await Promise.all([
+    loadFlows(b, period.from, period.to, place).catch(() => null),
+    loadMonthlyFlows(b, today, place).catch(() => null),
+    loadOwed(b, place).catch(() => null),
+    loadSupplierDebts(b, place).catch(() => null),
+    countUncostedDeliveries(b, place).catch(() => 0),
+    loadShiftState(b, period.from, period.to, place).catch(() => null),
+    loadSettlement(b).catch(() => null),
+    loadMovements(b, period.from, period.to, { place, limit: 5 }).catch(() => null),
+    loadCategoryLabels(b).catch(() => new Map<string, string>()),
+    hasRecordedSpending(b).catch(() => false),
+    owner ? intelligenceOffer(b) : Promise.resolve(null),
   ]);
-  // Paying a supplier needs stock rights (0134): owners and managers.
-  const canPay = ["owner", "manager"].includes(member?.role?.key ?? "");
 
-  const q = (patch: Record<string, string | null>) => {
-    const p = new URLSearchParams();
-    const m = patch.month !== undefined ? patch.month : month.key === months[0].key ? null : month.key;
-    const t = patch.tab !== undefined ? patch.tab : tab === "moves" ? null : tab;
-    if (m) p.set("month", m);
-    if (t) p.set("tab", t);
-    const s = p.toString();
-    return s ? `/money?${s}` : "/money";
-  };
+  const owedTotal = owed ? round(owed.reduce((s, r) => s + r.outstanding, 0)) : null;
+  const overdue = owed ? round(owed.filter((r) => (r.daysOverdue ?? 0) > 0).reduce((s, r) => s + r.outstanding, 0)) : 0;
+  const billsTotal = debts ? round(debts.reduce((s, d) => s + d.owed, 0)) : null;
+  const deliveries = debts ? debts.reduce((s, d) => s + d.deliveries.length, 0) : 0;
+  const oldDebt = debts
+    ? round(debts.flatMap((d) => d.deliveries).filter((x) => Date.now() - new Date(x.receivedAt).getTime() > 30 * 86400000).reduce((s, x) => s + x.total, 0))
+    : 0;
+
+  const attention: AttentionRow[] = [];
+  if (owed && overdue > 0) {
+    const n = new Set(owed.filter((r) => (r.daysOverdue ?? 0) > 0).map((r) => r.customer ?? r.id)).size;
+    attention.push({ id: "overdue", title: `${formatGHS(overdue)} is overdue from ${n === 1 ? "one customer" : `${n} customers`}`, action: "See who owes you", href: "/money/owed", tone: "red", icon: "alert" });
+  } else if (owed && owedTotal && owedTotal > 0) {
+    attention.push({ id: "owed", title: `${formatGHS(owedTotal)} awaiting payment`, action: owed.length === 1 ? "Review your outstanding invoice" : `Review ${owed.length} unpaid amounts`, href: "/money/owed", tone: "gold", icon: "clock" });
+  }
+  if (shifts && shifts.open > 0) {
+    attention.push({ id: "shifts", title: "Some cash is awaiting shift reconciliation.", action: "Review shifts", href: "/sales?tab=shifts", tone: "teal", icon: "money" });
+  }
+  if (shifts && shifts.off > 0) {
+    attention.push({ id: "off", title: `${shifts.off === 1 ? "One shift" : `${shifts.off} shifts`} did not count out to what was expected`, action: "Review shifts", href: "/sales?tab=shifts", tone: "gold", icon: "alert" });
+  }
+  if (oldDebt > 0) {
+    attention.push({ id: "suppliers", title: `${formatGHS(oldDebt)} owed for deliveries over 30 days old`, action: "See bills to pay", href: "/money/bills", tone: "gold", icon: "box" });
+  }
+  if (uncosted > 0) {
+    attention.push({ id: "uncosted", title: `${uncosted === 1 ? "One delivery has" : `${uncosted} deliveries have`} no cost, so what you owe for ${uncosted === 1 ? "it" : "them"} is not counted`, action: "Add the cost in Inventory", href: "/inventory", tone: "gold", icon: "box" });
+  }
+  const pq = periodQuery(period);
 
   return (
-    <ModulePage identity={MODULES.money}>
-      {/* Payouts, the Ascend Balance and invoices belong to no one place,
-          so Money stays whole when a place is chosen, and says so. */}
-      {workspace.placeFilter && workspace.canSeeAll && (
-        <p className="mb-4 rounded-2xl bg-[#E6F1FB] px-4 py-3 text-sm text-[#111827]">
-          Money covers all your places, because payouts, your Ascend Balance and invoices are not tied to one shop.{" "}
-          <Link href={`/reports?place=${workspace.placeFilter}`} className="font-semibold text-[#185FA5] underline">
-            See {workspace.locationName ?? "this place"} in Reports
-          </Link>
-          .
-        </p>
-      )}
+    <MoneyFrame workspace={workspace} tab="overview" period={period} canRecord={canRecordExpense(perms)} periodPicker today={today}>
+      <div className="grid gap-4 lg:grid-cols-12">
+        <MovementPanel flows={flows} period={period} spent={spent} placeChosen={!!place} multiPlace={workspace.places.length > 1} txHref={moneyHref("/money/transactions", pq)} />
 
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        {months.map((m) => {
-          const on = m.key === month.key;
-          return (
-            <Link
-              key={m.key}
-              href={q({ month: m.key === months[0].key ? null : m.key })}
-              aria-current={on ? "true" : undefined}
-              className={`tap flex items-center whitespace-nowrap rounded-full border-[1.5px] px-3.5 text-[12.5px] font-semibold ${
-                on ? "border-teal bg-teal-50 text-teal-800" : "border-neutral-200 bg-white text-neutral-700 hover:border-teal-brand"
-              }`}
-            >
-              {m.label}
-            </Link>
-          );
-        })}
-      </div>
-
-      {position === null ? (
-        <div className="mb-4">
-          <EmptyState title="We could not load your money figures just now." detail="Nothing is lost. Refresh in a moment." />
+        <div className="flex flex-col gap-4 lg:col-span-4">
+          <OwedPanel total={owedTotal} rows={owed} overdue={overdue} />
+          <BillsPanel total={billsTotal} deliveries={deliveries} debts={debts} />
         </div>
-      ) : (
-        <Figures position={position} monthLabel={month.label} categories={categories} />
-      )}
 
-      <div className="mb-4 flex gap-1 overflow-x-auto border-b border-neutral-200 [scrollbar-width:none]" role="tablist" aria-label="Money in and out, owed to you, or owed by you">
-        {[
-          { key: "moves", label: "Money in and out", href: q({ tab: null }) },
-          { key: "owed", label: "Owed to you", href: q({ tab: "owed" }) },
-          ...(position?.payables ? [{ key: "you-owe", label: "You owe", href: q({ tab: "you-owe" }) }] : []),
-        ].map((t) => (
-          <Link
-            key={t.key}
-            href={t.href}
-            role="tab"
-            aria-selected={tab === t.key}
-            className={`tap flex min-h-[44px] flex-none items-center whitespace-nowrap border-b-[2.5px] px-3.5 text-sm font-semibold ${
-              tab === t.key ? "border-teal text-teal-800" : "border-transparent text-neutral-600 hover:text-ink"
-            }`}
-          >
-            {t.label}
-          </Link>
-        ))}
+        <div className="lg:col-span-7">
+          <AttentionList rows={attention.slice(0, 3)} quiet="Nothing needs you right now. Unpaid invoices, open shifts and late supplier bills will show here." />
+          {attention.length > 3 && (
+            <p className="mt-2 text-[12.5px] text-neutral-600">
+              {attention.length - 3} more: see <Link href="/money/owed" className="font-semibold text-teal-800 underline">Owed to you</Link> and{" "}
+              <Link href="/money/bills" className="font-semibold text-teal-800 underline">Bills to pay</Link>.
+            </p>
+          )}
+        </div>
+
+        <RecentPanel rows={recent} categories={categories} txHref={moneyHref("/money/transactions", pq)} />
+
+        <MonthsPanel months={months} placeName={place ? workspace.locationName : null} />
+
+        <div className="flex flex-col gap-4 lg:col-span-4">
+          {settlement?.online && <PaymentsPanel settlement={settlement} flows={flows} period={period} placeChosen={!!place} />}
+          {intel && <IntelligencePanel offer={intel} months={months} spent={spent} businessId={b} />}
+        </div>
       </div>
-
-      {tab === "moves" ? (
-        <Movements rows={movements} categories={categories} monthLabel={month.label} />
-      ) : tab === "owed" ? (
-        <Owed rows={owed} />
-      ) : (
-        <YouOwe debts={debts} businessId={workspace.businessId} canPay={canPay} />
-      )}
-    </ModulePage>
+    </MoneyFrame>
   );
 }
 
-// --------------------------------------------------------------- figures --
+// ---------------------------------------------------------- money moving --
 
-function Figures({
-  position: p,
-  monthLabel,
-  categories,
+function MovementPanel({
+  flows: f,
+  period,
+  spent,
+  placeChosen,
+  multiPlace,
+  txHref,
 }: {
-  position: CashPosition;
-  monthLabel: string;
-  categories: Map<string, string>;
+  flows: MoneyFlows | null;
+  period: MoneyPeriod;
+  spent: boolean;
+  placeChosen: boolean;
+  multiPlace: boolean;
+  txHref: string;
 }) {
-  const online = p.verified.received > 0 || p.pending.amount > 0;
-  const figures: Array<{ label: string; value: string; sub?: string; tone?: "warn" | "bad" }> = [
-    {
-      // Cash only, so the line under it adds up to the figure. MoMo or card
-      // the business entered itself is said beside it, not added in.
-      label: "Cash, recorded by you",
-      value: formatGHS(p.recorded.netCash),
-      sub:
-        [
-          `${formatGHS(p.recorded.cashIn)} in`,
-          p.recorded.cashRefunds > 0 ? `${formatGHS(p.recorded.cashRefunds)} handed back` : null,
-          p.recorded.tillPaidOuts > 0 ? `${formatGHS(p.recorded.tillPaidOuts)} paid out` : null,
-        ]
-          .filter(Boolean)
-          .join(", ") +
-        (p.recorded.otherDeclaredIn > 0 ? `. Also ${formatGHS(p.recorded.otherDeclaredIn)} MoMo or card you entered, not confirmed` : ""),
-    },
-    {
-      label: "Confirmed by MoMo or card",
-      value: formatGHS(p.verified.net),
-      sub: online
-        ? p.verified.fees > 0
-          ? `After ${formatGHS(p.verified.fees)} in fees`
-          : "Confirmed by the provider"
-        : "No online payments yet",
-    },
-  ];
-  if (online) {
-    figures.push({
-      label: "Waiting to be paid out",
-      value: formatGHS(p.pending.amount),
-      sub: p.pending.payments > 0 ? `${p.pending.payments} payment${p.pending.payments === 1 ? "" : "s"}, as of now` : "Nothing waiting, as of now",
-    });
+  if (!f) {
+    return (
+      <div className="lg:col-span-8">
+        <EmptyState title="We could not add up your money just now." detail="Nothing is lost. Refresh in a moment, or open Transactions to see every record." />
+      </div>
+    );
   }
-  figures.push({
-    label: "Owed to you",
-    value: formatGHS(p.receivables.outstanding),
-    sub:
-      p.receivables.outstanding === 0
-        ? "Nothing outstanding, as of now"
-        : p.receivables.overdue > 0
-          ? `${formatGHS(p.receivables.overdue)} overdue, as of now`
-          : `${p.receivables.count} still to be paid, as of now`,
-    tone: p.receivables.overdue > 0 ? "warn" : undefined,
-  });
-  if (p.payables) {
-    figures.push({
-      label: "Owed to suppliers",
-      value: formatGHS(p.payables.owed),
-      sub:
-        p.payables.owed === 0
-          ? "Every delivery paid for, as of now"
-          : p.payables.olderThan30 > 0
-            ? `${formatGHS(p.payables.olderThan30)} from deliveries over 30 days old`
-            : `${p.payables.deliveries} ${p.payables.deliveries === 1 ? "delivery" : "deliveries"} not paid yet, as of now`,
-      tone: p.payables.olderThan30 > 0 ? "warn" : undefined,
-    });
-  }
-
+  const outKnown = f.out.count > 0;
+  // Never a zero we cannot stand behind (MO18): with no spending ever
+  // recorded, money out is unknown, not nothing.
+  const outValue = outKnown ? formatGHS(f.out.total) : spent ? formatGHS(0) : "Not recorded yet";
+  const net = round(f.in.total - f.out.total);
   return (
-    <>
-      <FigureRow figures={figures} />
-      <p className="-mt-1 mb-4 text-[12.5px] text-neutral-500">
-        {monthLabel}. These are separate figures, never added together: there is no profit figure here.
-        {p.notes.length > 0 && ` ${p.notes.join(" ")}`}
-      </p>
-      {p.expenses.total > 0 && (
-        <Panel className="mb-4 px-5 py-4">
-          <div className="flex items-baseline justify-between gap-3">
-            <h2 className="font-heading text-base font-bold text-ink-heading">Business expenses</h2>
-            <span className="num font-heading text-lg font-extrabold text-ink-heading">{formatGHS(p.expenses.total)}</span>
-          </div>
-          <p className="mt-0.5 text-[12.5px] text-neutral-500">Stock you paid for and spending approved in Office, shown on their own rather than taken from the figures above.</p>
-          <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-[13px] text-neutral-700">
-            {Object.entries(p.expenses.byCategory).map(([k, v]) => (
-              <span key={k}>
-                {categories.get(k) ?? k}: <strong className="num font-semibold text-ink">{formatGHS(Number(v))}</strong>
-              </span>
-            ))}
-          </div>
-        </Panel>
-      )}
-    </>
-  );
-}
-
-// ------------------------------------------------------------- movements --
-
-const MOVE_COLS = "lg:grid lg:grid-cols-[120px_minmax(0,1fr)_200px_120px] lg:items-center lg:gap-4";
-
-function Movements({
-  rows,
-  categories,
-  monthLabel,
-}: {
-  rows: MoneyMovement[] | null;
-  categories: Map<string, string>;
-  monthLabel: string;
-}) {
-  if (rows === null) return <EmptyState title="We could not load your money just now." detail="Nothing is lost. Refresh in a moment." />;
-  if (rows.length === 0)
-    return <EmptyState title={`No money moved in ${monthLabel.toLowerCase()}.`} detail="Every payment in, refund and paid-out from the till lands here." />;
-  return (
-    <>
-      {rows.length === MOVEMENTS_LIMIT && (
-        <p className="mb-2 text-[12.5px] text-neutral-500">The latest {MOVEMENTS_LIMIT} in {monthLabel.toLowerCase()}.</p>
-      )}
-      <Panel>
-        <div aria-hidden className={`hidden bg-neutral-50 px-5 py-2.5 text-[11.5px] font-semibold uppercase tracking-[0.06em] text-neutral-500 ${MOVE_COLS}`}>
-          <span>When</span>
-          <span>What</span>
-          <span>How</span>
-          <span className="text-right">Amount</span>
-        </div>
-        {rows.map((r, i) => {
-          const chip = howChip(r);
-          const what = [
-            KIND_LABEL[r.kind] ?? r.kind,
-            r.category ? categories.get(r.category) ?? r.category : null,
-            r.customerName,
-          ]
-            .filter(Boolean)
-            .join(" · ");
-          return (
-            <div
-              key={r.id}
-              className={`flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-3 text-[13.5px] ${MOVE_COLS} ${
-                i > 0 ? "border-t border-neutral-100" : "lg:border-t lg:border-neutral-100"
-              }`}
-            >
-              <span className="num w-full text-xs text-neutral-500 lg:w-auto lg:text-[13.5px]">{when(r.at)}</span>
-              <span className="min-w-0 basis-full truncate text-ink lg:basis-auto">{what}</span>
-              <span className="flex-none">
-                <span className="sr-only">How: </span>
-                <span className={`whitespace-nowrap rounded-full px-2.5 py-[3px] text-[11.5px] font-bold ${chip.cls}`}>{chip.text}</span>
-              </span>
-              <span className={`num ml-auto flex-none text-right font-bold lg:ml-0 lg:block ${r.direction === "out" ? "text-danger-ink" : "text-ink"}`}>
-                <span className="sr-only">{r.direction === "out" ? "Out: " : "In: "}</span>
-                {r.direction === "out" ? "-" : "+"}
-                {formatGHS(r.amount)}
-              </span>
+    <Panel className="flex flex-col px-5 py-5 lg:col-span-8 sm:px-6">
+      <div className="flex items-baseline justify-between gap-3">
+        <Eyebrow>Your money {period.key === "this_month" ? "this month" : period.label}</Eyebrow>
+        <Link href={txHref} className="tap -my-3 inline-flex min-h-[44px] items-center text-[13px] font-semibold text-teal-800 hover:underline">
+          See these transactions
+        </Link>
+      </div>
+      <div className="mt-3 grid gap-6 sm:grid-cols-2 sm:gap-8">
+        <section aria-labelledby="money-in">
+          <h2 id="money-in" className="text-[13.5px] font-semibold text-neutral-600">Recorded money in</h2>
+          <p className="num mt-1 font-heading text-[34px] font-extrabold leading-[1.1] tracking-[-0.01em] text-ink-heading sm:text-[38px]">{formatGHS(f.in.total)}</p>
+          <p className="mt-1 text-[12.5px] text-neutral-500">Cash and payments, {period.during}</p>
+          {f.in.total > 0 && (
+            <div className="mt-3 border-t border-neutral-100 pt-2">
+              {f.in.cash > 0 && <BreakdownLine label="Cash you recorded" value={f.in.cash} />}
+              {f.in.recordedOther > 0 && <BreakdownLine label="MoMo, card or bank you recorded" value={f.in.recordedOther} hint="Not confirmed by a provider" />}
+              {f.in.confirmed > 0 && <BreakdownLine label="Confirmed by MoMo or card" value={f.in.confirmed} />}
             </div>
-          );
-        })}
-      </Panel>
-    </>
-  );
-}
-
-function howChip(r: MoneyMovement): { text: string; cls: string } {
-  const method = r.method ? METHOD_LABEL[r.method] ?? (r.method === "mixed" ? "Mixed" : r.method) : null;
-  if (r.verification === "payment_verified" || r.verification === "institution_verified") {
-    return { text: method ? `${method}, confirmed` : "Confirmed", cls: "bg-success-tint text-success-ink" };
-  }
-  if (r.method === "mobile_money") return { text: "MoMo, not confirmed", cls: "bg-gold-100 text-gold-700" };
-  return { text: method ? `${method}, recorded` : "Recorded by you", cls: "bg-neutral-100 text-neutral-700" };
-}
-
-// ------------------------------------------------------------------ owed --
-
-const OWED_COLS = "lg:grid lg:grid-cols-[minmax(0,1fr)_120px_130px_150px_120px] lg:items-center lg:gap-4";
-
-const BUCKET: Record<string, { text: string; cls: string }> = {
-  not_yet_due: { text: "Not due yet", cls: "bg-teal-50 text-teal-800" },
-  no_due_date: { text: "No due date", cls: "bg-neutral-100 text-neutral-700" },
-  "1_30": { text: "1 to 30 days late", cls: "bg-gold-100 text-gold-700" },
-  "31_60": { text: "31 to 60 days late", cls: "bg-danger-tint text-danger-ink" },
-  "61_90": { text: "61 to 90 days late", cls: "bg-danger-tint text-danger-ink" },
-  over_90: { text: "Over 90 days late", cls: "bg-danger-tint text-danger-ink" },
-};
-
-const ORIGIN: Record<string, string> = { sale: "Till sale", shop_order: "Shop order", service_booking: "Booking", document: "Invoice" };
-
-function Owed({ rows }: { rows: OwedRow[] | null }) {
-  if (rows === null) return <EmptyState title="We could not load who owes you just now." detail="Nothing is lost. Refresh in a moment." />;
-  if (rows.length === 0) return <EmptyState title="Nobody owes you money." detail="Invoices and sales on credit that are still unpaid show here." />;
-  return (
-    <Panel>
-      <div aria-hidden className={`hidden bg-neutral-50 px-5 py-2.5 text-[11.5px] font-semibold uppercase tracking-[0.06em] text-neutral-500 ${OWED_COLS}`}>
-        <span>Customer</span>
-        <span>For</span>
-        <span>Due</span>
-        <span>Status</span>
-        <span className="text-right">Owed</span>
+          )}
+        </section>
+        <section aria-labelledby="money-out">
+          <h2 id="money-out" className="text-[13.5px] font-semibold text-neutral-600">Recorded money out</h2>
+          <p className={`num mt-1 font-heading font-extrabold leading-[1.1] tracking-[-0.01em] ${outKnown || spent ? "text-[34px] text-ink-heading sm:text-[38px]" : "text-[24px] text-neutral-600 sm:text-[26px]"}`}>{outValue}</p>
+          <p className="mt-1 text-[12.5px] text-neutral-500">
+            {outKnown ? `Spending you recorded, ${period.during}` : spent ? `No money out recorded ${period.during}` : "Record what you spend to see it here"}
+          </p>
+          {outKnown ? (
+            <div className="mt-3 border-t border-neutral-100 pt-2">
+              {f.out.expenses > 0 && <BreakdownLine label="Expenses" value={f.out.expenses} />}
+              {f.out.stock > 0 && <BreakdownLine label="Stock paid for" value={f.out.stock} />}
+              {f.out.till > 0 && <BreakdownLine label="Paid out from the till" value={f.out.till} />}
+              {f.out.refunds > 0 && <BreakdownLine label="Refunds" value={f.out.refunds} />}
+              {f.out.fees > 0 && <BreakdownLine label="Payment provider fees" value={f.out.fees} />}
+              {f.out.reversed > 0 && <BreakdownLine label="Payments reversed" value={f.out.reversed} />}
+            </div>
+          ) : (
+            <Link href="/money/expense" className={`${secondaryAction} mt-3`}>
+              {spent ? "Record an expense" : "Record your first expense"}
+            </Link>
+          )}
+        </section>
       </div>
-      {rows.map((r, i) => {
-        const b = BUCKET[r.bucket] ?? { text: r.bucket, cls: "bg-neutral-100 text-neutral-700" };
-        return (
-          <div
-            key={r.id}
-            className={`flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-3 text-[13.5px] ${OWED_COLS} ${
-              i > 0 ? "border-t border-neutral-100" : "lg:border-t lg:border-neutral-100"
-            }`}
-          >
-            <span className="min-w-0 basis-full truncate font-semibold text-ink lg:basis-auto">
-              {r.customer ?? "No customer named"}
-              <span className="block text-xs font-normal text-neutral-500 lg:hidden">
-                {[ORIGIN[r.origin] ?? r.origin, r.document, r.dueDate ? `due ${shortDate(r.dueDate)}` : null].filter(Boolean).join(" · ")}
-              </span>
+      <div className="mt-auto pt-4">
+        <div className="flex flex-col gap-1 border-t border-neutral-100 pt-3 text-[12.5px] text-neutral-600 sm:flex-row sm:items-center sm:justify-between">
+          {outKnown ? (
+            <span>
+              Net recorded movement <strong className="num font-semibold text-ink">{net >= 0 ? "+" : "-"}{formatGHS(Math.abs(net))}</strong>
             </span>
-            <span className="hidden truncate text-neutral-600 lg:block">
-              <span className="sr-only">For: </span>
-              {r.document ?? ORIGIN[r.origin] ?? r.origin}
-            </span>
-            <span className="hidden text-neutral-600 lg:block">
-              <span className="sr-only">Due: </span>
-              {r.dueDate ? shortDate(r.dueDate) : "None set"}
-            </span>
-            <span className="flex-none">
-              <span className="sr-only">Status: </span>
-              <span className={`whitespace-nowrap rounded-full px-2.5 py-[3px] text-[11.5px] font-bold ${b.cls}`}>{b.text}</span>
-            </span>
-            <span className="num ml-auto flex-none text-right font-bold text-ink lg:ml-0 lg:block">
-              <span className="sr-only">Owed: </span>
-              {formatGHS(r.outstanding)}
-            </span>
-          </div>
-        );
-      })}
+          ) : (
+            <span>Based on records available in Ascend.</span>
+          )}
+          <details className="text-[12.5px]">
+            <summary className="tap inline-flex min-h-[44px] cursor-pointer items-center font-semibold text-teal-800">What these figures count</summary>
+            <div className="max-w-[560px] space-y-1.5 pb-1 leading-[1.55]">
+              <p>Money in is cash you recorded and payments that came in {period.during}. A payout from MoMo or card to your bank is not counted again.</p>
+              <p>Money out is the spending recorded in Ascend: expenses, stock you paid for, money paid out of the till, refunds and provider fees. Spending you did not record is not in it.</p>
+              <p>Net recorded movement is money in less money out. It is not profit and not the money in your bank or drawer. Amounts owed to you or by you are never added to these figures.</p>
+              {multiPlace && <p>{placeChosen ? "Money not tied to one place, such as some payouts and invoices, is counted under All places." : "Money not tied to one place is counted once, here under All places."}</p>}
+              {f.otherCurrency && <p>Some money was recorded in another currency. It is not added to these GHS figures.</p>}
+            </div>
+          </details>
+        </div>
+      </div>
     </Panel>
   );
 }
 
-// --------------------------------------------------------------- you owe --
+// ----------------------------------------------------------- owed / bills --
 
-function YouOwe({ debts, businessId, canPay }: { debts: SupplierDebt[] | null; businessId: string; canPay: boolean }) {
-  if (debts === null) return <EmptyState title="We could not load what you owe just now." detail="Nothing is lost. Refresh in a moment." />;
-  if (debts.length === 0)
-    return <EmptyState title="You owe no supplier for stock." detail="Deliveries you receive and have not paid for yet show here, by supplier." />;
+function OwedPanel({ total, rows, overdue }: { total: number | null; rows: OwedRow[] | null; overdue: number }) {
   return (
-    <div className="flex flex-col gap-3">
-      {debts.map((d) => (
-        <Panel key={d.supplier ?? "none"} className="px-5 py-4">
-          <div className="flex items-baseline justify-between gap-3">
-            <h2 className="min-w-0 truncate font-heading text-base font-bold text-ink-heading">{d.supplier ?? "No supplier named"}</h2>
-            <span className="num flex-none font-heading text-lg font-extrabold text-ink-heading">{formatGHS(d.owed)}</span>
-          </div>
-          <div className="mt-2 overflow-hidden rounded-control border border-neutral-100">
-            {d.deliveries.map((x, i) => (
-              <div key={x.receiptId} className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2 text-[13px] ${i ? "border-t border-neutral-100" : ""}`}>
-                <span className="min-w-0 text-ink">
-                  Delivered {shortDate(new Date(x.receivedAt).toLocaleDateString("en-CA", { timeZone: ACCRA }))}
-                  <span className="text-neutral-600">
-                    {x.reference ? ` · ${x.reference}` : ""}
-                    {x.place ? ` · ${x.place}` : ""}
-                  </span>
-                </span>
-                <span className="num font-semibold text-ink">{formatGHS(x.total)}</span>
-                {canPay && <PayDelivery businessId={businessId} receiptId={x.receiptId} amount={x.total} />}
-              </div>
-            ))}
-          </div>
-        </Panel>
-      ))}
-      {!canPay && <p className="text-[12.5px] text-neutral-500">The owner or a manager records paying a supplier.</p>}
-    </div>
+    <Link href="/money/owed" className="tap block rounded-panel border border-line-brand bg-white px-5 py-4 hover:border-teal-brand">
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-[13.5px] font-semibold text-neutral-600">Owed to you</span>
+        <span className="text-[11.5px] text-neutral-500">As of today</span>
+      </div>
+      {total === null || rows === null ? (
+        <p className="mt-1 text-[13px] text-neutral-600">We could not load this just now.</p>
+      ) : (
+        <>
+          <p className="num mt-1 font-heading text-[26px] font-extrabold leading-[1.15] text-ink-heading">{formatGHS(total)}</p>
+          <p className={`mt-0.5 text-[12.5px] ${overdue > 0 ? "font-semibold text-danger-ink" : "text-neutral-500"}`}>
+            {rows.length === 0
+              ? "Nobody owes you money"
+              : overdue > 0
+                ? `${formatGHS(overdue)} overdue`
+                : `${rows.length} outstanding ${rows.some((r) => r.origin === "document") && rows.every((r) => r.origin === "document") ? (rows.length === 1 ? "invoice" : "invoices") : rows.length === 1 ? "amount" : "amounts"}`}
+          </p>
+        </>
+      )}
+    </Link>
   );
 }
 
-// --------------------------------------------------------------- helpers --
-
-function monthOf(today: string, back: number): { key: string; label: string; from: string; to: string } {
-  const [y, m] = today.split("-").map(Number);
-  const d = new Date(Date.UTC(y, m - 1 - back, 1));
-  const key = d.toISOString().slice(0, 7);
-  const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).toISOString().slice(0, 10);
-  const to = back === 0 ? today : last;
-  const label = back === 0 ? "This month" : d.toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
-  return { key, label, from: `${key}-01`, to };
+function BillsPanel({ total, deliveries, debts }: { total: number | null; deliveries: number; debts: SupplierDebt[] | null }) {
+  return (
+    <Link href="/money/bills" className="tap block rounded-panel border border-line-brand bg-white px-5 py-4 hover:border-teal-brand">
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-[13.5px] font-semibold text-neutral-600">Owed to suppliers</span>
+        <span className="text-[11.5px] text-neutral-500">As of today</span>
+      </div>
+      {total === null || debts === null ? (
+        <p className="mt-1 text-[13px] text-neutral-600">We could not load this just now.</p>
+      ) : (
+        <>
+          <p className="num mt-1 font-heading text-[26px] font-extrabold leading-[1.15] text-ink-heading">{formatGHS(total)}</p>
+          <p className="mt-0.5 text-[12.5px] text-neutral-500">
+            {deliveries === 0 ? "Recorded stock deliveries only" : `${deliveries} ${deliveries === 1 ? "delivery" : "deliveries"} not paid yet. Stock deliveries only`}
+          </p>
+        </>
+      )}
+    </Link>
+  );
 }
 
-function when(iso: string): string {
-  const d = new Date(iso).toLocaleDateString("en-CA", { timeZone: ACCRA });
-  const time = new Date(iso).toLocaleTimeString("en-GB", { timeZone: ACCRA, hour: "2-digit", minute: "2-digit" });
-  if (d === new Date().toLocaleDateString("en-CA", { timeZone: ACCRA })) return `Today ${time}`;
-  return `${new Date(iso).toLocaleDateString("en-GB", { timeZone: ACCRA, day: "numeric", month: "short" })} ${time}`;
+// ---------------------------------------------------------------- recent --
+
+function RecentPanel({ rows, categories, txHref }: { rows: Awaited<ReturnType<typeof loadMovements>>; categories: Map<string, string>; txHref: string }) {
+  return (
+    <section aria-labelledby="recent" className="overflow-hidden rounded-[20px] border border-line-brand bg-white lg:col-span-5">
+      <div className="flex items-baseline justify-between px-[18px] pb-2 pt-4">
+        <h2 id="recent" className="font-heading text-base font-bold text-ink-heading">Recent money activity</h2>
+      </div>
+      {rows === null ? (
+        <p className="border-t border-neutral-100 px-[18px] py-4 text-sm text-neutral-600">We could not load your recent activity just now.</p>
+      ) : rows.length === 0 ? (
+        <p className="border-t border-neutral-100 px-[18px] py-4 text-sm text-neutral-600">Your money activity will appear here as you record sales and payments.</p>
+      ) : (
+        rows.map((r) => {
+          const s = sureness(r);
+          return (
+            <div key={r.id} className="flex items-center gap-3 border-t border-neutral-100 px-[18px] py-[11px]">
+              <span className="flex min-w-0 flex-1 flex-col gap-px">
+                <span className="truncate text-[13.5px] font-semibold text-ink">{movementLabel(r, categories)}</span>
+                <span className="text-xs text-neutral-500">
+                  {whenShort(r.at)} · {s.text}
+                </span>
+              </span>
+              <span className={`num flex-none text-[13.5px] font-bold ${r.direction === "out" ? "text-danger-ink" : "text-ink"}`}>
+                <span className="sr-only">{r.direction === "out" ? "Out: " : "In: "}</span>
+                {signed(r)}
+              </span>
+            </div>
+          );
+        })
+      )}
+      <Link href={txHref} className="tap flex min-h-[44px] items-center border-t border-neutral-100 px-[18px] text-[13px] font-semibold text-teal-800 hover:bg-teal-50">
+        View all transactions
+      </Link>
+    </section>
+  );
 }
 
-function shortDate(day: string): string {
-  return new Date(`${day}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+// ---------------------------------------------------------------- months --
+
+function MonthsPanel({ months, placeName }: { months: MonthFlow[] | null; placeName: string | null }) {
+  // Only once there is something to see: two months with money moving.
+  const active = months ? months.filter((m) => m.in > 0 || m.out > 0).length : 0;
+  if (!months || active < 2) return <div className="hidden lg:col-span-8 lg:block" />;
+  return (
+    <Panel className="px-5 py-5 lg:col-span-8 sm:px-6">
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="font-heading text-base font-bold text-ink-heading">Money movement</h2>
+        <span className="text-[12.5px] text-neutral-500">Last 6 months{placeName ? `, ${placeName}` : ""}</span>
+      </div>
+      <MovementChart months={months} />
+      <p className="mt-2 text-[12px] text-neutral-500">Recorded money only. Months where spending was not recorded show less money out than really left.</p>
+    </Panel>
+  );
+}
+
+// -------------------------------------------------------------- payments --
+
+function PaymentsPanel({ settlement: s, flows, period, placeChosen }: { settlement: Settlement; flows: MoneyFlows | null; period: MoneyPeriod; placeChosen: boolean }) {
+  return (
+    <Panel className="px-5 py-4">
+      <Eyebrow>Payments</Eyebrow>
+      {flows && (
+        <BreakdownLine label={`Confirmed by MoMo or card, ${period.during}`} value={flows.in.confirmed} />
+      )}
+      <div className="mt-1 border-t border-neutral-100 pt-2">
+        {s.awaiting > 0 ? (
+          <>
+            <p className="text-[13.5px] font-semibold text-ink">Payment received. Settlement pending.</p>
+            <p className="num mt-0.5 font-heading text-[22px] font-extrabold text-ink-heading">{formatGHS(s.awaiting)}</p>
+            <p className="text-[12.5px] text-neutral-500">
+              {s.awaitingPayments} {s.awaitingPayments === 1 ? "payment" : "payments"} waiting to be paid out to you, as of now. Already counted in money in.
+            </p>
+          </>
+        ) : (
+          <p className="text-[13px] text-neutral-600">Nothing waiting to be paid out to you, as of now.</p>
+        )}
+        {placeChosen && <p className="mt-1.5 text-[12px] text-neutral-500">Payouts are for the whole business.</p>}
+      </div>
+    </Panel>
+  );
+}
+
+// ---------------------------------------------------------- intelligence --
+
+interface IntelOffer {
+  entitled: boolean;
+  price: number | null;
+}
+
+async function intelligenceOffer(businessId: string): Promise<IntelOffer | null> {
+  try {
+    const [access, dismissed] = await Promise.all([
+      loadAccess(businessId),
+      supabaseServer().from("billing_suggestion_dismissal").select("dismissed_at").eq("business_id", businessId).eq("suggestion_key", INTEL_KEY).maybeSingle(),
+    ]);
+    const entitled = !!access.pass?.covers.all;
+    if (entitled) return { entitled, price: null };
+    const recentlyHidden = dismissed.data && Date.now() - new Date(dismissed.data.dismissed_at as string).getTime() < 14 * 86400000;
+    if (recentlyHidden || !access.prices.intelligenceOnSale || access.prices.intelligence === null) return null;
+    return { entitled, price: access.prices.intelligence };
+  } catch {
+    // An offer is never worth breaking the page it sits on.
+    return null;
+  }
+}
+
+function IntelligencePanel({ offer, months, spent, businessId }: { offer: IntelOffer; months: MonthFlow[] | null; spent: boolean; businessId: string }) {
+  if (offer.entitled) {
+    return (
+      <Panel className="px-5 py-4">
+        <Eyebrow>Ascend Intelligence</Eyebrow>
+        <p className="mt-1 font-heading text-[17px] font-bold text-ink-heading">Included in your Intelligence pass.</p>
+        <Link href="/reports/finance" className={`${secondaryAction} mt-3`}>
+          View financial insights
+        </Link>
+      </Panel>
+    );
+  }
+  // Readiness first (spec 11.1): no offer of analysis the records cannot support.
+  const ready = spent && (months?.filter((m) => m.in > 0).length ?? 0) >= 2;
+  if (!ready) {
+    return (
+      <Panel className="px-5 py-4">
+        <Eyebrow>Getting ready for insights</Eyebrow>
+        <p className="mt-1 text-[14px] font-semibold text-ink">Add product costs and record expenses to understand profitability.</p>
+        <p className="mt-1 text-[12.5px] text-neutral-500">Recording your spending is free, always.</p>
+        <Link href="/money/expense" className={`${secondaryAction} mt-3`}>
+          Record an expense
+        </Link>
+      </Panel>
+    );
+  }
+  return (
+    <Panel className="px-5 py-4">
+      <div className="flex items-start justify-between gap-2">
+        <Eyebrow>Ascend Intelligence</Eyebrow>
+        <span className="-mr-1 -mt-3">
+          <DismissSuggestion suggestionKey={INTEL_KEY} businessId={businessId} />
+        </span>
+      </div>
+      <p className="mt-1 font-heading text-[17px] font-bold leading-[1.25] text-ink-heading">Understand the money behind your business.</p>
+      <p className="mt-1 text-[13px] leading-[1.55] text-neutral-600">Explore margins, spending patterns and cash-flow insights with Ascend Intelligence. The same pass covers Sales, Inventory, Customers and Reports.</p>
+      {offer.price !== null && (
+        <p className="mt-2 text-[13px] text-neutral-600">
+          <strong className="num font-heading text-[18px] font-extrabold text-ink-heading">{formatGHS(offer.price)}</strong> for 30 days, does not renew
+        </p>
+      )}
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Link href="/billing/get/intelligence_30d?from=money" className="tap inline-flex min-h-[44px] items-center rounded-control bg-teal-700 px-4 text-[13.5px] font-bold text-white hover:bg-teal-800">
+          Explore insights
+        </Link>
+        <Link href="/reports/finance" className="tap inline-flex min-h-[44px] items-center px-2 text-[13px] font-semibold text-teal-800 hover:underline">
+          See money spent in Reports
+        </Link>
+      </div>
+    </Panel>
+  );
+}
+
+function round(x: number): number {
+  return Math.round(x * 100) / 100;
 }

@@ -108,7 +108,7 @@ export const MODULES = {
     kicker: "Ascend Money",
     title: "Money",
     icon: "money",
-    tagline: "Money you recorded, money a provider confirmed, money owed to you and money you owe, kept apart.",
+    tagline: "Know where your money comes from and where it goes.",
   },
 } satisfies Record<string, ModuleIdentity>;
 

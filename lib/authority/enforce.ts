@@ -86,6 +86,7 @@ export const CHECKED_ELSEWHERE: Record<string, string> = {
   setup: "the route checks catalogue.manage, and its database functions check it again",
   "setup/report": "the route checks catalogue.manage",
   "payments/record": "record_order_payment checks the permission (0141)",
+  "money/expense": "record_money_expense checks payments.view and the member's places (0205)",
   "payments/refund": "the route allows only the owner or a manager; request_refund checks again",
   "services/bookings/[id]/customer": "return_booking_deposit checks bookings.manage or bookings.manage_assigned (0151)",
   "services/classes": "schedule_class and cancel_class check bookings.manage (0152)",

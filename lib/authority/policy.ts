@@ -288,6 +288,9 @@ export const ROUTE_POLICY: Record<string, Partial<Record<Method, Policy>>> = {
   // Money taken on the day against an order or a booking (0141). The
   // database asks for orders.manage or bookings.manage, whichever it is for.
   "payments/record": { POST: member("active", { permission: ["orders.manage", "bookings.manage"] }) },
+  // Record expense in Money (0205): owners, managers and accountants. Never
+  // Office's capability: writing down your own spending is free.
+  "money/expense": { POST: member("body", { permission: ["payments.view"] }) },
   "payments/refund": { POST: member({ table: "payment", bodyField: "paymentId" }, { permission: ["refunds.approve"] }) },
 
   // ----- shop orders -----
