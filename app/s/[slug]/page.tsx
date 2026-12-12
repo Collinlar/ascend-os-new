@@ -1,10 +1,11 @@
 import type { Metadata, Viewport } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase";
 import { openShop } from "@/lib/shop/openShop";
 import Storefront, { StorefrontProduct } from "@/components/shop/Storefront";
 import { SETTINGS_COLUMNS, deliveryPlaces, loadDeliveryPlace, settingsFromRow, type ShopSettings } from "@/lib/shop/settings";
 import { loadLeftByPlace, stockFields } from "@/lib/shop/stock-by-place";
+import { loadAppearance, loadCollections, movedShopSlug, type Look } from "@/lib/shop/appearance";
 
 export const dynamic = "force-dynamic";
 
@@ -42,6 +43,12 @@ interface ShopData {
   services: Array<{ id: string; name: string; price: number; minutes: number | null; deposit: number | null }>;
   /** How many services can be booked, for the laptop tile (round 4, S1). */
   serviceCount: number;
+  /** The published look only; a draft never reaches customers (0209). */
+  look: Look;
+  /** Collections with at least one product shown here (0209). */
+  collections: Array<{ id: string; name: string; featured: boolean; itemIds: string[] }>;
+  /** Paused by the owner: the Shop stays up, ordering stops (0209). */
+  paused: { note: string | null } | null;
 }
 
 async function loadShop(slug: string): Promise<ShopData | null> {
@@ -187,7 +194,16 @@ async function loadShop(slug: string): Promise<ShopData | null> {
       ];
     });
 
+    const [appearance, collectionRows] = await Promise.all([loadAppearance(db, business.id), loadCollections(db, business.id)]);
+    const shown = new Set(products.map((p) => p.id as string));
+    const collections = collectionRows
+      .map((c) => ({ id: c.id, name: c.name, featured: c.featured, itemIds: c.itemIds.filter((id) => shown.has(id)) }))
+      .filter((c) => c.itemIds.length > 0);
+
     return {
+      look: appearance.live,
+      collections,
+      paused: appearance.paused ? { note: appearance.pausedNote } : null,
       businessId: business.id,
       businessName: business.name,
       city: location?.city ?? null,
@@ -249,8 +265,9 @@ export async function generateMetadata({
     description,
     openGraph: {
       title: shop.businessName,
-      description,
+      description: shop.look.summary ?? description,
       type: "website",
+      ...(shop.look.coverUrl || shop.look.logoUrl ? { images: [{ url: (shop.look.coverUrl ?? shop.look.logoUrl) as string }] } : {}),
     },
     // A shop page belongs to the merchant, not to search engines indexing
     // the platform. Left indexable so Discover and Google can find it.
@@ -260,11 +277,23 @@ export async function generateMetadata({
 
 export default async function ShopPage({
   params,
+  searchParams,
 }: {
   params: { slug: string };
+  searchParams?: Record<string, string | string[] | undefined>;
 }) {
   const shop = await loadShop(params.slug);
-  if (!shop) notFound();
+  if (!shop) {
+    // An address the business has since changed: send people on (0209).
+    const moved = await movedShopSlug(supabaseServer(), params.slug).catch(() => null);
+    if (moved) {
+      // Keep ?via= and ?dref= so the visit still counts where it came from.
+      const qs = new URLSearchParams();
+      for (const [k, v] of Object.entries(searchParams ?? {})) if (typeof v === "string") qs.set(k, v);
+      redirect(`/s/${moved}${qs.size ? `?${qs.toString()}` : ""}`);
+    }
+    notFound();
+  }
 
   return (
     <Storefront
@@ -280,6 +309,9 @@ export default async function ShopPage({
       promoLink={shop.promoLink}
       services={shop.services}
       serviceCount={shop.serviceCount}
+      look={shop.look}
+      collections={shop.collections}
+      paused={shop.paused}
     />
   );
 }

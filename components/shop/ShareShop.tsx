@@ -17,7 +17,7 @@ export function ShareButtons({ url, businessName, compact }: { url: string; busi
   const [copied, setCopied] = useState(false);
   const [canShare, setCanShare] = useState(false);
   useEffect(() => setCanShare(typeof navigator !== "undefined" && typeof navigator.share === "function"), []);
-  const text = `Shop with ${businessName}. Browse our products and place your order here: ${url}`;
+  const text = `Shop with ${businessName}. Browse our products and place your order here: ${url}?via=wa`;
 
   return (
     <span className="flex flex-wrap gap-2">
@@ -59,7 +59,7 @@ export function ShareButtons({ url, businessName, compact }: { url: string; busi
 
 /** The full sharing workspace: an editable message, the link and the QR code. */
 export default function ShareShop({ url, businessName, qrSvg }: { url: string; businessName: string; qrSvg: string }) {
-  const [message, setMessage] = useState(`Shop with ${businessName}. Browse our products and place your order here: ${url}`);
+  const [message, setMessage] = useState(`Shop with ${businessName}. Browse our products and place your order here: ${url}?via=wa`);
   const [copied, setCopied] = useState(false);
 
   function downloadQr() {

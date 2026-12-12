@@ -117,6 +117,17 @@ async function handlePOST(request: NextRequest) {
     );
   }
 
+  // Paused by the owner (0209): the Shop stays up, ordering stops. Before
+  // 0209 the column is not there and the read errors; the Shop stays open.
+  const { data: pause } = await db.from("shop_settings").select("paused, paused_note").eq("business_id", business.id).maybeSingle();
+  if ((pause as { paused?: boolean } | null)?.paused) {
+    const note = (pause as { paused_note?: string | null }).paused_note;
+    return NextResponse.json(
+      { error: `${business.name} is not taking orders right now.${note ? ` ${note}` : " Check back soon."}` },
+      { status: 409 }
+    );
+  }
+
   const { data, error } = await db.rpc("place_shop_order", {
     p: {
       business_id: business.id,

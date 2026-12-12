@@ -159,6 +159,16 @@ export async function processOutboxBatch(limit = 50): Promise<RelayResult> {
     // Transport failure only; the next relay tick retries.
   }
 
+  // Shop requests nobody answered (0209): cancelled only where the business
+  // turned the rule on, only orders placed after it did, never one with
+  // money recorded. Before 0209 the function is not there; that comes back
+  // as an error.
+  try {
+    await db.rpc("shop_order_housekeeping", { p_limit: 50 });
+  } catch {
+    // Transport failure only; the next relay tick retries.
+  }
+
   // A customer's report on an order that the shop has not sorted in 48
   // hours reaches Ascend's risk desk (round 2, R5, decision 7). The desk
   // also lists overdue ones itself, so this tick only tidies the state.

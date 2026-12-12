@@ -6,6 +6,9 @@ import { secondaryAction } from "@/components/shell/Page";
 import { StatusPill } from "@/components/shell/Parts";
 import ShareShop from "@/components/shop/ShareShop";
 import FeaturedOfferForm from "@/components/shop/FeaturedOfferForm";
+import AppearanceEditor from "@/components/shop/AppearanceEditor";
+import CollectionsEditor from "@/components/shop/CollectionsEditor";
+import { loadAppearance, loadCollections } from "@/lib/shop/appearance";
 import { MODULES, shopTabs } from "@/lib/nav/modules";
 import { currentWorkspace } from "@/lib/nav/workspace";
 import { checkPageAccess } from "@/lib/authority/page";
@@ -24,9 +27,9 @@ export const dynamic = "force-dynamic";
 // and editing a product happen on the shared Products record, so a product
 // is never copied into a second, Shop-only catalogue.
 //
-// There is no draft storefront yet: a change shows on the Shop as soon as
-// it is saved, and the page says so rather than offering a Publish button
-// that does nothing different.
+// The look (logo, cover, colour, a line about the Shop) is a draft until
+// published (SHX-08). Products, the featured offer and collections show as
+// soon as they are saved, and the page says which is which.
 
 export default async function StorefrontPage() {
   await checkPageAccess("/shop");
@@ -45,7 +48,7 @@ export default async function StorefrontPage() {
       .eq("sl.channel", "shop")
       .eq("sl.visible", true);
 
-  const [slug, published, all, noPrice, readiness, settingsRow, items, waiting] = await Promise.all([
+  const [slug, published, all, noPrice, readiness, settingsRow, items, waiting, appearance, collections, shopItems] = await Promise.all([
     db.from("business").select("shop_slug").eq("id", biz).maybeSingle(),
     onShop("id"),
     db.from("catalogue_item").select("id", { count: "exact", head: true }).eq("business_id", biz).eq("active", true),
@@ -54,10 +57,23 @@ export default async function StorefrontPage() {
     db.from("shop_settings").select(SETTINGS_COLUMNS).eq("business_id", biz).maybeSingle(),
     db.from("catalogue_item").select("id, name, kind").eq("business_id", biz).eq("active", true).order("name").limit(300),
     waitingCount(biz).catch(() => 0),
+    loadAppearance(db, biz),
+    loadCollections(db, biz, { archived: true }),
+    db
+      .from("catalogue_item")
+      .select("id, name, sl:channel_listing!inner(id)")
+      .eq("business_id", biz)
+      .eq("active", true)
+      .eq("sl.channel", "shop")
+      .eq("sl.visible", true)
+      .order("name")
+      .limit(500),
   ]);
 
   const url = shopUrlFor(slug.data?.shop_slug as string | null);
-  const qr = url ? await shopQrSvg(url).catch(() => null) : null;
+  // ?via=qr lets the visit count say how people arrived (0209). The page
+  // ignores it otherwise.
+  const qr = url ? await shopQrSvg(`${url}?via=qr`).catch(() => null) : null;
   const settings = settingsFromRow((settingsRow.data ?? null) as Record<string, unknown> | null);
   const listed = published.count ?? 0;
   const offShop = Math.max(0, (all.count ?? 0) - listed);
@@ -74,7 +90,7 @@ export default async function StorefrontPage() {
               <StatusPill tone={live ? "ok" : "warn"}>{live ? "Live" : "Not live yet"}</StatusPill>
             </span>
             <p className="text-[13.5px] leading-relaxed text-neutral-700">
-              What customers see when they open your Shop. Changes you save here or on a product show on your Shop straight away.
+              What customers see when they open your Shop. Products, the featured offer and collections show as soon as you save them. A new look waits as a draft until you publish it.
             </p>
             {url && (
               <span className="flex flex-wrap gap-2 pt-1">
@@ -160,10 +176,34 @@ export default async function StorefrontPage() {
             </p>
           </Section>
 
-          <Section id="look" title="Appearance and collections" lead="How your Shop looks, and how products are grouped.">
-            <p className="text-[13.5px] leading-relaxed text-neutral-700">
-              Your Shop uses your business name, your product photos and categories, laid out for phones first. Your own logo, cover image and collections are coming next. You will not need a paid plan for them.
-            </p>
+          <Section id="look" title="Appearance" lead="Your logo, a cover picture, your colour and one line about the Shop. Free with your Shop.">
+            {appearance.draft && <StatusPill tone="warn">Draft not published</StatusPill>}
+            {appearance.available ? (
+              <AppearanceEditor
+                businessId={biz}
+                businessName={workspace.businessName}
+                live={appearance.live}
+                draft={appearance.draft}
+                publishedAt={appearance.publishedAt}
+                shopUrl={url}
+              />
+            ) : (
+              <p className="text-[13.5px] leading-relaxed text-neutral-700">
+                Your own logo, cover picture and colour open once Ascend finishes an update. Until then your Shop uses your business name and product photos.
+              </p>
+            )}
+          </Section>
+
+          <Section id="collections" title="Collections" lead="Group products for customers, like Christmas gifts or New this week. Shows on your Shop as soon as you save.">
+            {appearance.available ? (
+              <CollectionsEditor
+                businessId={biz}
+                collections={collections}
+                products={((shopItems.data ?? []) as Array<Record<string, unknown>>).map((i) => ({ id: i.id as string, name: i.name as string }))}
+              />
+            ) : (
+              <p className="text-[13.5px] leading-relaxed text-neutral-700">Collections open once Ascend finishes an update. Until then customers browse your products by category.</p>
+            )}
           </Section>
         </div>
 

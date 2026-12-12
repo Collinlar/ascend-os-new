@@ -26,6 +26,11 @@ interface Body {
   promoBody?: string;
   promoItemId?: string | null;
   promoUntil?: string | null;
+  /** Pause the Shop: browsing stays, ordering stops (0209). */
+  paused?: boolean;
+  pausedNote?: string;
+  /** Cancel requests nobody answered after this many days; null turns it off (0209). */
+  unansweredDays?: number | null;
 }
 
 const bad = (error: string) => NextResponse.json({ error }, { status: 422 });
@@ -43,6 +48,9 @@ async function handlePOST(request: NextRequest) {
     return NextResponse.json({ error: "That did not go through. Tap save again." }, { status: 400 });
   }
   if (!body.businessId) return bad("We could not tell which business.");
+
+  const unanswered = body.unansweredDays === undefined || body.unansweredDays === null ? null : Math.round(Number(body.unansweredDays));
+  if (unanswered !== null && !(unanswered >= 3 && unanswered <= 30)) return bad("Pick between 3 and 30 days.");
 
   if (body.pickupEnabled === false && body.deliveryEnabled === false) {
     return bad("Keep pickup or delivery on, or customers have no way to get their order.");
@@ -126,6 +134,30 @@ async function handlePOST(request: NextRequest) {
   if (error) {
     console.error("shop settings save failed:", error.message);
     return NextResponse.json({ error: "We could not save that just now. Tap again in a moment." }, { status: 500 });
+  }
+  // Pause and the unanswered rule (0209), saved apart so the rest still saves
+  // before 0209 is run.
+  if (body.paused !== undefined || body.unansweredDays !== undefined) {
+    const extra: Record<string, unknown> = {};
+    if (body.paused !== undefined) {
+      extra.paused = body.paused === true;
+      extra.paused_note = body.paused ? text(body.pausedNote, 160) : null;
+    }
+    if (body.unansweredDays !== undefined) {
+      extra.unanswered_cancel_days = unanswered;
+      if (unanswered === null) extra.unanswered_cancel_from = null;
+      else {
+        // The rule covers orders placed from when it was first turned on,
+        // never older ones (spec 9.1). Changing the days keeps that date.
+        const { data: cur } = await db.from("shop_settings").select("unanswered_cancel_from").eq("business_id", body.businessId).maybeSingle();
+        extra.unanswered_cancel_from = (cur as { unanswered_cancel_from?: string | null } | null)?.unanswered_cancel_from ?? new Date().toISOString();
+      }
+    }
+    const { error: extraError } = await db.from("shop_settings").update(extra).eq("business_id", body.businessId);
+    if (extraError) {
+      console.error("shop pause or rule save failed:", extraError.message);
+      return NextResponse.json({ error: "This opens once Ascend finishes an update. Try again later today." }, { status: 503 });
+    }
   }
   // Saved apart, so everything else still saves before 0178 adds the column.
   if (body.deliveryPlaceId !== undefined) {

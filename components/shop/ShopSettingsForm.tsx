@@ -57,6 +57,8 @@ export default function ShopSettingsForm({
   places,
   placeOptions = [],
   shopUrl,
+  addressSlot,
+  ordersSlot,
 }: {
   businessId: string;
   ready: boolean;
@@ -65,6 +67,10 @@ export default function ShopSettingsForm({
   /** The business's open places, to choose where deliveries go out from (0178). */
   placeOptions?: Array<{ id: string; name: string }>;
   shopUrl: string | null;
+  /** The address editor, which saves on its own (0209). */
+  addressSlot?: React.ReactNode;
+  /** Pause and the unanswered rule, which save on their own (0209). */
+  ordersSlot?: React.ReactNode;
 }) {
   const router = useRouter();
   const toast = useToast(4000);
@@ -164,9 +170,13 @@ export default function ShopSettingsForm({
           summary={[shopUrl ? shopUrl.replace(/^https?:\/\//, "") : "Address being prepared", contact.trim() ? "Contact line set" : "No contact line yet"].join(" · ")}
           warn={!contact.trim()}
         >
-          <Label>Your Shop address</Label>
-          <span className="num break-all rounded-control bg-light-grey px-3 py-2 text-[13.5px] text-ink">{shopUrl ? shopUrl.replace(/^https?:\/\//, "") : "Being prepared"}</span>
-          <Hint>Your address stays the same, so links and QR codes you have shared keep working. Changing it is not available yet.</Hint>
+          {addressSlot ?? (
+            <>
+              <Label>Your Shop address</Label>
+              <span className="num break-all rounded-control bg-light-grey px-3 py-2 text-[13.5px] text-ink">{shopUrl ? shopUrl.replace(/^https?:\/\//, "") : "Being prepared"}</span>
+              <Hint>Your address stays the same, so links and QR codes you have shared keep working. Changing it opens after this week&rsquo;s update.</Hint>
+            </>
+          )}
           <Field label="How customers reach you" value={contact} onChange={touch(setContact)} max={160} placeholder="WhatsApp 024 000 0000, open 8am to 8pm" />
           <Hint>Customers see this on your Shop. Use a number you are happy to share publicly.</Hint>
         </Section>
@@ -175,6 +185,7 @@ export default function ShopSettingsForm({
           <Fact icon="check" title="You confirm each order" detail="New orders wait for your answer. Orders waiting three days or more ask you to check price and stock again before you confirm." />
           <Fact icon="wallet" title="Customers pay on pickup or delivery" detail="An order stays unpaid until you record the money on it. Mobile Money and cash both count once you record them." />
           <Hint>Online payments on your Shop are not available yet. When they are, you will switch them on here, after your business is verified.</Hint>
+          {ordersSlot}
         </Section>
 
         <Section

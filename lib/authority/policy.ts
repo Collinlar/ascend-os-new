@@ -131,6 +131,7 @@ export const ROUTE_POLICY: Record<string, Partial<Record<Method, Policy>>> = {
   "services/slots": { GET: { kind: "public", why: "A customer choosing a time" } },
   "shop/orders": { POST: { kind: "public", why: "A customer placing an order" } },
   "shop/track": { POST: { kind: "public", why: "A customer finding their own order by its reference and their phone number" } },
+  "shop/visit": { POST: { kind: "public", why: "An anonymous step on a Shop visit (viewed, product, checkout, ordered), once per browser session" } },
   report: { POST: { kind: "public", why: "A customer reporting a problem with a business, 3 a day" } },
   "partners/report": { POST: { kind: "public", why: "Anyone reporting a field partner from the verify page, 3 a day; the database decides any pause" } },
   "discover/attribute": { POST: { kind: "public", why: "A shop visit that followed a Discover click, counted for the promotion" } },
@@ -254,6 +255,16 @@ export const ROUTE_POLICY: Record<string, Partial<Record<Method, Policy>>> = {
     POST: member("body", { permission: ["catalogue.manage"], capability: ["catalogue.core"] }),
   },
   "shop/settings": {
+    POST: member("body", { permission: ["business.settings"], capability: ["shop.storefront"] }),
+  },
+  "shop/appearance": {
+    POST: member("body", { permission: ["business.settings"], capability: ["shop.storefront"] }),
+  },
+  "shop/collections": {
+    POST: member("body", { permission: ["business.settings"], capability: ["shop.storefront"] }),
+  },
+  // Owner or manager only: change_shop_slug checks the role again (0209).
+  "shop/address": {
     POST: member("body", { permission: ["business.settings"], capability: ["shop.storefront"] }),
   },
   "shop/catalogue-suggest": {

@@ -30,6 +30,8 @@ const STATUSES: Record<Exclude<View, "due" | "all">, string[]> = {
 type Params = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 function parse(sp: Params, counts: OrderCounts): OrdersQuery {
   const v = one(sp.view) as View;
   const how = one(sp.how);
@@ -38,6 +40,7 @@ function parse(sp: Params, counts: OrderCounts): OrdersQuery {
     view: VIEWS.includes(v) ? v : counts.new > 0 ? "new" : "all",
     q: one(sp.q).trim().slice(0, 60),
     how: how === "pickup" || how === "delivery" ? how : "",
+    place: UUID.test(one(sp.place)) ? one(sp.place) : "",
     sort: one(sp.sort) === "newest" ? "newest" : one(sp.sort) === "oldest" ? "oldest" : "",
     page: Math.max(1, Math.min(400, Number(one(sp.page)) || 1)),
   };
@@ -58,6 +61,8 @@ async function load(businessId: string, f: OrdersQuery): Promise<{ orders: Owner
   else if (f.view !== "all") query = query.in("status", STATUSES[f.view]);
   if (f.how === "pickup") query = query.eq("fulfilment", "pickup");
   if (f.how === "delivery") query = query.neq("fulfilment", "pickup");
+  // The business_id filter above keeps another business's place id harmless.
+  if (f.place) query = query.eq("location_id", f.place);
   if (f.q) {
     const safe = f.q.replace(/[%,()*]/g, " ");
     query = query.or(`display_name.ilike.%${safe}%,phone_e164.ilike.%${safe.replace(/\D/g, "") || "~"}%`, { referencedTable: "customer" });
@@ -122,7 +127,10 @@ export default async function Orders({ searchParams = {} }: { searchParams?: Par
   }
   const f = parse(searchParams, counts);
   const page = await load(membership.business_id, f).catch(() => null);
-  const { count: everOrdered } = await supabaseServer().from("shop_order").select("id", { count: "exact", head: true }).eq("business_id", membership.business_id);
+  const [{ count: everOrdered }, { data: placeRows }] = await Promise.all([
+    supabaseServer().from("shop_order").select("id", { count: "exact", head: true }).eq("business_id", membership.business_id),
+    supabaseServer().from("location").select("id, name").eq("business_id", membership.business_id).eq("active", true).order("created_at"),
+  ]);
 
   return (
     <ModulePage identity={MODULES.orders} tabs={shopTabs(caps, "/orders", counts.new)}>
@@ -131,7 +139,7 @@ export default async function Orders({ searchParams = {} }: { searchParams?: Par
       ) : page === null ? (
         <EmptyState title="We could not load these orders just now." detail="Refresh in a moment. Nothing has changed on any order." />
       ) : (
-        <OrderList orders={page.orders} total={page.total} pageSize={PAGE} counts={counts} query={f} />
+        <OrderList orders={page.orders} total={page.total} pageSize={PAGE} counts={counts} query={f} places={(placeRows ?? []).map((p) => ({ id: p.id as string, name: p.name as string }))} />
       )}
     </ModulePage>
   );

@@ -192,7 +192,11 @@ export async function loadDashboard(
       label:
         pending.length === 1
           ? `A customer is waiting on you to confirm their order${waitedMinutes > 30 ? `, ${humanMinutes(waitedMinutes)} now` : ""}`
-          : `${pending.length} orders are waiting for you to confirm them`,
+          : `${pending.length} orders are waiting for you to confirm them${(() => {
+              // Requests 3 days old or more need a fresh price and stock check (Shop spec 9.1).
+              const old = pending.filter((o) => Date.now() - new Date(o.placed_at as string).getTime() >= 3 * 864e5).length;
+              return old > 0 ? `, ${old} for 3 days or more` : "";
+            })()}`,
       action: "Open orders",
       href: "/orders",
       tone: "gold",

@@ -41,6 +41,8 @@ export interface OrdersQuery {
   view: "new" | "progress" | "ready" | "completed" | "due" | "closed" | "all";
   q: string;
   how: "" | "pickup" | "delivery";
+  /** A place's id, or "" for every place. */
+  place: string;
   sort: "" | "oldest" | "newest";
   page: number;
 }
@@ -80,6 +82,7 @@ function href(q: OrdersQuery, change: Partial<OrdersQuery>): string {
   out.set("view", n.view);
   if (n.q) out.set("q", n.q);
   if (n.how) out.set("how", n.how);
+  if (n.place) out.set("place", n.place);
   if (n.sort) out.set("sort", n.sort);
   if (n.page > 1) out.set("page", String(n.page));
   return `/orders?${out.toString()}`;
@@ -94,12 +97,15 @@ export default function OrderList({
   pageSize,
   counts,
   query,
+  places = [],
 }: {
   orders: OwnerOrder[];
   total: number;
   pageSize: number;
   counts: Counts;
   query: OrdersQuery;
+  /** The business's open places; the filter shows only with two or more. */
+  places?: Array<{ id: string; name: string }>;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
@@ -193,6 +199,21 @@ export default function OrderList({
           <option value="pickup">Pickup only</option>
           <option value="delivery">Delivery only</option>
         </select>
+        {places.length > 1 && (
+          <>
+            <label className="sr-only" htmlFor="place">
+              Which place
+            </label>
+            <select id="place" name="place" defaultValue={query.place} className="min-h-[44px] rounded-control border border-neutral-200 bg-white px-3 text-base text-ink sm:text-[13.5px]">
+              <option value="">Every place</option>
+              {places.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </>
+        )}
         <label className="sr-only" htmlFor="sort">
           Order by age
         </label>
@@ -233,7 +254,7 @@ export default function OrderList({
       )}
 
       {orders.length === 0 ? (
-        <EmptyState title={query.q || query.how ? "No orders match that search." : EMPTY[query.view]} detail={query.q || query.how ? "Clear the search or pick another queue." : "Other queues may still have orders."} />
+        <EmptyState title={query.q || query.how || query.place ? "No orders match that search." : EMPTY[query.view]} detail={query.q || query.how || query.place ? "Clear the search or pick another queue." : "Other queues may still have orders."} />
       ) : layout === "table" ? (
         <OrderTable orders={orders} busy={busy} onAct={act} />
       ) : (

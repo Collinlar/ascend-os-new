@@ -10,6 +10,8 @@ import { MODULES, shopTabs } from "@/lib/nav/modules";
 import { currentWorkspace } from "@/lib/nav/workspace";
 import { formatGHS } from "@/lib/money";
 import { loadShopOverview, type ShopOverview } from "@/lib/shop/overview";
+import { FUNNEL_MIN_VISITS, loadFunnel, type Funnel } from "@/lib/shop/visits";
+import { loadAppearance } from "@/lib/shop/appearance";
 import { loadOrderCounts, type OrderCounts } from "@/lib/shop/queue";
 import { shopUrlFor } from "@/lib/shop/public-url";
 import { shopNeedingCount } from "@/lib/catalogue/readiness";
@@ -52,6 +54,7 @@ export default async function ShopHome() {
       .maybeSingle()
       .then((r) => ({ saved: Boolean(r.data) }), () => ({ saved: false })),
   ]);
+  const [funnel, appearance] = await Promise.all([loadFunnel(db, workspace.businessId, 30), loadAppearance(db, workspace.businessId)]);
   const url = shopUrlFor(o?.slug);
   const tabs = shopTabs(workspace.capabilities, "/shop", counts?.new ?? 0);
 
@@ -205,6 +208,16 @@ export default async function ShopHome() {
           </Card>
 
           <div className="flex flex-col gap-4">
+            {appearance.paused && (
+              <section className="flex flex-col gap-1.5 rounded-[20px] border border-gold bg-gold-light px-[18px] py-4">
+                <h2 className="font-heading text-base font-bold text-gold-dark">Your Shop is paused</h2>
+                <p className="text-[13.5px] text-gold-dark">Customers can look but cannot order.{appearance.pausedNote ? ` They see: ${appearance.pausedNote}` : ""}</p>
+                <Link href="/shop/settings" className="tap flex min-h-[44px] items-center self-start text-[13.5px] font-bold text-gold-dark underline underline-offset-4">
+                  Start taking orders again
+                </Link>
+              </section>
+            )}
+            {funnel.available && <Journey f={funnel} />}
             <Card title="Selling now" aside={<Link href="/shop/storefront" className="text-[13px] font-semibold text-teal-dark">Storefront</Link>}>
               {o.selling.length === 0 ? (
                 <p className="text-sm text-neutral-700">Nothing sold on the Shop in the last 30 days yet.</p>
@@ -327,6 +340,49 @@ function Activation({ o, url, settingsSaved, businessName }: { o: ShopOverview; 
         ))}
       </ol>
     </div>
+  );
+}
+
+// Shop visits and the customer journey (spec 14), as nested session counts.
+// Below FUNNEL_MIN_VISITS a percentage says more about chance than the Shop.
+function Journey({ f }: { f: Funnel }) {
+  const SOURCE: Record<string, string> = { whatsapp: "WhatsApp shares", qr: "QR code", discover: "Discover", direct: "Other links", other: "Other links" };
+  const steps = [
+    ["Opened your Shop", f.visited],
+    ["Looked at a product", f.lookedAtProduct],
+    ["Started checkout", f.startedCheckout],
+    ["Placed an order", f.placedOrder],
+  ] as const;
+  const enough = f.visited >= FUNNEL_MIN_VISITS;
+  return (
+    <Card title="Shop visits, last 30 days">
+      {f.visited === 0 ? (
+        <p className="text-sm text-neutral-700">No visits counted yet. Visits are counted from now on, without names or numbers.</p>
+      ) : (
+        <>
+          <ul className="flex flex-col">
+            {steps.map(([label, n], i) => (
+              <li key={label} className={`flex items-center justify-between gap-3 py-1.5 text-[13.5px] ${i > 0 ? "border-t border-neutral-100" : ""}`}>
+                <span className="text-ink">{label}</span>
+                <span className="num font-bold text-ink">
+                  {n.toLocaleString("en-GB")}
+                  {enough && i > 0 && steps[i - 1][1] > 0 && <span className="ml-1.5 font-normal text-neutral-600">{Math.round((n / steps[i - 1][1]) * 100)}%</span>}
+                </span>
+              </li>
+            ))}
+          </ul>
+          {!enough ? (
+            <p className="text-[12.5px] text-neutral-600">Not enough information yet. Percentages show once {FUNNEL_MIN_VISITS} visits are counted.</p>
+          ) : (
+            f.bySource.length > 0 && (
+              <p className="text-[12.5px] text-neutral-600">
+                Most visits came from {SOURCE[f.bySource[0].source] ?? "other links"} ({f.bySource[0].visits}).
+              </p>
+            )
+          )}
+        </>
+      )}
+    </Card>
   );
 }
 

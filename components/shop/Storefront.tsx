@@ -12,6 +12,8 @@ import { initials, type StorefrontProduct } from "./storefront-parts";
 import { DEFAULT_SETTINGS, deliveryPlaceFor, fulfilmentFacts, type ShopSettings } from "@/lib/shop/settings";
 import { basketShortages, cutToFit, sendingPlace } from "@/lib/shop/stock-by-place";
 import { discoverRef, takeDiscoverRef } from "@/lib/discover/ref";
+import { ACCENTS, DEFAULT_LOOK, type Look } from "@/lib/shop/appearance";
+import { countVisit, visitSource } from "@/lib/shop/visit-client";
 
 export type { StorefrontProduct } from "./storefront-parts";
 
@@ -37,11 +39,17 @@ interface Props {
   promoLink?: { kind: "product" | "service"; id: string } | null;
   services?: Array<{ id: string; name: string; price: number; minutes: number | null; deposit: number | null }>;
   serviceCount?: number;
+  /** The published look (0209). */
+  look?: Look;
+  collections?: Array<{ id: string; name: string; featured: boolean; itemIds: string[] }>;
+  /** Paused by the owner: browsing stays, ordering stops (0209). */
+  paused?: { note: string | null } | null;
 }
 
 type View = "browse" | "product" | "basket" | "checkout" | "placed";
 
-export default function Storefront({ slug, businessName, city, memberSince, places, products, verified = false, bookable = false, settings = DEFAULT_SETTINGS, promoLink = null, services = [], serviceCount = 0 }: Props) {
+export default function Storefront({ slug, businessName, city, memberSince, places, products, verified = false, bookable = false, settings = DEFAULT_SETTINGS, promoLink = null, services = [], serviceCount = 0, look = DEFAULT_LOOK, collections = [], paused = null }: Props) {
+  const accent = ACCENTS[look.accent] ?? ACCENTS.teal;
   const [view, setView] = useState<View>("browse");
   // The aisle being browsed, also picked from the laptop header (round 4, S1).
   const [category, setCategory] = useState<string | null>(null);
@@ -140,6 +148,8 @@ export default function Storefront({ slug, businessName, city, memberSince, plac
   // (round 3, P1). Silent, and never in the way.
   useEffect(() => {
     const ref = takeDiscoverRef(slug);
+    // The visit itself, once per session (0209).
+    countVisit(slug, "shop_view", { source: visitSource(Boolean(ref)) });
     if (!ref) return;
     fetch("/api/discover/attribute", {
       method: "POST",
@@ -148,6 +158,12 @@ export default function Storefront({ slug, businessName, city, memberSince, plac
       keepalive: true,
     }).catch(() => null);
   }, [slug]);
+
+  // The steps after it, each counted once per session.
+  useEffect(() => {
+    if (view === "product" && openId) countVisit(slug, "product_view", { ref: openId });
+    if (view === "checkout") countVisit(slug, "checkout_start");
+  }, [slug, view, openId]);
 
   function setQuantity(key: string, wanted: number) {
     // Never more in the basket than the shop has left of a counted product,
@@ -197,6 +213,7 @@ export default function Storefront({ slug, businessName, city, memberSince, plac
         setError(data?.error ?? "We could not place your order just now. Tap again.");
         return;
       }
+      if (data.orderId) countVisit(slug, "order_placed", { ref: data.orderId });
       setPlaced({
         orderId: data.orderId ?? null,
         total: data.total ?? null,
@@ -222,6 +239,8 @@ export default function Storefront({ slug, businessName, city, memberSince, plac
 
   return (
     <div className="min-h-screen bg-white">
+      {/* The Shop's own colour, chosen from an approved few (0209). */}
+      <div aria-hidden className="h-1" style={{ background: accent.hex }} />
       {/* Identity strip. Stays on every screen so a customer four taps deep
           still knows whose shop they are in, which is the whole job of a
           page somebody reached from a forwarded link. */}
@@ -243,9 +262,19 @@ export default function Storefront({ slug, businessName, city, memberSince, plac
             aria-label={`${businessName}, back to the shop front`}
             className="flex min-w-0 items-center gap-2.5 text-left"
           >
-            <span className="flex h-10 w-10 flex-none items-center justify-center rounded-control bg-teal-light text-sm font-extrabold text-teal-dark">
-              {initials(businessName)}
-            </span>
+            {look.logoUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={look.logoUrl} alt="" width={40} height={40} className="h-10 w-10 flex-none rounded-control border border-neutral-100 bg-white object-contain" />
+            ) : look.accent !== "teal" ? (
+              // @contrast-ignore white on the chosen accent (lib/shop/appearance.ts ACCENTS), each 5.2:1 or better
+              <span className="flex h-10 w-10 flex-none items-center justify-center rounded-control text-sm font-extrabold text-white" style={{ background: accent.hex }}>
+                {initials(businessName)}
+              </span>
+            ) : (
+              <span className="flex h-10 w-10 flex-none items-center justify-center rounded-control bg-teal-light text-sm font-extrabold text-teal-dark">
+                {initials(businessName)}
+              </span>
+            )}
             <span className="min-w-0">
               <span className="block truncate text-[15px] font-extrabold tracking-[-0.01em] text-ink">
                 {businessName}
@@ -324,6 +353,14 @@ export default function Storefront({ slug, businessName, city, memberSince, plac
         </div>
       </header>
 
+      {paused && (
+        <div role="status" className="border-b border-gold/40 bg-gold-light">
+          <p className="mx-auto max-w-[1280px] px-4 py-3 text-[14px] leading-relaxed text-gold-dark sm:px-8">
+            <strong className="font-bold">{businessName} is not taking orders right now.</strong> {paused.note ?? "You can still look around. Check back soon."}
+          </p>
+        </div>
+      )}
+
       {view === "browse" && (
         <StoreBrowse
           slug={slug}
@@ -338,6 +375,8 @@ export default function Storefront({ slug, businessName, city, memberSince, plac
           promoLink={promoLink}
           services={services}
           serviceCount={serviceCount}
+          look={look}
+          collections={collections}
           category={category}
           onCategory={setCategory}
           basket={perItem}
@@ -406,7 +445,17 @@ export default function Storefront({ slug, businessName, city, memberSince, plac
         />
       )}
 
-      {view === "checkout" && (
+      {view === "checkout" && paused && (
+        <div className="mx-auto flex max-w-xl flex-col gap-3 px-5 pb-16 pt-8">
+          <h1 className="font-heading text-[22px] font-extrabold text-ink-heading">{businessName} is not taking orders right now</h1>
+          <p className="text-[15px] leading-relaxed text-neutral-700">{paused.note ?? "Your basket is kept on this page. Check back soon and place your order then."}</p>
+          <button type="button" onClick={() => setView("basket")} className="tap self-start rounded-control border border-line px-4 font-semibold text-ink">
+            Back to my basket
+          </button>
+        </div>
+      )}
+
+      {view === "checkout" && !paused && (
         <Checkout
           businessName={businessName}
           itemCount={itemCount}
@@ -465,6 +514,7 @@ export default function Storefront({ slug, businessName, city, memberSince, plac
             type="button"
             onClick={() => setView("basket")}
             className="tap mx-auto flex w-full max-w-2xl items-center justify-between rounded-panel bg-teal px-6 font-bold text-white shadow-action"
+            style={look.accent !== "teal" ? { background: accent.hex } : undefined}
           >
             <span>
               See my basket · {itemCount} {itemCount === 1 ? "item" : "items"}

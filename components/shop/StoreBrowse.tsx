@@ -5,6 +5,7 @@ import { formatShelfGHS } from "@/lib/money";
 import { Photo, type StorefrontProduct } from "./storefront-parts";
 import ReportProblem from "@/components/risk/ReportProblem";
 import { DEFAULT_SETTINGS, fulfilmentFacts, promoLive, type ShopSettings } from "@/lib/shop/settings";
+import { ACCENTS, DEFAULT_LOOK, type Look } from "@/lib/shop/appearance";
 
 // The store front page, on the v3 Discover design's shop front: a banner,
 // who this shop is and what it sells, and beside it who you are buying
@@ -34,6 +35,8 @@ export default function StoreBrowse({
   serviceCount = 0,
   category: categoryProp,
   onCategory,
+  look = DEFAULT_LOOK,
+  collections = [],
 }: {
   slug: string;
   businessName: string;
@@ -53,7 +56,14 @@ export default function StoreBrowse({
   /** The aisle, when the storefront holds it (round 4, S1). */
   category?: string | null;
   onCategory?: (c: string | null) => void;
+  /** The published look and collections (0209). */
+  look?: Look;
+  collections?: Array<{ id: string; name: string; featured: boolean; itemIds: string[] }>;
 }) {
+  const tint = look.accent !== "teal" ? (ACCENTS[look.accent] ?? ACCENTS.teal).tint : null;
+  const [collectionId, setCollectionId] = useState<string | null>(null);
+  const picked = collections.find((c) => c.id === collectionId) ?? null;
+  const featured = collections.find((c) => c.featured) ?? null;
   const facts = fulfilmentFacts(settings, places.length > 1 ? places.map((p) => p.name) : []);
   const promoProduct = promoLink?.kind === "product" ? products.find((p) => p.id === promoLink.id) ?? null : null;
   const [query, setQuery] = useState("");
@@ -90,7 +100,9 @@ export default function StoreBrowse({
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
+    const inPicked = picked ? new Set(picked.itemIds) : null;
     const list = products.filter((p) => {
+      if (inPicked && !inPicked.has(p.id)) return false;
       if (category && p.category !== category) return false;
       if (maxPrice !== null && priceOf(p) > maxPrice) return false;
       if (inStock && p.left === 0) return false;
@@ -110,7 +122,7 @@ export default function StoreBrowse({
     // Sold out last, whatever the order.
     return sorted.sort((a, b) => Number(a.left === 0) - Number(b.left === 0));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [products, query, category, sort, maxPrice, inStock]);
+  }, [products, query, category, sort, maxPrice, inStock, picked]);
 
   const pictured = products.filter((p) => p.image).slice(0, 5);
 
@@ -123,7 +135,14 @@ export default function StoreBrowse({
       {/* The banner: the shop's own shelf. A shop's pictures are its
           products, so they are shown whole, side by side, rather than one
           packshot blown up and cropped into a shop front it is not. */}
-      <div className="flex h-[150px] items-stretch gap-3 overflow-hidden rounded-[28px] bg-teal-50 p-4 sm:h-[240px] sm:gap-4 sm:p-6">
+      {look.coverUrl ? (
+        // The Shop's own cover picture, chosen and published by the owner (0209).
+        <div className="h-[150px] overflow-hidden rounded-[28px] bg-neutral-100 sm:h-[260px]">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={look.coverUrl} alt={businessName} className="h-full w-full object-cover" />
+        </div>
+      ) : (
+      <div className="flex h-[150px] items-stretch gap-3 overflow-hidden rounded-[28px] bg-teal-50 p-4 sm:h-[240px] sm:gap-4 sm:p-6" style={tint ? { background: tint } : undefined}>
         {pictured.length > 0 ? (
           pictured.map((p, i) => (
             <button
@@ -144,6 +163,7 @@ export default function StoreBrowse({
           </span>
         )}
       </div>
+      )}
 
       <div className="mt-6 grid items-start gap-7 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0">
@@ -168,6 +188,7 @@ export default function StoreBrowse({
                 .join(" · ")}
             </span>
           </p>
+          {look.summary && <p className="mt-2 max-w-xl text-[16px] font-semibold leading-relaxed text-ink">{look.summary}</p>}
           <p className="mt-1.5 max-w-xl text-[15px] leading-relaxed text-neutral-700">
             {products.length > 0
               ? `Pick what you need and order in a minute. The shop confirms on WhatsApp, and you ${
@@ -205,8 +226,40 @@ export default function StoreBrowse({
             </div>
           )}
 
+          {/* The featured collection, picked by the owner (0209). */}
+          {featured && !collectionId && !query.trim() && (
+            <section className="mt-6" aria-labelledby="featured-collection">
+              <span className="flex items-baseline justify-between gap-3">
+                <h2 id="featured-collection" className="font-heading text-[20px] font-extrabold text-ink-heading">{featured.name}</h2>
+                {featured.itemIds.length > 4 && (
+                  <button type="button" onClick={() => setCollectionId(featured.id)} className="tap min-h-[44px] text-[14px] font-semibold text-teal-700">
+                    See all {featured.itemIds.length}
+                  </button>
+                )}
+              </span>
+              <div className="mt-3 grid grid-cols-2 gap-3.5 md:grid-cols-4 lg:gap-5">
+                {featured.itemIds
+                  .map((id) => products.find((p) => p.id === id))
+                  .filter((p): p is StorefrontProduct => Boolean(p))
+                  .slice(0, 4)
+                  .map((p) => (
+                    <Tile key={p.id} product={p} inBasket={basket[p.id] ?? 0} onOpen={() => onOpen(p)} onAdd={() => onAdd(p)} />
+                  ))}
+              </div>
+            </section>
+          )}
+
           {products.length > 0 && (
             <>
+              {collections.length > 0 && (
+                <div className="-mx-4 mt-5 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0 [&::-webkit-scrollbar]:hidden" aria-label="Collections">
+                  <Chip label="All products" active={collectionId === null} onClick={() => setCollectionId(null)} />
+                  {collections.map((c) => (
+                    <Chip key={c.id} label={c.name} active={collectionId === c.id} onClick={() => setCollectionId(collectionId === c.id ? null : c.id)} />
+                  ))}
+                </div>
+              )}
+
               {/* Search earns its place once there is more here than fits on
                   one screen of a phone. Below that it is a box in the way. */}
               {products.length > 6 && (
@@ -308,7 +361,7 @@ export default function StoreBrowse({
               )}
 
               <h2 id="shop-all" className="mt-7 scroll-mt-20 font-heading text-[20px] font-extrabold text-ink-heading">
-                {category ?? (query.trim() || filtering ? `${shown.length} ${shown.length === 1 ? "result" : "results"}${query.trim() ? ` for "${query.trim()}"` : ""}` : "Everything we sell")}
+                {picked && !category && !query.trim() && !filtering ? picked.name : category ?? (query.trim() || filtering ? `${shown.length} ${shown.length === 1 ? "result" : "results"}${query.trim() ? ` for "${query.trim()}"` : ""}` : "Everything we sell")}
               </h2>
 
               {shown.length === 0 ? (

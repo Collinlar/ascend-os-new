@@ -8,6 +8,9 @@ import { supabaseServer } from "@/lib/supabase";
 import { waitingCount } from "@/lib/shop/queue";
 import { shopUrlFor } from "@/lib/shop/public-url";
 import { SETTINGS_COLUMNS, loadDeliveryPlace, settingsFromRow } from "@/lib/shop/settings";
+import { shopPublicOrigin } from "@/lib/shop/public-url";
+import { loadAppearance } from "@/lib/shop/appearance";
+import { AddressEditor, PauseControl, UnansweredRule } from "@/components/shop/ShopControls";
 
 export const dynamic = "force-dynamic";
 
@@ -32,6 +35,9 @@ export default async function ShopSettingsPage() {
     loadDeliveryPlace(db, workspace.businessId).catch(() => null),
     waitingCount(workspace.businessId).catch(() => 0),
   ]);
+  const appearance = await loadAppearance(db, workspace.businessId);
+  const slug = (biz.data?.shop_slug as string | null) ?? null;
+  const runsIt = workspace.roleName === "Owner" || workspace.roleName === "Manager";
 
   return (
     <ModulePage identity={MODULES.shop} tabs={shopTabs(workspace.capabilities, "/shop/settings", waiting)}>
@@ -42,7 +48,16 @@ export default async function ShopSettingsPage() {
         initial={{ ...settingsFromRow((settings.data ?? null) as Record<string, unknown> | null), deliveryPlaceId }}
         places={(places.data ?? []).map((p) => p.name as string)}
         placeOptions={(places.data ?? []).map((p) => ({ id: p.id as string, name: p.name as string }))}
-        shopUrl={shopUrlFor(biz.data?.shop_slug as string | null)}
+        shopUrl={shopUrlFor(slug)}
+        addressSlot={appearance.available ? <AddressEditor businessId={workspace.businessId} slug={slug} origin={shopPublicOrigin()} canChange={runsIt} /> : undefined}
+        ordersSlot={
+          appearance.available ? (
+            <div className="flex flex-col gap-2.5 pt-1">
+              <PauseControl businessId={workspace.businessId} paused={appearance.paused} note={appearance.pausedNote} />
+              <UnansweredRule businessId={workspace.businessId} days={appearance.unansweredDays} from={appearance.unansweredFrom} />
+            </div>
+          ) : undefined
+        }
       />
     </ModulePage>
   );
