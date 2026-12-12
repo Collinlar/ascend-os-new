@@ -68,14 +68,15 @@ export interface BalanceSplit {
   available: number;
 }
 
-/** The design's name for what a campaign promotes. */
+/** What a campaign promotes, in the merchant's words (Growth spec v1.0,
+ *  section 16): the placement types stay internal. */
 export function campaignType(c: Pick<CampaignFigures, "itemKind" | "itemName"> & { kind?: string | null }): string {
-  if (c.kind === "location") return "Location Boost";
-  if (c.kind === "shop") return "Shop Boost";
-  if (c.kind === "service") return "Service Boost";
-  if (c.kind === "product") return "Product Boost";
-  if (!c.itemName) return "Shop Boost";
-  return c.itemKind === "service" ? "Service Boost" : "Product Boost";
+  if (c.kind === "location") return "Location promotion";
+  if (c.kind === "shop") return "Shop promotion";
+  if (c.kind === "service") return "Service promotion";
+  if (c.kind === "product") return "Product promotion";
+  if (!c.itemName) return "Shop promotion";
+  return c.itemKind === "service" ? "Service promotion" : "Product promotion";
 }
 
 const n = (v: unknown) => Number(v ?? 0) || 0;

@@ -45,7 +45,19 @@ function state(l: ReviewListing): { text: string; tone: Tone; rank: number } {
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { timeZone: "Africa/Accra", day: "numeric", month: "short" });
 const kb = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
-export default function ListingReview({ listings, outcomes }: { listings: ReviewListing[]; outcomes: ReportOutcome[] }) {
+export default function ListingReview({
+  listings,
+  outcomes,
+  title = "Listing review",
+  empty = "Nothing of yours is on Discover yet. Products with a photo and a price on your live Shop are listed for free.",
+}: {
+  listings: ReviewListing[];
+  outcomes: ReportOutcome[];
+  /** Growth's Visibility (Growth spec v1.0, 11) passes only the listings
+   *  that need something, under its own heading. */
+  title?: string;
+  empty?: string;
+}) {
   const router = useRouter();
   const sorted = [...listings].sort((a, b) => state(a).rank - state(b).rank);
   const [selected, setSelected] = useState<string | null>(sorted[0]?.id ?? null);
@@ -107,9 +119,9 @@ export default function ListingReview({ listings, outcomes }: { listings: Review
     <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
       <div className="flex min-w-0 flex-col gap-4">
         <section className="overflow-hidden rounded-[20px] border border-line-brand bg-white">
-          <h2 className="px-[18px] pb-2 pt-4 font-heading text-base font-bold text-ink-heading">Listing review</h2>
+          <h2 className="px-[18px] pb-2 pt-4 font-heading text-base font-bold text-ink-heading">{title}</h2>
           {sorted.length === 0 ? (
-            <p className="px-[18px] pb-4 text-[13.5px] text-neutral-600">Nothing of yours is on Discover yet. Products with a photo and a price on your live Shop are listed for free.</p>
+            <p className="px-[18px] pb-4 text-[13.5px] text-neutral-600">{empty}</p>
           ) : (
             sorted.map((x) => {
               const st = state(x);

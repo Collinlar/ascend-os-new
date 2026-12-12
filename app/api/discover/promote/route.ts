@@ -91,7 +91,9 @@ async function handlePOST(request: NextRequest) {
       const denied = deniedByDatabase(error);
       if (denied) return denied;
       const said: Array<[RegExp, string, number]> = [
-        [/insufficient_balance/, "Your Ascend Balance does not cover one day of that budget. Top up, or choose a smaller daily budget.", 422],
+        // 0204: the whole budget has to be within the available Balance,
+        // the figure Billing shows, after what other campaigns hold.
+        [/insufficient_balance/, "Your available Balance does not cover this campaign's full budget. Top up, or choose a smaller budget.", 422],
         [/listing_not_eligible/, "This listing is not showing on Discover right now, so it cannot be promoted yet.", 409],
         [/listing_not_found/, "Choose what to promote.", 422],
         [/kind_mismatch/, "That does not match the kind of boost. Pick the product, service or shop again.", 422],
@@ -112,41 +114,12 @@ async function handlePOST(request: NextRequest) {
     return NextResponse.json({ campaignId: (data as { campaign_id: string }).campaign_id, most: (data as { most: number }).most });
   }
 
+  // The old one-step start (0026) skipped review and checked only the
+  // Balance total. Nothing in Ascend calls it since Create campaign
+  // (round 3, P2); it is closed so a campaign cannot bypass review or the
+  // available-Balance check (Growth spec v1.0, 7.2 and 8.2).
   if (body.action === "start_campaign") {
-    if (!body.listingId || !(Number(body.budget) > 0)) {
-      return NextResponse.json(
-        { error: "Choose what to promote and how much to spend." },
-        { status: 422 }
-      );
-    }
-
-    const { data, error } = await db.rpc("start_campaign", {
-      p: {
-        listing_id: body.listingId,
-        budget: body.budget,
-        created_by: membership.id,
-      },
-    });
-
-    if (error) {
-      if (/insufficient_balance/.test(error.message)) {
-        return NextResponse.json(
-          { error: "Your Ascend Balance does not cover that budget. Top up first." },
-          { status: 422 }
-        );
-      }
-      if (/listing_not_eligible/.test(error.message)) {
-        return NextResponse.json(
-          { error: "This listing cannot be promoted while it is under review." },
-          { status: 409 }
-        );
-      }
-      return NextResponse.json(
-        { error: "We could not start that campaign. Tap again in a moment." },
-        { status: 500 }
-      );
-    }
-    return NextResponse.json({ campaignId: data.campaign_id });
+    return NextResponse.json({ error: "Campaigns now start from Create campaign in Growth, with Ascend's review." }, { status: 410 });
   }
 
   if (body.action === "pause_campaign") {
@@ -189,6 +162,17 @@ async function handlePOST(request: NextRequest) {
     const today = new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Accra" });
     if (campaign.ends_at && (campaign.ends_at as string) < today) {
       return NextResponse.json({ error: "This campaign has ended. Start a new one instead." }, { status: 409 });
+    }
+    // A paused campaign holds nothing (balance_pots counts running and
+    // submitted ones); resuming holds what it may still spend again, so that
+    // has to be available, as for a new campaign (Growth spec v1.0, 9.2).
+    const { data: pots } = await db.rpc("balance_pots", { p_business: membership.business_id });
+    const left = Number(campaign.budget) - Number(campaign.spent);
+    if (pots && Number((pots as { available?: number }).available ?? 0) < left) {
+      return NextResponse.json(
+        { error: `Resuming needs GHS ${left.toFixed(2)} available in your Balance for what this campaign may still spend. Top up in Billing, then resume it.` },
+        { status: 422 }
+      );
     }
     await db.from("discover_campaign").update({ status: "running" }).eq("id", campaign.id).eq("status", "paused");
     return NextResponse.json({ resumed: true });

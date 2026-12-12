@@ -24,17 +24,13 @@ export interface ModuleTab {
 }
 
 export const MODULES = {
-  promotions: {
-    kicker: "Ascend Promotions",
-    title: "Promote with Ascend",
-    icon: "target",
-    tagline: "Reach people looking for what you sell on Ascend Discover. Paid from your Ascend Balance, never your sales.",
-  },
+  // Growth (Growth, Promotions & Discover Experience spec v1.0, 4.1): one
+  // workspace for getting more business. Promotions are one way it helps.
   growth: {
-    kicker: "Ascend Growth",
-    title: "Get more customers",
+    kicker: "Ascend",
+    title: "Growth",
     icon: "target",
-    tagline: "Reach new customers and bring existing ones back.",
+    tagline: "Reach more customers. Bring them back.",
   },
   automation: {
     kicker: "Ascend Automation",
@@ -222,13 +218,14 @@ export function shopTabs(capabilities: Set<string>, current: "/shop" | "/orders"
   return tabs.filter((t) => t.shown).map(({ label, href }) => ({ label, href, current: href === current }));
 }
 
-/** Promotions (round 3): the overview, each campaign's results, and the Balance. */
-export function promotionsTabs(current: "/promote" | "/promote/new" | "/promote/review" | "/promote/balance"): ModuleTab[] {
+/** Growth (Growth spec v1.0, 4.1): three tabs. Creating a campaign is the
+ *  page's primary action, not a tab; the Balance lives in Billing. A page
+ *  that is not a tab (a campaign, Create campaign) underlines its parent. */
+export function growthTabs(current: "/growth" | "/growth/campaigns" | "/growth/visibility" | null): ModuleTab[] {
   return [
-    { label: "Overview", href: "/promote" },
-    { label: "New campaign", href: "/promote/new" },
-    { label: "Review and reports", href: "/promote/review" },
-    { label: "Ascend Balance", href: "/promote/balance" },
+    { label: "Overview", href: "/growth" },
+    { label: "Campaigns", href: "/growth/campaigns" },
+    { label: "Visibility", href: "/growth/visibility" },
   ].map((t) => ({ ...t, current: t.href === current }));
 }
 

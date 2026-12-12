@@ -79,7 +79,7 @@ export const SERVICES: Service[] = [
     detail: "Promote a product or service on Discover. Always labelled Sponsored.",
     skus: [], priceText: "A daily budget you set", how: "From your Balance",
     includes: ["Pick a product, a daily budget and how long it runs", "Results shown honestly, with what we can and cannot measure", "Stop any time. Unused budget stays in your Balance"],
-    free: "Your Shop link and Discover listing stay free.", cta: { kind: "page", href: "/promote/new" }, ctaLabel: "Plan a campaign",
+    free: "Your Shop link and Discover listing stay free.", cta: { kind: "page", href: "/growth/campaigns/new" }, ctaLabel: "Plan a campaign",
   },
   {
     key: "customer_messages", job: "sell", icon: "send", name: "Customer Return",

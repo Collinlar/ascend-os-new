@@ -1,6 +1,8 @@
-// "Worth promoting" (round 3, P3): up to three suggestions drawn from the
-// business's own numbers. Each appears only when the numbers say so, and
-// each links straight to a campaign for that thing.
+// "Worth doing next" on the Growth overview (Growth spec v1.0, section 12;
+// round 3, P3): at most two suggestions drawn from the business's own
+// numbers, each with the evidence and the period it used. Each appears only
+// when the numbers say so and the thing can be sold (a product out of stock
+// is never suggested), and each opens a campaign for that thing to review.
 
 import "server-only";
 
@@ -22,13 +24,12 @@ export async function loadSuggestions(businessId: string): Promise<Suggestion[]>
   const since30 = new Date(now - 30 * 864e5).toISOString();
   const in7 = new Date(now + 7 * 864e5).toISOString();
 
-  const [listings, campaigns, bookings, orderLines, saleLines, places, stock] = await Promise.all([
+  const [listings, campaigns, bookings, orderLines, saleLines, stock] = await Promise.all([
     db.from("discover_listing").select("id, item_id, status, item:item_id(name, kind, track_stock)").eq("business_id", businessId).eq("status", "eligible"),
     db.from("discover_campaign").select("id, listing_id, status, kind, place_ids").eq("business_id", businessId).in("status", ["running", "paused", "draft"]),
     db.from("service_booking").select("item_id").eq("business_id", businessId).gte("scheduled_start", new Date(now).toISOString()).lt("scheduled_start", in7).not("status", "in", "(cancelled,no_show)"),
     db.from("shop_order_line").select("item_id, quantity, order:order_id!inner(business_id, placed_at, status, location_id)").eq("order.business_id", businessId).gte("order.placed_at", since30).neq("order.status", "cancelled").limit(2000),
     db.from("sale_line").select("item_id, quantity, sale:sale_id!inner(business_id, occurred_at, location_id, status)").eq("sale.business_id", businessId).gte("sale.occurred_at", since30).eq("sale.status", "completed").limit(3000),
-    db.from("location").select("id, name").eq("business_id", businessId).eq("active", true),
     db.from("stock_balance").select("item_id, quantity_on_hand").eq("business_id", businessId).is("variant_id", null).limit(3000),
   ]);
 
@@ -48,10 +49,10 @@ export async function loadSuggestions(businessId: string): Promise<Suggestion[]>
     const { l, n } = services[0];
     out.push({
       key: "service",
-      title: (l.item as { name: string }).name,
-      why: `${n === 0 ? "No bookings" : `${n} booking${n === 1 ? "" : "s"}`} in the next 7 days. A Service Boost fills quiet days.`,
-      action: "Promote this service",
-      href: `/promote/new?listing=${l.id}`,
+      title: "Fill a quiet week.",
+      why: `${(l.item as { name: string }).name} has ${n === 0 ? "no bookings" : `${n} booking${n === 1 ? "" : "s"}`} in the next 7 days.`,
+      action: "Review promotion",
+      href: `/growth/campaigns/new?listing=${l.id}`,
     });
   }
 
@@ -73,34 +74,16 @@ export async function loadSuggestions(businessId: string): Promise<Suggestion[]>
     const { l, item, n, left } = products[0];
     out.push({
       key: "product",
-      title: item.name,
-      why: `Sold ${n} in the last 30 days${left !== null ? `, and ${left} are in stock` : ""}.`,
-      action: "Promote this product",
-      href: `/promote/new?listing=${l.id}`,
+      title: "Give a popular product more visibility.",
+      why: `${item.name} sold ${n} in the last 30 days${left !== null ? `, and ${left} are in stock` : ""}.`,
+      action: "Review promotion",
+      href: `/growth/campaigns/new?listing=${l.id}`,
     });
   }
 
-  // 3. The branch that sells least, when there is more than one.
-  const placeList = (places.data ?? []) as Array<{ id: string; name: string }>;
-  if (placeList.length > 1) {
-    const by = new Map(placeList.map((p) => [p.id, 0]));
-    for (const r of (orderLines.data ?? []) as unknown as Array<{ order: { location_id: string | null } }>) if (r.order?.location_id && by.has(r.order.location_id)) by.set(r.order.location_id, (by.get(r.order.location_id) ?? 0) + 1);
-    for (const r of (saleLines.data ?? []) as unknown as Array<{ sale: { location_id: string | null } }>) if (r.sale?.location_id && by.has(r.sale.location_id)) by.set(r.sale.location_id, (by.get(r.sale.location_id) ?? 0) + 1);
-    const quiet = placeList.slice().sort((a, b) => (by.get(a.id) ?? 0) - (by.get(b.id) ?? 0))[0];
-    const paused = ((campaigns.data ?? []) as Array<Record<string, unknown>>).find(
-      (c) => c.status === "paused" && c.kind === "location" && ((c.place_ids as string[] | null) ?? []).includes(quiet.id)
-    );
-    const shopListing = rows.find((l) => !l.item_id);
-    if (paused || shopListing) {
-      out.push({
-        key: "location",
-        title: `Your ${quiet.name} shop`,
-        why: `Fewest sales of your ${placeList.length} places in 30 days.${paused ? " Resume the paused Location Boost." : " A Location Boost brings walk-ins."}`,
-        action: paused ? "Resume campaign" : "Promote this branch",
-        href: paused ? `/promote/${paused.id}` : `/promote/new?listing=${shopListing!.id}`,
-        resumeCampaignId: paused ? (paused.id as string) : undefined,
-      });
-    }
-  }
+  // A branch with the fewest sales is not shown any more (Growth spec v1.0,
+  // section 12, GRX-39): low sales alone do not say promotion is the answer;
+  // stock, opening hours or incomplete records may be. Two at most, the
+  // overview shows.
   return out;
 }

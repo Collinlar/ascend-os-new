@@ -220,7 +220,7 @@ export async function loadMyServices(
       state: "active_capacity",
       chip: "Sponsored",
       tone: "info",
-      action: { label: "Plan a campaign", href: "/promote/new" },
+      action: { label: "Plan a campaign", href: "/growth/campaigns/new" },
     });
   }
 

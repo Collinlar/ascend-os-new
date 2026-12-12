@@ -1,9 +1,18 @@
 "use client";
 
-// New campaign (round 3, P2), from the design: what to promote, who should
-// see it, the daily budget and how long, how it looks on Discover, and
-// what to expect. Charged only for days it runs, never more than the daily
-// budget (decision 1). Submitted for Ascend's review.
+// Create campaign (Growth, Promotions & Discover Experience spec v1.0,
+// sections 6 and 7), from the round 3 design. Four steps, one decision at a
+// time: the goal, what to promote and who to reach, the budget, then a
+// review of exactly what will be submitted.
+//
+// - Goals are shown only when Ascend can deliver them for this business.
+// - The audience is recommended from the listing itself and can be changed.
+//   Discover cannot yet target an exact distance, so no radius is offered.
+// - The total is the headline. Charging is per click (0147): being shown is
+//   free, and it never spends more than the day's budget or the total.
+// - The whole budget has to be in the available Balance, the same figure
+//   Billing shows (0204); when it is not, the shortfall is said with ways
+//   to close it. The draft is kept while the merchant tops up.
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -19,65 +28,137 @@ export interface CampaignListing {
   photo: string | null;
   category: string | null;
   categoryLabel: string | null;
+  city?: string | null;
 }
 
+type Goal = "products" | "bookings" | "walkins";
 type Kind = "product" | "service" | "shop" | "location";
 
-const TYPES: Array<{ key: Kind | "collection" | "spotlight"; label: string; detail: string; icon: Parameters<typeof Icon>[0]["name"]; later?: string }> = [
-  { key: "product", label: "Product Boost", detail: "One product, near your shops", icon: "box" },
-  { key: "service", label: "Service Boost", detail: "Fill empty booking slots", icon: "calendar" },
-  { key: "shop", label: "Shop Boost", detail: "Your whole Shop", icon: "store" },
-  { key: "location", label: "Location Boost", detail: "One branch, walk-ins", icon: "pin" },
-  { key: "collection", label: "Collection", detail: "A group, like a bridal set", icon: "grid", later: "Ask Ascend to set up a collection for you." },
-  { key: "spotlight", label: "Spotlight", detail: "Top of Discover home, by request", icon: "target", later: "Spotlight is by request. Ask Ascend." },
+const GOALS: Array<{ key: Goal; title: string; line: string }> = [
+  { key: "products", title: "Sell more products", line: "Show a product, or your whole Shop, to people looking for it." },
+  { key: "bookings", title: "Get more bookings", line: "Show a service to people looking to book it." },
+  { key: "walkins", title: "Get more walk-in customers", line: "Show one of your places to people searching in its city." },
 ];
+const STEPS = ["Choose your goal", "Choose what to promote", "Set your budget", "Review and submit"];
 const BUDGETS = [10, 20, 50, 100];
 const LENGTHS = [7, 14, 30];
-const RADII = [3, 5, 10];
+const COST_PER_CLICK = 0.1;
+const SHOWN = 20;
+
+interface Draft {
+  goal: Goal | null;
+  listingId: string | null;
+  placeIds: string[];
+  interests: string[] | null;
+  daily: number;
+  days: number;
+  step: number;
+}
+
+/** Search words from the listing itself: its name and its category, never
+ *  something unrelated (GRX-12). The merchant can change them. */
+function suggestTerms(l: CampaignListing | null): string[] {
+  if (!l || l.kind === "shop") return l?.categoryLabel ? [l.categoryLabel.toLowerCase().slice(0, 30)] : [];
+  const name = l.name.toLowerCase().replace(/\s+/g, " ").trim().slice(0, 30);
+  return Array.from(new Set([name, l.categoryLabel?.toLowerCase().slice(0, 30)].filter((x): x is string => Boolean(x))));
+}
 
 export default function NewCampaign({
+  businessId,
   businessName,
   verified,
   listings,
   places,
-  balance,
+  available,
+  bringBack,
   initialListing,
 }: {
+  businessId: string;
   businessName: string;
   verified: boolean;
   listings: CampaignListing[];
   places: Array<{ id: string; name: string; city: string | null }>;
-  balance: number;
+  /** Spendable now, after what other campaigns hold (balance_pots). */
+  available: number;
+  /** Customer Return, when it can be delivered: it has its own flow. */
+  bringBack: { label: string; href: string; line: string } | null;
   initialListing: string | null;
 }) {
-  const first = listings.find((l) => l.id === initialListing);
-  const [kind, setKind] = useState<Kind>(first ? (first.kind === "service" ? "service" : first.kind === "shop" ? "shop" : "product") : "product");
-  const [note, setNote] = useState<string | null>(null);
-  const forKind = useMemo(
-    () => listings.filter((l) => (kind === "shop" || kind === "location" ? l.kind === "shop" : l.kind === kind)),
-    [listings, kind]
+  const goals = GOALS.filter((g) =>
+    g.key === "products" ? listings.some((l) => l.kind !== "service") : g.key === "bookings" ? listings.some((l) => l.kind === "service") : listings.some((l) => l.kind === "shop") && places.length > 0
   );
-  const [listingId, setListingId] = useState<string | null>(initialListing);
-  const listing = forKind.find((l) => l.id === listingId) ?? forKind[0] ?? null;
+  const first = listings.find((l) => l.id === initialListing) ?? null;
+  const only = goals.length === 1 && !bringBack ? goals[0].key : null;
+  const startGoal: Goal | null = first ? (first.kind === "service" ? "bookings" : "products") : only;
+
+  const [goal, setGoal] = useState<Goal | null>(startGoal);
+  const [step, setStep] = useState(startGoal ? 2 : 1);
+  const [listingId, setListingId] = useState<string | null>(first?.id ?? null);
   const [placeIds, setPlaceIds] = useState<string[]>(places.slice(0, 1).map((p) => p.id));
-  const [radius, setRadius] = useState(5);
-  const [interests, setInterests] = useState<string[]>(() =>
-    [first?.categoryLabel ?? listings[0]?.categoryLabel].filter((x): x is string => Boolean(x)).map((x) => x.toLowerCase()).slice(0, 1)
-  );
+  const [interests, setInterests] = useState<string[] | null>(null);
+  const [customize, setCustomize] = useState(false);
   const [word, setWord] = useState("");
-  const [daily, setDaily] = useState(20);
+  const [search, setSearch] = useState("");
+  const [daily, setDaily] = useState(10);
   const [days, setDays] = useState(7);
   const [estimate, setEstimate] = useState<{ reach_low: number; reach_high: number; clicks_low: number; clicks_high: number; campaigns: number } | null | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState<{ most: number } | null>(null);
+  const [done, setDone] = useState<{ id: string | null; most: number } | null>(null);
+  const draftKey = `ascend:growth-draft:${businessId}`;
 
-  const most = daily * days;
-  const coverDays = Math.floor(balance / daily);
-  const chosenPlaces = places.filter((p) => placeIds.includes(p.id));
-
-  // The estimate follows the choices, only from enough history (decision 3).
+  // A draft survives a trip to top up (spec 8.1, GRX-45). Opened from a
+  // listing, the listing wins over an older draft.
   useEffect(() => {
+    if (initialListing) return;
+    try {
+      const raw = sessionStorage.getItem(draftKey);
+      if (!raw) return;
+      const d = JSON.parse(raw) as Draft;
+      if (d.goal && goals.some((g) => g.key === d.goal)) setGoal(d.goal);
+      if (d.listingId && listings.some((l) => l.id === d.listingId)) setListingId(d.listingId);
+      const keep = (d.placeIds ?? []).filter((id) => places.some((p) => p.id === id));
+      if (keep.length) setPlaceIds(keep);
+      if (d.interests) setInterests(d.interests.slice(0, 8));
+      if (BUDGETS.includes(d.daily)) setDaily(d.daily);
+      if (LENGTHS.includes(d.days)) setDays(d.days);
+      if (d.goal && d.step >= 1 && d.step <= 4) setStep(Math.min(d.step, 3));
+    } catch {
+      /* a damaged draft is ignored */
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (done) return;
+    try {
+      sessionStorage.setItem(draftKey, JSON.stringify({ goal, listingId, placeIds, interests, daily, days, step } satisfies Draft));
+    } catch {
+      /* storage may be full or blocked; the form still works */
+    }
+  }, [draftKey, goal, listingId, placeIds, interests, daily, days, step, done]);
+
+  const forGoal = useMemo(
+    () => listings.filter((l) => (goal === "bookings" ? l.kind === "service" : goal === "walkins" ? l.kind === "shop" : l.kind !== "service")).sort((a, b) => (a.kind === "shop" ? -1 : b.kind === "shop" ? 1 : a.name.localeCompare(b.name))),
+    [listings, goal]
+  );
+  const listing = forGoal.find((l) => l.id === listingId) ?? (goal === "walkins" ? forGoal[0] ?? null : null);
+  const kind: Kind = goal === "walkins" ? "location" : goal === "bookings" ? "service" : listing?.kind === "shop" ? "shop" : "product";
+  const terms = interests ?? suggestTerms(listing);
+  const chosenPlaces = places.filter((p) => placeIds.includes(p.id));
+  const cities = Array.from(new Set(chosenPlaces.map((p) => p.city).filter((c): c is string => Boolean(c))));
+  const where = cities.length ? cities.join(" or ") : "your places' cities";
+  const most = daily * days;
+  const short = Math.max(0, Math.round((most - available) * 100) / 100);
+  // The largest budget that fits what is available, to offer instead.
+  const fits = BUDGETS.flatMap((d) => LENGTHS.map((n) => ({ d, n, total: d * n })))
+    .filter((x) => x.total <= available)
+    .sort((a, b) => b.total - a.total || a.n - b.n)[0];
+
+  const q = search.trim().toLowerCase();
+  const matches = q ? forGoal.filter((l) => l.name.toLowerCase().includes(q)) : forGoal;
+
+  useEffect(() => {
+    if (step < 3) return;
     let live = true;
     setEstimate(undefined);
     const t = setTimeout(async () => {
@@ -97,29 +178,30 @@ export default function NewCampaign({
       live = false;
       clearTimeout(t);
     };
-  }, [listing?.category, daily, days]);
+  }, [step, listing?.category, daily, days]);
 
-  function pickType(t: (typeof TYPES)[number]) {
-    if (t.later) {
-      setNote(t.later);
-      return;
+  function chooseGoal(g: Goal) {
+    if (g !== goal) {
+      setListingId(null);
+      setInterests(null);
+      if (g === "walkins") setPlaceIds((prev) => prev.slice(0, 1));
     }
-    setNote(null);
-    setKind(t.key as Kind);
-    setListingId(null);
-    if (t.key === "location") setPlaceIds((prev) => prev.slice(0, 1));
+    setGoal(g);
+    setStep(2);
   }
-
+  function chooseListing(id: string) {
+    if (id !== listingId) setInterests(null);
+    setListingId(id);
+  }
   function togglePlace(id: string) {
     if (kind === "location") return setPlaceIds([id]);
     setPlaceIds((prev) => (prev.includes(id) ? (prev.length > 1 ? prev.filter((x) => x !== id) : prev) : [...prev, id]));
   }
-
   function addWord() {
     const w = word.trim().toLowerCase().slice(0, 30);
-    if (!w || interests.includes(w) || interests.length >= 8) return setWord("");
-    setInterests([...interests, w]);
     setWord("");
+    if (!w || terms.includes(w) || terms.length >= 8) return;
+    setInterests([...terms, w]);
   }
 
   async function submit() {
@@ -130,14 +212,19 @@ export default function NewCampaign({
       const res = await fetch("/api/discover/promote", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "create_campaign", listingId: listing.id, kind, dailyBudget: daily, days, placeIds, radiusKm: radius, interests }),
+        body: JSON.stringify({ action: "create_campaign", listingId: listing.id, kind, dailyBudget: daily, days, placeIds, radiusKm: 5, interests: terms }),
       });
       const out = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(out.error ?? "That did not go through. Tap again.");
+        setError(out.error ?? "That did not go through. Tap Submit for review again.");
         return;
       }
-      setDone({ most: Number(out.most ?? most) });
+      try {
+        sessionStorage.removeItem(draftKey);
+      } catch {
+        /* nothing to clear */
+      }
+      setDone({ id: (out.campaignId as string) ?? null, most: Number(out.most ?? most) });
     } catch {
       setError("We could not reach Ascend just now. Check your connection and tap again.");
     } finally {
@@ -147,240 +234,409 @@ export default function NewCampaign({
 
   if (done) {
     return (
-      <div className="mx-auto flex max-w-xl flex-col items-center gap-3 rounded-[20px] border border-line-brand bg-white px-6 py-8 text-center">
-        <span className="flex h-14 w-14 items-center justify-center rounded-full bg-teal-50 text-teal-800">
-          <Icon name="clock" size={26} />
+      <div className="flex max-w-xl flex-col gap-3 rounded-[20px] border border-line-brand bg-white px-6 py-7">
+        <span className="flex h-12 w-12 items-center justify-center rounded-full bg-teal-50 text-teal-800">
+          <Icon name="clock" size={24} />
         </span>
-        <h2 className="font-heading text-xl font-extrabold text-ink-heading">Submitted for review</h2>
+        <h2 className="font-heading text-[22px] font-extrabold text-ink-heading">Submitted for review</h2>
         <p className="text-[14px] leading-relaxed text-neutral-700">
-          Ascend checks it against Discover rules. It goes live as soon as it passes, and you only pay for the days it runs.
+          Ascend checks it against Discover rules before it runs. Nothing is charged until it is approved and someone clicks. Your available Balance holds {formatGHS(done.most)} for it meanwhile.
         </p>
-        <div className="mt-2 w-full rounded-[14px] bg-neutral-50 px-4 py-3 text-left text-[13.5px]">
-          <p className="flex justify-between gap-3">
-            <span className="text-neutral-600">Campaign</span>
-            <span className="text-right font-semibold text-ink">
-              {listing?.name} · {TYPES.find((t) => t.key === kind)?.label}
-            </span>
-          </p>
-          <p className="mt-1 flex justify-between gap-3">
-            <span className="text-neutral-600">Budget</span>
-            <span className="num text-right font-semibold text-ink">
-              {formatGHS(daily)} a day for {days} days
-            </span>
-          </p>
-          <p className="mt-1 flex justify-between gap-3">
-            <span className="text-neutral-600">Charged only once live</span>
-            <span className="num text-right font-semibold text-ink">Up to {formatGHS(done.most)}</span>
-          </p>
-        </div>
-        <div className="mt-2 flex flex-wrap justify-center gap-2">
-          <Link href="/promote" className={primaryAction}>
-            Back to Promotions
+        <div className="flex flex-wrap gap-2 pt-1">
+          <Link href={done.id ? `/growth/campaigns/${done.id}` : "/growth/campaigns"} className={primaryAction}>
+            See my campaign
           </Link>
-          <button type="button" onClick={() => setDone(null)} className={secondaryAction}>
-            Create another
-          </button>
+          <Link href="/growth" className={secondaryAction}>
+            Back to Growth
+          </Link>
         </div>
       </div>
     );
   }
 
-  return (
-    <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
-      <div className="flex min-w-0 flex-col gap-3.5">
-        <Card>
-          <H2>What do you want to promote?</H2>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {TYPES.map((t) => (
-              <button
-                key={t.key}
-                type="button"
-                onClick={() => pickType(t)}
-                aria-pressed={kind === t.key}
-                className={`tap flex flex-col items-start gap-1 rounded-[14px] border-[1.5px] p-3 text-left ${
-                  kind === t.key ? "border-teal-700 bg-teal-50" : "border-neutral-200 bg-white hover:border-teal-brand"
-                } ${t.later ? "opacity-70" : ""}`}
-              >
-                <span className="text-teal-800">
-                  <Icon name={t.icon} size={18} />
-                </span>
-                <span className="text-[13.5px] font-bold text-ink">{t.label}</span>
-                <span className="text-xs text-neutral-600">{t.later ? "Ask Ascend" : t.detail}</span>
-              </button>
-            ))}
-          </div>
-          {note && <p className="rounded-control bg-gold-100 px-3 py-2 text-[13px] font-semibold text-gold-700">{note}</p>}
-          {forKind.length === 0 ? (
-            <p className="text-[13px] text-neutral-600">
-              {kind === "service"
-                ? "None of your services is showing on Discover yet. A service with a price on your booking page is listed for free."
-                : kind === "product"
-                  ? "None of your products is showing on Discover yet. A product with a photo and a price on your live Shop is listed for free."
-                  : "Your shop is not showing on Discover yet."}
-            </p>
-          ) : (
-            <label className="flex flex-col gap-1.5">
-              <span className="text-[12.5px] font-semibold text-neutral-700">{kind === "shop" || kind === "location" ? "Your listing" : kind === "service" ? "Which service" : "Which product"}</span>
-              <select
-                value={listing?.id ?? ""}
-                onChange={(e) => setListingId(e.target.value)}
-                className="min-h-[44px] w-full rounded-control border border-neutral-200 bg-white px-3 text-base text-ink focus:border-teal focus:outline-none sm:text-[13.5px]"
-              >
-                {forKind.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {l.name}
-                    {l.price !== null ? ` · ${formatGHS(l.price)}` : ""}
-                  </option>
-                ))}
-              </select>
-            </label>
+  if (goals.length === 0) {
+    return (
+      <div className="flex max-w-xl flex-col gap-3 rounded-[20px] border border-line-brand bg-white px-6 py-7">
+        <h2 className="font-heading text-[20px] font-extrabold text-ink-heading">Nothing of yours is visible on Discover yet.</h2>
+        <p className="text-[14px] leading-relaxed text-neutral-700">
+          A campaign promotes something customers can already find. Products with a photo and a price on your live Shop, and services with a price on your booking page, are listed for free.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/growth/visibility" className={primaryAction}>
+            Open Visibility
+          </Link>
+          {bringBack && (
+            <Link href={bringBack.href} className={secondaryAction}>
+              {bringBack.label}
+            </Link>
           )}
-        </Card>
+        </div>
+      </div>
+    );
+  }
 
-        <Card>
-          <H2>Who should see it?</H2>
-          <Label>{kind === "location" ? "Which branch" : "Near which shops"}</Label>
-          <div className="flex flex-wrap gap-1.5">
-            {places.map((p) => (
-              <Chip key={p.id} on={placeIds.includes(p.id)} onClick={() => togglePlace(p.id)}>
-                {placeIds.includes(p.id) && <Icon name="check" size={14} />}
-                {p.name}
-                {p.city ? `, ${p.city}` : ""}
-              </Chip>
-            ))}
-          </div>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="mr-1 text-xs text-neutral-600">Within</span>
-            {RADII.map((r) => (
-              <Chip key={r} on={radius === r} onClick={() => setRadius(r)}>
-                {r} km
-              </Chip>
-            ))}
-          </div>
-          <Label>People looking for</Label>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {interests.map((w) => (
-              <span key={w} className="inline-flex min-h-[36px] items-center gap-1 rounded-full bg-teal-50 pl-3 pr-1 text-[13px] font-semibold text-teal-800">
-                {w}
-                <button type="button" onClick={() => setInterests(interests.filter((x) => x !== w))} aria-label={`Remove ${w}`} className="tap flex h-8 w-8 items-center justify-center rounded-full">
-                  <Icon name="close" size={13} />
+  const goalTitle = GOALS.find((g) => g.key === goal)?.title;
+
+  return (
+    <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="flex min-w-0 flex-col gap-3.5">
+        <div className="flex flex-col gap-2" aria-live="polite">
+          <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-neutral-600">
+            Step {step} of 4 · {STEPS[step - 1]}
+          </span>
+          <span className="block h-1.5 overflow-hidden rounded-full bg-neutral-100">
+            <span className="block h-full rounded-full bg-teal-brand transition-[width] duration-300" style={{ width: `${(step / 4) * 100}%` }} />
+          </span>
+        </div>
+
+        {step === 1 && (
+          <Card>
+            <H2>What would you like to achieve?</H2>
+            <div className="flex flex-col gap-2">
+              {goals.map((g) => (
+                <button
+                  key={g.key}
+                  type="button"
+                  onClick={() => chooseGoal(g.key)}
+                  aria-pressed={goal === g.key}
+                  className={`tap flex min-h-[64px] items-center justify-between gap-3 rounded-[14px] border-[1.5px] px-4 py-3 text-left ${goal === g.key ? "border-teal-700 bg-teal-50" : "border-neutral-200 bg-white hover:border-teal-brand"}`}
+                >
+                  <span className="flex flex-col gap-0.5">
+                    <span className="text-[15px] font-bold text-ink">{g.title}</span>
+                    <span className="text-[13px] text-neutral-600">{g.line}</span>
+                  </span>
+                  <Icon name="chev" size={16} />
                 </button>
-              </span>
-            ))}
-            {interests.length < 8 && (
-              <span className="flex items-center gap-1">
-                <input
-                  value={word}
-                  onChange={(e) => setWord(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      addWord();
-                    }
-                  }}
-                  maxLength={30}
-                  placeholder="braids, natural hair"
-                  aria-label="Something people look for"
-                  className="min-h-[36px] w-[150px] rounded-full border border-neutral-200 px-3 text-base text-ink placeholder:text-neutral-500 focus:border-teal focus:outline-none sm:text-[13px]"
-                />
-                <button type="button" onClick={addWord} className="tap inline-flex min-h-[36px] items-center gap-1 rounded-full px-2 text-[13px] font-semibold text-teal-700">
-                  <Icon name="plus" size={14} />
-                  Add
+              ))}
+              {bringBack && (
+                <Link href={bringBack.href} className="tap flex min-h-[64px] items-center justify-between gap-3 rounded-[14px] border-[1.5px] border-neutral-200 bg-white px-4 py-3 hover:border-teal-brand">
+                  <span className="flex flex-col gap-0.5">
+                    <span className="text-[15px] font-bold text-ink">Bring previous customers back</span>
+                    <span className="text-[13px] text-neutral-600">{bringBack.line}</span>
+                  </span>
+                  <Icon name="chev" size={16} />
+                </Link>
+              )}
+            </div>
+          </Card>
+        )}
+
+        {step === 2 && goal && (
+          <>
+            <Card>
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <H2>{goal === "walkins" ? "Which place?" : "What would you like to promote?"}</H2>
+                {(goals.length > 1 || bringBack) && (
+                  <button type="button" onClick={() => setStep(1)} className="tap min-h-[44px] text-[13px] font-semibold text-teal-700">
+                    Goal: {goalTitle}. Change it
+                  </button>
+                )}
+              </div>
+              {goal === "walkins" ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {places.map((p) => (
+                    <Chip key={p.id} on={placeIds.includes(p.id)} onClick={() => setPlaceIds([p.id])}>
+                      {placeIds.includes(p.id) && <Icon name="check" size={14} />}
+                      {p.name}
+                      {p.city ? `, ${p.city}` : ""}
+                    </Chip>
+                  ))}
+                </div>
+              ) : (
+                <>
+                  {forGoal.length > 8 && (
+                    <label className="flex flex-col gap-1">
+                      <span className="sr-only">Find what to promote</span>
+                      <input
+                        value={search}
+                        onChange={(e) => setSearch(e.target.value)}
+                        placeholder={goal === "bookings" ? "Which service?" : "Which product?"}
+                        className="min-h-[44px] w-full rounded-control border-[1.5px] border-line-brand bg-white px-3 text-base text-ink placeholder:text-neutral-500 focus:border-teal focus:outline-none"
+                      />
+                    </label>
+                  )}
+                  <div role="radiogroup" aria-label="What to promote" className="flex flex-col overflow-hidden rounded-[14px] border border-neutral-100">
+                    {matches.slice(0, SHOWN).map((l) => (
+                      <button
+                        key={l.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={listing?.id === l.id}
+                        onClick={() => chooseListing(l.id)}
+                        className={`tap flex min-h-[56px] items-center gap-3 border-t border-neutral-100 px-3 py-2 text-left first:border-t-0 ${listing?.id === l.id ? "bg-teal-50" : "bg-white hover:bg-neutral-50"}`}
+                      >
+                        <Thumb photo={l.photo} name={l.name} size={40} />
+                        <span className="flex min-w-0 flex-1 flex-col">
+                          <span className="text-[14px] font-semibold text-ink">{l.name}</span>
+                          <span className="text-xs text-neutral-600">{l.kind === "shop" ? "Everything on your Shop" : [l.price !== null ? formatGHS(l.price) : null, l.categoryLabel].filter(Boolean).join(" · ")}</span>
+                        </span>
+                        {listing?.id === l.id && <Icon name="check" size={16} />}
+                      </button>
+                    ))}
+                    {matches.length === 0 && <p className="px-3 py-3 text-[13px] text-neutral-600">Nothing visible on Discover matches that.</p>}
+                  </div>
+                  {matches.length > SHOWN && <Hint>Showing {SHOWN} of {matches.length}. Type part of a name to find the rest.</Hint>}
+                  <Hint>
+                    Only what is visible on Discover can be promoted. Something missing? <Link href="/growth/visibility" className="font-semibold text-teal-700 underline">Check Visibility</Link>.
+                  </Hint>
+                </>
+              )}
+            </Card>
+
+            {listing && (
+              <Card>
+                <H2>Who would you like to reach?</H2>
+                <div className="flex flex-col gap-1 rounded-[14px] bg-teal-50 px-4 py-3">
+                  <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-teal-800">Recommended audience</span>
+                  <span className="text-[14.5px] font-semibold text-ink">
+                    People searching Discover in {where}
+                    {terms.length ? ` for ${terms.slice(0, 3).join(", ")}${terms.length > 3 ? ` and ${terms.length - 3} more` : ""}` : ""}.
+                  </span>
+                  <span className="text-[12.5px] leading-relaxed text-neutral-700">
+                    Taken from {kind === "location" || kind === "shop" ? "your Shop" : listing.name} and {kind === "location" ? "the place you chose" : "where your places are"}. Discover does not know exactly where each customer is yet, so it shows to people searching in those cities, not by distance.
+                  </span>
+                </div>
+                <button type="button" onClick={() => setCustomize((v) => !v)} aria-expanded={customize} className="tap min-h-[44px] self-start text-[13.5px] font-semibold text-teal-700">
+                  {customize ? "Hide audience settings" : "Customize audience"}
                 </button>
-              </span>
+                {customize && (
+                  <div className="flex flex-col gap-3">
+                    {kind !== "location" && places.length > 1 && (
+                      <>
+                        <Label>Near which of your places</Label>
+                        <div className="flex flex-wrap gap-1.5">
+                          {places.map((p) => (
+                            <Chip key={p.id} on={placeIds.includes(p.id)} onClick={() => togglePlace(p.id)}>
+                              {placeIds.includes(p.id) && <Icon name="check" size={14} />}
+                              {p.name}
+                              {p.city ? `, ${p.city}` : ""}
+                            </Chip>
+                          ))}
+                        </div>
+                      </>
+                    )}
+                    <Label>What people search for</Label>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {terms.map((w) => (
+                        <span key={w} className="inline-flex min-h-[40px] items-center gap-1 rounded-full bg-teal-50 pl-3 pr-1 text-[13px] font-semibold text-teal-800">
+                          {w}
+                          <button type="button" onClick={() => setInterests(terms.filter((x) => x !== w))} aria-label={`Remove ${w}`} className="tap flex h-9 w-9 items-center justify-center rounded-full">
+                            <Icon name="close" size={13} />
+                          </button>
+                        </span>
+                      ))}
+                      {terms.length < 8 && (
+                        <span className="flex items-center gap-1">
+                          <input
+                            value={word}
+                            onChange={(e) => setWord(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") {
+                                e.preventDefault();
+                                addWord();
+                              }
+                            }}
+                            maxLength={30}
+                            placeholder="What else do they search?"
+                            aria-label="Another word people search for"
+                            className="min-h-[44px] w-[190px] rounded-full border border-neutral-200 px-3 text-base text-ink placeholder:text-neutral-500 focus:border-teal focus:outline-none"
+                          />
+                          <button type="button" onClick={addWord} className="tap inline-flex min-h-[44px] items-center gap-1 rounded-full px-2 text-[13px] font-semibold text-teal-700">
+                            <Icon name="plus" size={14} />
+                            Add word
+                          </button>
+                        </span>
+                      )}
+                    </div>
+                    <Hint>Use words a customer would type for this. Ascend checks them when it reviews the campaign. We never share anyone&rsquo;s personal data with you.</Hint>
+                  </div>
+                )}
+              </Card>
             )}
-          </div>
-          <Hint>
-            Shown when someone searches one of these words, or for {listing?.name ?? "it"} itself. We never share anyone&rsquo;s personal data with you. Until Discover knows where a customer is, it shows to people searching in {chosenPlaces.map((p) => p.city).filter(Boolean).join(" or ") || "your shops' cities"}.
-          </Hint>
-        </Card>
+          </>
+        )}
 
-        <Card>
-          <H2>Budget and dates</H2>
-          <Label>Daily budget</Label>
-          <div className="flex flex-wrap gap-1.5">
-            {BUDGETS.map((b) => (
-              <Chip key={b} on={daily === b} onClick={() => setDaily(b)}>
-                GHS {b}
-              </Chip>
-            ))}
-          </div>
-          <Label>How long</Label>
-          <div className="flex flex-wrap gap-1.5">
-            {LENGTHS.map((d) => (
-              <Chip key={d} on={days === d} onClick={() => setDays(d)}>
-                {d} days
-              </Chip>
-            ))}
-          </div>
-          <Hint>Starts after review, usually within a few hours. You only pay for days it runs, never more than the daily budget. Pause any time.</Hint>
-        </Card>
+        {step === 3 && (
+          <Card>
+            <H2>How much would you like to spend?</H2>
+            <Label>A day, at most</Label>
+            <div className="flex flex-wrap gap-1.5">
+              {BUDGETS.map((b) => (
+                <Chip key={b} on={daily === b} onClick={() => setDaily(b)}>
+                  {formatGHS(b)}
+                </Chip>
+              ))}
+            </div>
+            <Label>For how long</Label>
+            <div className="flex flex-wrap gap-1.5">
+              {LENGTHS.map((d) => (
+                <Chip key={d} on={days === d} onClick={() => setDays(d)}>
+                  {d} days
+                </Chip>
+              ))}
+            </div>
+            <div className="flex flex-col gap-1 border-t border-neutral-100 pt-3">
+              <span className="text-[13px] text-neutral-600">Maximum campaign budget</span>
+              <span className="num font-heading text-[34px] font-extrabold leading-none text-ink-heading">{formatGHS(most)}</span>
+              <span className="text-[13px] text-neutral-700">
+                {formatGHS(daily)} a day for {days} days
+              </span>
+            </div>
+            <p className="text-[13px] leading-relaxed text-neutral-700">
+              You pay {formatGHS(COST_PER_CLICK)} each time someone clicks your listing. Being shown is free. It never spends more than {formatGHS(daily)} in a day or {formatGHS(most)} in all, and it can spend less.
+            </p>
+            <Funding available={available} most={most} short={short} fits={fits} onFit={(d, n) => { setDaily(d); setDays(n); }} />
+          </Card>
+        )}
+
+        {step === 4 && listing && (
+          <Card>
+            <H2>Review your campaign</H2>
+            <div className="flex flex-col gap-1.5">
+              <Row k="Goal" v={goalTitle ?? ""} />
+              <Row k="Promoting" v={kind === "location" ? `${chosenPlaces[0]?.name ?? "Your place"}, through your Shop listing` : listing.name} />
+              <Row k="Who sees it" v={`People searching in ${where}`} />
+              {terms.length > 0 && <Row k="Search words" v={terms.join(", ")} />}
+              <Row k="Where" v="Ascend Discover, marked Sponsored" />
+              <Row k="When" v={`${days} days from the day Ascend approves it`} />
+              <Row k="How you pay" v={`${formatGHS(COST_PER_CLICK)} a click, up to ${formatGHS(daily)} a day`} />
+              <Row k="Maximum campaign budget" v={formatGHS(most)} strong />
+              <Row k="Paid from" v={`Ascend Balance, ${formatGHS(available)} available`} />
+              <Row k="Likely reach" v={estimate === undefined ? "Working out the range..." : estimate ? `${estimate.reach_low.toLocaleString("en-GH")} to ${estimate.reach_high.toLocaleString("en-GH")} impressions` : "Not enough history to estimate yet"} />
+            </div>
+            <Hint>
+              {estimate
+                ? `A range from ${estimate.campaigns} similar campaigns in the last 60 days, not a promise.`
+                : "Ascend shows a range once there have been enough similar campaigns to base one on."}{" "}
+              You can pause it at any time. What it does not spend stays in your Balance.
+            </Hint>
+            <p className="rounded-control bg-neutral-50 px-3 py-2.5 text-[13px] font-semibold text-ink">Your campaign will not exceed the approved budget. Sales are not guaranteed.</p>
+            {short > 0 && <Funding available={available} most={most} short={short} fits={fits} onFit={(d, n) => { setDaily(d); setDays(n); }} />}
+            {error && (
+              <p role="alert" className="rounded-control bg-danger-tint px-3 py-2 text-[13px] font-semibold text-danger-ink">
+                {error}
+              </p>
+            )}
+          </Card>
+        )}
+
+        <div className="flex flex-wrap items-center gap-2">
+          {step > 1 && !(step === 2 && only && !first) && (
+            <button type="button" onClick={() => setStep(step - 1)} className={secondaryAction}>
+              Back
+            </button>
+          )}
+          {step === 2 && (
+            <button type="button" disabled={!listing || placeIds.length === 0} onClick={() => setStep(3)} className={`${primaryAction} disabled:opacity-60`}>
+              Set the budget
+            </button>
+          )}
+          {step === 3 && (
+            <button type="button" disabled={short > 0} onClick={() => setStep(4)} className={`${primaryAction} disabled:opacity-60`}>
+              Review the campaign
+            </button>
+          )}
+          {step === 4 && (
+            <button type="button" onClick={submit} disabled={busy || !listing || short > 0} className={`${primaryAction} disabled:opacity-60`}>
+              {busy ? "Sending it to Ascend for review..." : "Submit for review"}
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="flex flex-col gap-3.5 lg:sticky lg:top-[88px]">
         <Card>
           <Label>How customers see it on Discover</Label>
-          <div className="flex gap-3 rounded-[14px] border border-neutral-100 p-3">
-            <span className="flex h-16 w-16 flex-none items-center justify-center overflow-hidden rounded-[12px] bg-teal-50 font-heading text-lg font-extrabold text-teal-800">
-              {listing?.photo ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={listing.photo} alt="" width={64} height={64} className="h-full w-full object-cover" />
-              ) : (
-                (listing?.name ?? businessName).slice(0, 1)
-              )}
-            </span>
-            <span className="flex min-w-0 flex-col gap-0.5">
-              <span className="self-start rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-bold text-neutral-700">Sponsored</span>
-              <span className="truncate text-[14px] font-bold text-ink">{kind === "shop" || kind === "location" ? businessName : listing?.name ?? "Your listing"}</span>
-              <span className="flex flex-wrap items-center gap-x-1.5 text-xs text-neutral-600">
-                {businessName}
-                {verified && <span className="font-semibold text-teal-800">· Verified</span>}
+          {listing ? (
+            <div className="flex gap-3 rounded-[14px] border border-neutral-100 p-3">
+              <Thumb photo={kind === "shop" || kind === "location" ? null : listing.photo} name={kind === "shop" || kind === "location" ? businessName : listing.name} size={64} />
+              <span className="flex min-w-0 flex-col gap-0.5">
+                <span className="self-start rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-bold text-neutral-700">Sponsored</span>
+                <span className="text-[14px] font-bold text-ink">{kind === "shop" || kind === "location" ? businessName : listing.name}</span>
+                <span className="flex flex-wrap items-center gap-x-1.5 text-xs text-neutral-600">
+                  {businessName}
+                  {verified && <span className="font-semibold text-teal-800">· Verified</span>}
+                </span>
+                <span className="text-xs text-neutral-600">
+                  {[kind === "product" || kind === "service" ? (listing.price != null ? formatGHS(listing.price) : null) : null, kind === "location" ? chosenPlaces[0]?.city : cities[0]].filter(Boolean).join(" · ")}
+                </span>
               </span>
-              <span className="text-xs text-neutral-600">
-                {listing?.price != null ? `${formatGHS(listing.price)} · ` : ""}within {radius} km
-              </span>
-            </span>
-          </div>
+            </div>
+          ) : (
+            <p className="rounded-[14px] border border-dashed border-neutral-200 px-3 py-6 text-center text-[13px] text-neutral-600">Your listing shows here once you choose it.</p>
+          )}
           <Hint>{verified ? "Your Verified badge comes from your checks, not from this campaign. " : ""}The Sponsored label is always shown.</Hint>
         </Card>
-
-        <Card>
-          <H2>What to expect</H2>
-          <Row k="People reached" v={estimate === undefined ? "Working it out..." : estimate ? `${estimate.reach_low.toLocaleString("en-GH")} to ${estimate.reach_high.toLocaleString("en-GH")}` : "Not enough history yet"} />
-          {estimate && <Row k="Clicks" v={`${estimate.clicks_low.toLocaleString("en-GH")} to ${estimate.clicks_high.toLocaleString("en-GH")}`} />}
-          <Row k="Most you will pay" v={formatGHS(most)} strong />
-          <Row k="Charged to" v={`Ascend Balance, ${formatGHS(balance)}`} />
-          {balance < most && (
-            <p className="rounded-control bg-gold-100 px-3 py-2 text-[12.5px] font-semibold text-gold-700">
-              {coverDays < 1
-                ? `Your Balance does not cover one day yet. Top up first.`
-                : `Your Balance covers ${coverDays} of ${days} days. Top up to run the full campaign, or it pauses when the Balance runs out.`}
-            </p>
-          )}
-          <Hint>
-            {estimate
-              ? `Based on ${estimate.campaigns} campaigns like this in the last 60 days. Not a guarantee.`
-              : "An estimate shows once there are at least 10 campaigns like this in the last 60 days."}
-          </Hint>
-          {error && (
-            <p role="alert" className="rounded-control bg-danger-tint px-3 py-2 text-[13px] font-semibold text-danger-ink">
-              {error}
-            </p>
-          )}
-          <button type="button" onClick={submit} disabled={busy || !listing || coverDays < 1} className={`${primaryAction} min-h-[46px] justify-center disabled:opacity-60`}>
-            {busy ? "Sending it for review..." : "Submit for review"}
-          </button>
-        </Card>
+        {step >= 3 && (
+          <Card>
+            <Row k="Maximum campaign budget" v={formatGHS(most)} strong />
+            <Row k="Available to spend" v={formatGHS(available)} />
+          </Card>
+        )}
       </div>
     </div>
   );
 }
 
+function Funding({
+  available,
+  most,
+  short,
+  fits,
+  onFit,
+}: {
+  available: number;
+  most: number;
+  short: number;
+  fits: { d: number; n: number; total: number } | undefined;
+  onFit: (daily: number, days: number) => void;
+}) {
+  if (short <= 0)
+    return (
+      <p className="flex items-start gap-2 rounded-control bg-success-tint px-3 py-2.5 text-[13px] font-semibold text-success-ink">
+        <Icon name="check" size={16} />
+        <span>
+          Your available Balance of {formatGHS(available)} covers this {formatGHS(most)} budget.
+        </span>
+      </p>
+    );
+  return (
+    <div className="flex flex-col gap-2 rounded-control bg-gold-100 px-3 py-3">
+      <p className="text-[13px] font-semibold text-gold-700">
+        Your available Balance is {formatGHS(available)}, so you are {formatGHS(short)} short of this budget. A campaign needs its whole budget available before it is submitted.
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <Link href="/billing/get/top-up" className={`${secondaryAction} min-h-[44px]`}>
+          Top up {formatGHS(Math.ceil(short))} or more
+        </Link>
+        {fits && (
+          <button type="button" onClick={() => onFit(fits.d, fits.n)} className={`${secondaryAction} min-h-[44px]`}>
+            Use {formatGHS(fits.d)} a day for {fits.n} days ({formatGHS(fits.total)})
+          </button>
+        )}
+      </div>
+      <p className="text-xs text-gold-700">This campaign is kept here while you top up.</p>
+    </div>
+  );
+}
+
+function Thumb({ photo, name, size }: { photo: string | null; name: string; size: number }) {
+  return (
+    <span className="flex flex-none items-center justify-center overflow-hidden rounded-[12px] bg-teal-50 font-heading text-lg font-extrabold text-teal-800" style={{ width: size, height: size }}>
+      {photo ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={photo} alt="" width={size} height={size} loading="lazy" className="h-full w-full object-cover" />
+      ) : (
+        name.slice(0, 1)
+      )}
+    </span>
+  );
+}
 function Card({ children }: { children: React.ReactNode }) {
   return <section className="flex flex-col gap-3 rounded-panel border border-line-brand bg-white p-4 sm:p-[18px]">{children}</section>;
 }
 function H2({ children }: { children: React.ReactNode }) {
-  return <h2 className="font-heading text-[16px] font-bold text-ink-heading">{children}</h2>;
+  return <h2 className="font-heading text-[17px] font-bold text-ink-heading">{children}</h2>;
 }
 function Label({ children }: { children: React.ReactNode }) {
   return <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-neutral-600">{children}</span>;
@@ -394,7 +650,7 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
       type="button"
       onClick={onClick}
       aria-pressed={on}
-      className={`tap inline-flex min-h-[40px] items-center gap-1.5 rounded-full border-[1.5px] px-3.5 text-[13px] font-semibold ${
+      className={`tap inline-flex min-h-[44px] items-center gap-1.5 rounded-full border-[1.5px] px-3.5 text-[13px] font-semibold ${
         on ? "border-teal-700 bg-teal-50 text-teal-800" : "border-neutral-200 bg-white text-neutral-700 hover:border-teal-brand"
       }`}
     >
@@ -404,7 +660,7 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
 }
 function Row({ k, v, strong }: { k: string; v: string; strong?: boolean }) {
   return (
-    <span className="flex justify-between gap-3 text-[13px]">
+    <span className="flex justify-between gap-3 text-[13.5px]">
       <span className="text-neutral-600">{k}</span>
       <span className={`num text-right ${strong ? "font-extrabold text-ink" : "font-semibold text-ink"}`}>{v}</span>
     </span>

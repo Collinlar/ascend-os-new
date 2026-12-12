@@ -430,6 +430,11 @@ export const PAGE_POLICY: Record<string, MemberRule> = {
   "/work/board": { capability: ["office.work", "work.core", "office.basic_order_assignment", "people.provider_assignment"] },
   "/work": { capability: ["office.work", "office.basic_attendance", "office.basic_shifts", "office.basic_order_assignment", "people.provider_assignment"] },
   "/promote": { permission: ["campaigns.send"], capability: ["discover.listing"] },
+  // Growth (Growth spec v1.0, 4.2): campaigns and visibility for whoever may
+  // start campaigns on a business with Discover; the overview also for an
+  // owner whose business is not on Discover yet, who gets the free steps.
+  "/growth/campaigns": { permission: ["campaigns.send"], capability: ["discover.listing"] },
+  "/growth/visibility": { permission: ["campaigns.send"], capability: ["discover.listing"] },
   "/readiness": { permission: ["reports.view"], capability: ["readiness.score"] },
   "/sharing": { permission: ["external_access.authorize"], capability: ["readiness.score"] },
   "/billing": { permission: ["business.settings"] },
@@ -437,7 +442,7 @@ export const PAGE_POLICY: Record<string, MemberRule> = {
   // buy for the business, never a cashier.
   "/explore": { permission: ["business.settings"] },
   "/automation": { permission: ["business.settings"] },
-  "/growth": { permission: ["business.settings"] },
+  "/growth": { permission: ["campaigns.send", "business.settings"] },
   // Reports (round 8, R1): owners, managers and accountants.
   "/reports": { permission: ["reports.view"] },
   "/reports/summaries": { permission: ["reports.view"] },

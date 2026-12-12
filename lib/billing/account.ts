@@ -147,7 +147,7 @@ export async function loadReservations(businessId: string): Promise<Reservation[
         used: fromCents(toCents(c.spent)),
         status: c.status === "running" ? "Running" : "Waiting for review",
         endsAt: (c.ends_at as string | null) ?? null,
-        href: `/promote/${c.id as string}`,
+        href: `/growth/campaigns/${c.id as string}`,
       };
     })
     .filter((r) => r.reserved > 0);
@@ -445,7 +445,7 @@ export async function loadAccountActivity(businessId: string, period: Period): P
       fromBalance: true,
       balanceAfter: fromCents(g.after),
       receiptHref: null,
-      serviceHref: g.title === "Discover promotion" ? "/promote" : g.title === "Customer messages" || g.title === "Messages that did not send" ? "/customers" : null,
+      serviceHref: g.title === "Discover promotion" ? "/growth/campaigns" : g.title === "Customer messages" || g.title === "Messages that did not send" ? "/customers" : null,
       payHref: null,
       details: [
         ["Day", longDay(g.day)],

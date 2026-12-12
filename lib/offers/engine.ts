@@ -194,7 +194,7 @@ const EVALUATORS: Record<string, Evaluator> = {
       evidence: `${live} of your listing${live === 1 ? " is" : "s are"} on Ascend Discover, with no promotion running.`,
       what: "A campaign shows them near the places you choose, always labelled Sponsored. You set the daily budget, and only days that run are charged.",
       priceNote: "Your daily budget, from your Balance",
-      action: { label: "Reach more customers", href: "/promote/new?from=T04" },
+      action: { label: "Reach more customers", href: "/growth/campaigns/new?from=T04" },
       free: { label: "Keep sharing my Shop", href: "/shop" },
       why: `your listings on Discover and your campaigns. ${HIDE}`,
     };
@@ -214,7 +214,7 @@ const EVALUATORS: Record<string, Evaluator> = {
       evidence: `${b.units.toLocaleString("en-GB")} sold on ${b.days} different days in the last 30 days, in your recorded sales${b.available !== null ? `, with ${b.available.toLocaleString("en-GB")} in stock` : ""}.`,
       what: "A Discover campaign shows it to people near the places you choose, labelled Sponsored. You set the daily budget and review it before it runs. More sales are not guaranteed.",
       priceNote: "Your daily budget, from your Balance",
-      action: { label: "Review campaign", href: `/promote/new?listing=${b.listingId}&from=T09` },
+      action: { label: "Review campaign", href: `/growth/campaigns/new?listing=${b.listingId}&from=T09` },
       free: { label: "View product performance", href: "/sales" },
       why: `your recorded sales from the last 30 days. ${HIDE}`,
     };
@@ -235,7 +235,7 @@ const EVALUATORS: Record<string, Evaluator> = {
       evidence: `${first.name}: ${first.available.toLocaleString("en-GB")} in stock, no sale recorded in 60 days. Products near their expiry date are left out.`,
       what: "A Discover campaign for it, labelled Sponsored, with a budget you set. Your stock stays with you, and Ascend takes no share of sales.",
       priceNote: "Your daily budget, from your Balance",
-      action: { label: "Review clearance campaign", href: `/promote/new?listing=${first.listingId}&from=T10` },
+      action: { label: "Review clearance campaign", href: `/growth/campaigns/new?listing=${first.listingId}&from=T10` },
       free: { label: "Review my stock and sell it myself", href: "/inventory" },
       why: `your stock and your recorded sales from the last 60 days. ${HIDE}`,
     };

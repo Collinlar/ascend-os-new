@@ -194,8 +194,8 @@ export default async function ShopHome() {
                 <span className="text-[12.5px] leading-relaxed text-neutral-700">
                   Customers nearby find you on Discover. Promoting puts you higher, marked Sponsored.
                 </span>
-                <Link href="/promote" className="tap flex min-h-[40px] items-center gap-1 self-start text-[13px] font-bold text-teal-dark">
-                  Promote your shop
+                <Link href="/growth" className="tap flex min-h-[40px] items-center gap-1 self-start text-[13px] font-bold text-teal-dark">
+                  Get your Shop seen
                   <Icon name="chev" size={15} />
                 </Link>
               </section>

@@ -121,6 +121,8 @@ const PAGE_GROUP: Record<string, string> = {
   "/automation": "team",
   "/growth": "team",
   "/promote": "growth",
+  "/growth/campaigns": "growth",
+  "/growth/visibility": "growth",
   "/readiness": "growth",
   "/sharing": "growth",
   "/customers": "customers",

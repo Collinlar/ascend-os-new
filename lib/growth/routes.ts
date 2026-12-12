@@ -1,9 +1,10 @@
 import { supabaseServer } from "@/lib/supabase";
 import { loadWinBack } from "@/lib/workflows/winback";
 
-// Grow my business (Commercial Simplification PRD 4.1, E4): one question,
-// "Who do you want to reach?", over the two campaign kinds Ascend can
-// deliver today. New customers: a Discover campaign for something already
+// The two ways to grow on the Growth overview (Growth spec v1.0, 5.1;
+// Commercial Simplification PRD 4.1, E4): "How would you like to grow?",
+// over the two campaign kinds Ascend can deliver today. They are shortcuts,
+// not packages. New customers: a Discover campaign for something already
 // listed. Existing customers: Customer Return, to regulars who agreed to
 // hear from you. A route is eligible only when Ascend can deliver it; when
 // it is not, the free step that would make it possible is shown instead,
@@ -48,9 +49,9 @@ export async function growthRoutes(businessId: string, capabilities: Set<string>
   const fresh: GrowthRoute = {
     key: "new",
     eligible: false,
-    title: "New customers",
-    line: "Show something you sell to people looking for it on Ascend Discover. You choose the budget and approve the spend.",
-    action: { label: "Choose what to promote", href: "/promote/new" },
+    title: "Reach new customers",
+    line: "Get your products, services or business in front of people looking on Ascend Discover. You set the budget and approve the spend.",
+    action: { label: "Find new customers", href: "/growth/campaigns/new" },
   };
   if (!hasDiscover) Object.assign(fresh, { why: "no_shop", prerequisite: { label: "Add your Shop", href: "/grow" } });
   else if (!permissions.has("campaigns.send")) Object.assign(fresh, { why: "cannot_send" });
@@ -65,8 +66,8 @@ export async function growthRoutes(businessId: string, capabilities: Set<string>
     const back: GrowthRoute = {
       key: "existing",
       eligible: false,
-      title: "Existing customers",
-      line: "Bring back regulars who have not bought for a while and agreed to hear from you. Nothing is sent until you approve it.",
+      title: "Bring customers back",
+      line: "Reconnect with regulars who have not bought for a while and agreed to hear from you. Nothing is sent until you approve it.",
       action: { label: "Choose who to bring back", href: "/billing/customer-return" },
     };
     if (running) Object.assign(back, { eligible: true, line: running.status === "draft" ? "Your Customer Return is paid and waits for your approval." : "Your Customer Return is running.", action: { label: running.status === "draft" ? "Review and approve it" : "Open Customer Return", href: "/billing/customer-return" } });
