@@ -13,6 +13,7 @@ import {
 } from "@/lib/reporting/home";
 import { formatGHS } from "@/lib/money";
 import { currentWorkspace } from "@/lib/nav/workspace";
+import { canSeeBalance } from "@/lib/billing/account";
 import { setupPath } from "@/lib/domains/setup";
 import SetupPath from "@/components/shell/SetupPath";
 import AttentionList, { type AttentionRow } from "@/components/shell/AttentionList";
@@ -85,7 +86,7 @@ export default async function Dashboard() {
   const hasTill = caps.has("pos.sell");
   const day = accraDate();
 
-  const [notice, path, figures, devices, expiry, review] = await Promise.all([
+  const [notice, path, figures, devices, expiry, review, seesBalance] = await Promise.all([
     // Ascend limiting the business is the first thing its owner should read
     // (Risk and Trust R5). Nothing shows below "restricted".
     riskNotice(workspace.businessId).catch(() => null),
@@ -97,6 +98,8 @@ export default async function Dashboard() {
     // Only for a business that already holds the Business Decision Review:
     // Home never sells (Reports amendment, section 7).
     personId ? reviewAttention(personId, workspace.businessId, workspace.placeFilter).catch(() => null) : Promise.resolve(null),
+    // The Ascend Balance is commercial funds: never shown to a cashier (spec BPE-A33).
+    personId ? canSeeBalance(personId, workspace.businessId) : Promise.resolve(false),
   ]);
 
   const firstName = workspace.personName.split(/\s+/)[0] || workspace.personName;
@@ -288,18 +291,23 @@ export default async function Dashboard() {
                 </section>
               )}
 
+              {(seesBalance || data.onItsWay > 0 || data.paidOutToday > 0) && (
               <section className="rounded-[20px] border border-line-brand bg-white px-[18px] py-4">
-                <div className="flex items-center justify-between gap-3">
-                  <h2 className="font-heading text-base font-bold text-ink-heading">Ascend Balance</h2>
-                  <span className="num font-heading text-lg font-extrabold text-ink-heading">{formatGHS(data.balance)}</span>
-                </div>
-                <p className={`mt-1 text-[13px] ${data.balance < 5 ? "font-semibold text-gold-700" : "text-neutral-600"}`}>
-                  {data.balance < 5
-                    ? "Running low. Top up before it stops your customer messages."
-                    : "Pays for the WhatsApp messages Ascend sends for you."}
-                </p>
+                {seesBalance && (
+                  <>
+                    <div className="flex items-center justify-between gap-3">
+                      <h2 className="font-heading text-base font-bold text-ink-heading">Ascend Balance</h2>
+                      <span className="num font-heading text-lg font-extrabold text-ink-heading">{formatGHS(data.balance)}</span>
+                    </div>
+                    <p className={`mt-1 text-[13px] ${data.balance < 5 ? "font-semibold text-gold-700" : "text-neutral-600"}`}>
+                      {data.balance < 5
+                        ? "Running low. Top up before it stops your customer messages."
+                        : "Pays for the WhatsApp messages Ascend sends for you."}
+                    </p>
+                  </>
+                )}
                 {(data.onItsWay > 0 || data.paidOutToday > 0) && (
-                  <p className="mt-2 border-t border-neutral-100 pt-2 text-[13px] text-neutral-600">
+                  <p className={`text-[13px] text-neutral-600 ${seesBalance ? "mt-2 border-t border-neutral-100 pt-2" : ""}`}>
                     {[
                       data.onItsWay > 0 ? `${formatGHS(data.onItsWay)} paid online is on its way to your account` : null,
                       data.paidOutToday > 0 ? `${formatGHS(data.paidOutToday)} reached your account today` : null,
@@ -310,6 +318,7 @@ export default async function Dashboard() {
                   </p>
                 )}
               </section>
+              )}
 
               {/* Shown to a business that has readiness, not to every one. */}
               {caps.has("readiness.score") && (

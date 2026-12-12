@@ -78,6 +78,7 @@ const ROUTE_GROUP: Record<string, string> = {
 export const CHECKED_ELSEWHERE: Record<string, string> = {
   "business/attribution": "attribute_business checks business.settings (0165)",
   billing: "every action's database function checks business.settings or external_access.authorize (0149 to 0166)",
+  "billing/balance": "the route checks business.settings",
   workflows: "save_workflow, approve_workflow, set_workflow_status, save_win_back and approve_win_back check business.settings",
   "devices/rename": "the route allows only the owner or a manager",
   "devices/close-shift": "the route allows only the owner or a manager",

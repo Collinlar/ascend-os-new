@@ -70,7 +70,7 @@ export default async function BillingPage() {
   const first = mine.active.filter((r) => r.state === "awaiting_approval" || r.state === "expiring");
   const rest = mine.active.filter((r) => r.state !== "package" && r.state !== "awaiting_approval" && r.state !== "expiring");
   const ordered = [...pkg, ...first, ...rest];
-  const own = d.balance.available;
+  const own = d.balance.ownAvailable;
 
   return (
     <ModulePage identity={MODULES.billing} tabs={billingTabs("/billing")}>

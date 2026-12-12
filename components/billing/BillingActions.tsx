@@ -244,16 +244,30 @@ export function ReportCheckout({ businessId, places }: { businessId: string; pla
   );
 }
 
-const AMOUNTS = [50, 100, 200, 500];
+// Convenience presets, not offers or a minimum (spec 7.1). The server
+// accepts GHS 20 to GHS 20,000 (request_ascend_order), so GHS 10 is left out.
+const AMOUNTS = [25, 50, 100, 200, 500];
+const cedis = (n: number) => `GHS ${n.toLocaleString("en-GB", { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 })}`;
 
-export function TopUpPicker({ businessId, online = false }: { businessId: string; online?: boolean }) {
+/**
+ * Top up Ascend Balance, screen 1 (spec 7.1): an amount, a preview of what
+ * is credited and an estimate of what is available after, then "Continue
+ * to payment", which makes the top-up order that the payment methods
+ * below then pay. Nothing is added to the Balance until Ascend confirms
+ * the money.
+ */
+export function TopUpPicker({ businessId, available }: { businessId: string; available: number | null }) {
+  const router = useRouter();
   const [amount, setAmount] = useState(100);
   const [custom, setCustom] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const value = custom ? Number(custom) : amount;
-  const bad = !Number.isFinite(value) || value < 20 || value > 20000;
+  const precise = !custom || /^\d+(\.\d{1,2})?$/.test(custom);
+  const bad = !precise || !Number.isFinite(value) || value < 20 || value > 20000;
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap gap-2" role="group" aria-label="How much">
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Suggested amounts">
         {AMOUNTS.map((a) => (
           <button
             key={a}
@@ -262,6 +276,7 @@ export function TopUpPicker({ businessId, online = false }: { businessId: string
             onClick={() => {
               setAmount(a);
               setCustom("");
+              setError(null);
             }}
             className={`tap min-h-[44px] rounded-full border-[1.5px] px-4 text-[14px] font-bold ${!custom && amount === a ? "border-teal-700 bg-teal-50 text-teal-800" : "border-neutral-200 text-neutral-700"}`}
           >
@@ -269,27 +284,67 @@ export function TopUpPicker({ businessId, online = false }: { businessId: string
           </button>
         ))}
       </div>
-      <label className="flex flex-col gap-1 text-[13px] font-semibold text-neutral-700">
-        Or another amount, in GHS
+      <div className="flex flex-col gap-1">
+        <label htmlFor="topup-amount" className="text-[13px] font-semibold text-neutral-700">
+          Enter amount (GHS)
+        </label>
         <input
+          id="topup-amount"
           inputMode="decimal"
           value={custom}
-          onChange={(e) => setCustom(e.target.value.replace(/[^\d.]/g, ""))}
-          placeholder="How much do you want to add?"
+          onChange={(e) => {
+            setCustom(e.target.value.replace(/[^\d.]/g, ""));
+            setError(null);
+          }}
+          placeholder="How much would you like to add?"
+          aria-describedby="topup-limits"
           className="h-11 rounded-control border border-neutral-300 px-3 text-[16px] font-normal text-ink"
         />
-      </label>
-      {custom && bad && <p className="text-[13px] text-danger-ink">A top-up is between GHS 20 and GHS 20,000.</p>}
-      {!bad && (
-        <AskForIt
-          businessId={businessId}
-          topUp={value}
-          online={online}
-          returnPath="/billing/get/top-up"
-          label={online ? `Pay GHS ${value.toLocaleString("en-GB")} by MoMo or card` : `Top up GHS ${value.toLocaleString("en-GB")}`}
-        />
-      )}
-      {!bad && online && <AskForIt businessId={businessId} topUp={value} label="Pay by bank transfer instead" />}
+        <span id="topup-limits" className={`text-[12.5px] font-normal ${custom && bad ? "text-danger-ink" : "text-neutral-600"}`}>
+          {custom && !precise ? "Use cedis and pesewas only, like 75 or 75.50." : "Between GHS 20 and GHS 20,000."}
+        </span>
+      </div>
+      <dl className="flex flex-col gap-1.5 rounded-[14px] bg-neutral-50 px-4 py-3 text-[13.5px]">
+        {available !== null && (
+          <div className="flex justify-between gap-3">
+            <dt className="text-neutral-600">Available now</dt>
+            <dd className="num text-ink">{cedis(available)}</dd>
+          </div>
+        )}
+        <div className="flex justify-between gap-3">
+          <dt className="text-neutral-600">You pay</dt>
+          <dd className="num text-ink">{bad ? "Pick an amount" : cedis(value)}</dd>
+        </div>
+        <div className="flex justify-between gap-3">
+          <dt className="text-neutral-600">Added to your Balance</dt>
+          <dd className="num font-semibold text-ink">{bad ? "Pick an amount" : cedis(value)}</dd>
+        </div>
+        {available !== null && !bad && (
+          <div className="mt-1 flex justify-between gap-3 border-t border-neutral-200 pt-2">
+            <dt className="text-ink">Available after it is confirmed (estimate)</dt>
+            <dd className="num font-bold text-ink">{cedis(Math.round((available + value) * 100) / 100)}</dd>
+          </div>
+        )}
+      </dl>
+      <p className="-mt-2 text-[12.5px] text-neutral-600">No fee is added. The estimate can change if a campaign spends in the meantime. A top-up only adds money; it buys nothing by itself.</p>
+      <div className="flex flex-col gap-2">
+        <button
+          type="button"
+          disabled={busy || bad}
+          onClick={async () => {
+            setBusy(true);
+            setError(null);
+            const r = await post({ action: "request", businessId, topUp: value });
+            setBusy(false);
+            if (!r.ok) return setError((r.data.error as string) ?? "That did not go through. Tap again.");
+            router.refresh();
+          }}
+          className="tap inline-flex min-h-[48px] items-center justify-center rounded-control bg-teal-700 px-5 text-[14.5px] font-bold text-white hover:bg-teal-800 disabled:opacity-50"
+        >
+          {busy ? "Getting your payment ready..." : "Continue to payment"}
+        </button>
+        {error && <p role="alert" className="text-[13px] text-danger-ink">{error}</p>}
+      </div>
     </div>
   );
 }

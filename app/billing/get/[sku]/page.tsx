@@ -14,6 +14,8 @@ import { MODULES } from "@/lib/nav/modules";
 import { currentWorkspace } from "@/lib/nav/workspace";
 import { checkPageAccess } from "@/lib/authority/page";
 import { ascendWhatsApp, bankDetails, ghs, loadBilling, type Offer } from "@/lib/billing/load";
+import { loadBalanceSummary } from "@/lib/billing/account";
+import { ghsExact } from "@/components/commercial/Kit";
 
 export const dynamic = "force-dynamic";
 
@@ -72,7 +74,7 @@ export default async function GetPage({ params, searchParams }: { params: { sku:
   const offer = topUp ? null : d.offers.find((o) => o.sku === params.sku);
   if (!topUp && !offer) notFound();
 
-  const name = topUp ? "Top up your Ascend Balance" : (offer as Offer).name.replace(/, .*$/, "");
+  const name = topUp ? "Top up Ascend Balance" : (offer as Offer).name.replace(/, .*$/, "");
   const waiting = d.orders.find((o) => o.status === "waiting" && (topUp ? o.kind === "top_up" : o.sku === params.sku));
   const justPaid = d.orders.find((o) => o.status === "paid" && (topUp ? o.kind === "top_up" : o.sku === params.sku) && o.recordedAt && Date.now() - new Date(o.recordedAt).getTime() < 7 * 864e5);
   // Something Ascend prices for you is asked for, not bought here (S1);
@@ -80,6 +82,9 @@ export default async function GetPage({ params, searchParams }: { params: { sku:
   if (offer && offer.mode === "ask" && !waiting && !justPaid) redirect(`/billing/ask/${offer.sku}`);
   const bands = offer?.productSet ? d.offers.filter((o) => o.productSet === offer.productSet && o.mode === "buy") : [];
   const bank = bankDetails();
+  // The Balance after a top-up comes from the server, never a local sum.
+  const summary = topUp ? await loadBalanceSummary(workspace.businessId) : null;
+  const availableNow = summary && summary.ok ? summary.ownAvailable : null;
 
   // The quote, for something that can be bought here and is not already
   // waiting for a payment. Before 0154 there is no quote: the P4 way stays.
@@ -127,17 +132,25 @@ export default async function GetPage({ params, searchParams }: { params: { sku:
             <Card className={came === "failed" ? "bg-gold-light" : "bg-neutral-50"}>
               <strong className="text-[14.5px] text-ink">
                 {came === "failed"
-                  ? "That payment did not go through"
+                  ? topUp
+                    ? "Your top-up was not completed"
+                    : "That payment did not go through"
                   : came === "needs_a_person"
                     ? "Paystack took a payment we could not match to this order"
-                    : "Waiting for your payment to be confirmed"}
+                    : topUp
+                      ? "We're waiting for confirmation"
+                      : "Waiting for your payment to be confirmed"}
               </strong>
               <p className="mt-1 text-[13.5px] text-ink">
                 {came === "failed"
-                  ? "Nothing was charged. Try again, or pay by transfer."
+                  ? topUp
+                    ? "Nothing was added or charged. Try again below, or pay another way."
+                    : "Nothing was charged. Try again, or pay by transfer."
                   : came === "needs_a_person"
                     ? "Ascend checks it and switches it on, or returns it. You do not need to pay again."
-                    : "If you approved it on your phone, it switches on as soon as Paystack confirms. Refresh this page in a minute."}
+                    : topUp
+                      ? "You can check the payment status here. Refresh this page in a minute. Do not pay again."
+                      : "If you approved it on your phone, it switches on as soon as Paystack confirms. Refresh this page in a minute."}
               </p>
             </Card>
           )}
@@ -145,7 +158,7 @@ export default async function GetPage({ params, searchParams }: { params: { sku:
             <Card className="border-success-ink/30 bg-success-tint">
               <strong className="font-heading text-[17px] text-success-ink">
                 {topUp
-                  ? `${ghs(justPaid.amount)} is in your Balance`
+                  ? `${ghsExact(justPaid.amount)} added to your Ascend Balance`
                   : justPaid.deliveryStatus === "awaiting_approval"
                     ? `${name} is paid, and waits for your approval`
                     : justPaid.deliveryStatus === "preparing"
@@ -159,8 +172,18 @@ export default async function GetPage({ params, searchParams }: { params: { sku:
                     ? "Paid"
                     : "Ascend recorded your payment"}{" "}
                 on {day(justPaid.recordedAt as string)}. Receipt {justPaid.reference}.{" "}
-                <Link href={`/billing/receipt/${justPaid.id}`} className="font-semibold text-teal-700 underline-offset-2 hover:underline">Open the receipt</Link>
+                <Link href={`/billing/receipt/${justPaid.id}`} className="font-semibold text-teal-700 underline-offset-2 hover:underline">{topUp ? "View receipt" : "Open the receipt"}</Link>
               </p>
+              {topUp && availableNow !== null && (
+                <p className="mt-2 text-[13.5px] text-ink">
+                  Available to spend now: <strong className="num">{ghsExact(availableNow)}</strong>
+                </p>
+              )}
+              {topUp && (
+                <Link href="/billing/payments" className="tap mt-2 inline-flex min-h-[44px] items-center font-bold text-teal-700 hover:text-teal-800">
+                  Done
+                </Link>
+              )}
               {!topUp && justPaid.deliveryStatus === "awaiting_approval" && (
                 <div className="mt-3 max-w-[320px]">
                   <p className="mb-2 text-[13px] text-ink">Nothing runs until you approve it.</p>
@@ -179,7 +202,7 @@ export default async function GetPage({ params, searchParams }: { params: { sku:
           <Card>
             <h2 className="font-heading text-[18px] font-bold text-ink-heading">{name}</h2>
             <p className="mt-1 text-[13.5px] text-neutral-600">
-              {topUp ? "Pays for Ascend services: promotion, passes and packs. Your sales and settlements are never touched." : offer?.blurb}
+              {topUp ? "Add money to use for Ascend services. Your sales and settlements are never touched." : offer?.blurb}
             </p>
             {offer?.active && (
               <p className="mt-2 text-[13.5px] font-semibold text-success-ink">
@@ -209,9 +232,9 @@ export default async function GetPage({ params, searchParams }: { params: { sku:
           {topUp ? (
             !waiting && (
               <Card>
-                <h2 className="font-heading text-base font-bold text-ink-heading">How much</h2>
+                <h2 className="font-heading text-base font-bold text-ink-heading">How much would you like to add?</h2>
                 <div className="mt-3">
-                  <TopUpPicker businessId={workspace.businessId} online={online} />
+                  <TopUpPicker businessId={workspace.businessId} available={availableNow} />
                 </div>
               </Card>
             )
@@ -267,11 +290,18 @@ export default async function GetPage({ params, searchParams }: { params: { sku:
             </Card>
           ) : (
           <>
-          {topUp && <BalanceCard b={balanceFigures} compact />}
+          {(!topUp || waiting) && (
           <Card>
             <h2 className="font-heading text-base font-bold text-ink-heading">Summary</h2>
             {topUp ? (
-              <p className="mt-2 text-[13.5px] text-neutral-700">{waiting ? `${ghs(waiting.amount)} top-up` : "Pick an amount."}</p>
+              <div className="mt-2 flex flex-col gap-1.5 text-[13.5px]">
+                <span className="flex justify-between gap-3"><span className="text-neutral-600">You pay</span><span className="num font-semibold text-ink">{ghsExact(waiting ? waiting.amount : 0)}</span></span>
+                <span className="flex justify-between gap-3"><span className="text-neutral-600">Added to your Balance</span><span className="num font-semibold text-ink">{ghsExact(waiting ? waiting.amount : 0)}</span></span>
+                {availableNow !== null && waiting && (
+                  <span className="mt-1 flex justify-between gap-3 border-t border-neutral-100 pt-2"><span className="text-ink">Available after it is confirmed (estimate)</span><span className="num font-bold text-ink">{ghsExact(Math.round((availableNow + waiting.amount) * 100) / 100)}</span></span>
+                )}
+                <span className="text-[12.5px] text-neutral-500">Nothing is added until Ascend confirms the money.</span>
+              </div>
             ) : (
               <div className="mt-2 flex flex-col gap-1.5 text-[13.5px]">
                 <span className="flex justify-between gap-3"><span className="text-neutral-600">{name}</span><span className="num font-semibold text-ink">{ghs((offer as Offer).amount)}</span></span>
@@ -281,26 +311,26 @@ export default async function GetPage({ params, searchParams }: { params: { sku:
               </div>
             )}
           </Card>
+          )}
 
+          {(!topUp || waiting) && (
           <Card>
             <h2 className="font-heading text-base font-bold text-ink-heading">Pay with</h2>
             <div className="mt-2 flex flex-col gap-2">
-              <div className={`flex items-center justify-between gap-3 rounded-[14px] px-4 py-3 ${online ? "border-[1.5px] border-teal-700 bg-teal-50" : "border border-neutral-200"}`}>
-                <span className="flex flex-col">
-                  <span className={`text-[13.5px] ${online ? "font-bold text-ink" : "text-neutral-600"}`}>MoMo or card</span>
-                  {online && <span className="text-[12.5px] text-neutral-600">MTN MoMo, Telecel Cash, AT Money or a card. Switches on as soon as it is paid</span>}
-                </span>
-                <Pill tone={online ? "teal" : "mute"}>{online ? "Now" : "Coming"}</Pill>
-              </div>
-              <div className={`flex items-center justify-between gap-3 rounded-[14px] px-4 py-3 ${online ? "border border-neutral-200" : "border-[1.5px] border-teal-700 bg-teal-50"}`}>
-                <span className="flex flex-col">
-                  <span className="text-[13.5px] font-bold text-ink">Bank transfer or MoMo to Ascend</span>
-                  <span className="text-[12.5px] text-neutral-600">Switches on when Ascend records the money</span>
-                </span>
-                <Pill tone="teal">Now</Pill>
+              {/* Only methods that work today (spec 7.1): no "coming" placeholders. */}
+              {online && (
+                <div className="flex flex-col rounded-[14px] border-[1.5px] border-teal-700 bg-teal-50 px-4 py-3">
+                  <span className="text-[13.5px] font-bold text-ink">MoMo or card</span>
+                  <span className="text-[12.5px] text-neutral-600">MTN MoMo, Telecel Cash, AT Money or a card, through Paystack. {topUp ? "Added as soon as it is confirmed" : "Switches on as soon as it is paid"}</span>
+                </div>
+              )}
+              <div className={`flex flex-col rounded-[14px] px-4 py-3 ${online ? "border border-neutral-200" : "border-[1.5px] border-teal-700 bg-teal-50"}`}>
+                <span className="text-[13.5px] font-bold text-ink">Bank transfer or MoMo to Ascend</span>
+                <span className="text-[12.5px] text-neutral-600">{topUp ? "Added when Ascend records the money" : "Switches on when Ascend records the money"}</span>
               </div>
             </div>
           </Card>
+          )}
 
           <Card>
             {waiting ? (
@@ -315,7 +345,7 @@ export default async function GetPage({ params, searchParams }: { params: { sku:
                         {(waiting.onlineStatus === "failed" || waiting.onlineStatus === "abandoned") && (
                           <p className="text-[13px] text-neutral-700">Your last payment did not go through. Nothing was charged.</p>
                         )}
-                        <PayOnline businessId={workspace.businessId} orderId={waiting.id} returnPath={`/billing/get/${params.sku}`} label={`Pay ${ghs(waiting.amount)} by MoMo or card`} />
+                        <PayOnline businessId={workspace.businessId} orderId={waiting.id} returnPath={`/billing/get/${params.sku}`} label={`Pay ${ghsExact(waiting.amount)} by MoMo or card`} />
                       </>
                     )}
                     <span className="text-[12px] font-bold uppercase tracking-eyebrow text-neutral-500">Or by transfer</span>
@@ -326,7 +356,7 @@ export default async function GetPage({ params, searchParams }: { params: { sku:
                   <p className="num font-mono text-[22px] font-bold text-ink-heading">{waiting.reference}</p>
                 </div>
                 <p className="text-[13.5px] leading-relaxed text-ink">
-                  Pay <strong>{ghs(waiting.amount)}</strong> to Ascend and put <strong>{waiting.reference}</strong> as the reference.{" "}
+                  Pay <strong>{ghsExact(waiting.amount)}</strong> to Ascend and put <strong>{waiting.reference}</strong> as the reference.{" "}
                   {bank ? "" : "Ascend sends you the account details on WhatsApp the same working day."}
                 </p>
                 {bank && <p className="whitespace-pre-line rounded-[12px] bg-neutral-50 px-3 py-2 text-[13px] text-ink">{bank}</p>}
@@ -341,7 +371,7 @@ export default async function GetPage({ params, searchParams }: { params: { sku:
                 <CancelOrder businessId={workspace.businessId} orderId={waiting.id} />
               </div>
             ) : topUp ? (
-              <p className="text-[13.5px] text-neutral-700">Pick an amount on the left. You get a reference to pay with.</p>
+              <p className="text-[13.5px] text-neutral-700">Pick an amount, then Continue to payment. You choose how to pay on the next step.</p>
             ) : !d.ready || offer?.mode !== "buy" ? (
               <p className="text-[13.5px] text-neutral-700">This is not something you can ask for here yet.</p>
             ) : (

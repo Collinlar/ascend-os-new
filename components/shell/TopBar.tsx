@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AttentionRow } from "./AttentionList";
 import { Icon } from "./icons";
@@ -230,13 +230,73 @@ export function Bell() {
   );
 }
 
+/**
+ * The Ascend Balance shortcut (Balance, Billing & Payment Experience spec,
+ * section 9): the business's own money available for Ascend services, for
+ * whoever may see commercial funds. Business-wide, so switching place does
+ * not change it; keyed by business, so switching business starts empty.
+ * When it cannot load it says so, never a zero. It opens Balance & Payments
+ * and sells nothing.
+ */
+export function BalanceShortcut({ businessId, compact = false }: { businessId: string; compact?: boolean }) {
+  const pathname = usePathname();
+  const [state, setState] = useState<{ available: number } | "loading" | "failed" | "hidden">("loading");
+  const last = useRef(0);
+  const load = useCallback(async () => {
+    last.current = Date.now();
+    try {
+      const res = await fetch("/api/billing/balance", { cache: "no-store" });
+      if (res.status === 401 || res.status === 403) return setState("hidden");
+      if (!res.ok) throw new Error(String(res.status));
+      const body = (await res.json()) as { businessId: string; available: number };
+      // An answer for another business (switched mid-flight) is not shown.
+      if (body.businessId !== businessId) return setState("failed");
+      setState({ available: body.available });
+    } catch {
+      setState("failed");
+    }
+  }, [businessId]);
+  // On opening, when Billing is opened (after a top-up or purchase), and when
+  // the tab comes back into view, at most once a minute. No polling.
+  useEffect(() => {
+    load();
+  }, [load]);
+  useEffect(() => {
+    if (pathname.startsWith("/billing") && Date.now() - last.current > 5000) load();
+  }, [pathname, load]);
+  useEffect(() => {
+    const onFocus = () => {
+      if (document.visibilityState === "visible" && Date.now() - last.current > 60000) load();
+    };
+    document.addEventListener("visibilitychange", onFocus);
+    return () => document.removeEventListener("visibilitychange", onFocus);
+  }, [load]);
+  if (state === "hidden") return null;
+  const amount = typeof state === "object" ? `GHS ${state.available.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : null;
+  const label = amount ? `Ascend Balance, ${amount} available. Open Balance and Payments` : state === "failed" ? "Ascend Balance could not load. Open Balance and Payments" : "Ascend Balance. Open Balance and Payments";
+  return (
+    <Link
+      href="/billing/payments"
+      aria-label={label}
+      title={state === "failed" ? "We couldn't load your latest balance" : undefined}
+      className={`tap flex h-10 flex-none items-center gap-2 rounded-control text-teal-800 hover:bg-teal-50 ${compact ? "w-10 justify-center" : "border border-line-brand px-3"}`}
+    >
+      <Icon name="wallet" size={18} />
+      {!compact && (
+        <span className="num text-[13.5px] font-bold text-ink">{amount ?? (state === "failed" ? "Balance unavailable" : "Balance")}</span>
+      )}
+    </Link>
+  );
+}
+
 /** The bar itself, above the page on a desktop. */
-export default function TopBar({ places, current, bell }: { places: Place[]; current: string | null; bell: boolean }) {
+export default function TopBar({ places, current, bell, balanceFor = null }: { places: Place[]; current: string | null; bell: boolean; balanceFor?: string | null }) {
   return (
     <div className="sticky top-0 z-20 hidden h-16 items-center gap-3 border-b border-neutral-100 bg-white px-7 lg:flex">
       <div id={SEARCH_SLOT} className="flex min-w-0 flex-[0_1_480px]" />
       <span className="flex-1" />
       <PlaceSwitcher places={places} current={current} />
+      {balanceFor && <BalanceShortcut key={balanceFor} businessId={balanceFor} />}
       {bell && <Bell />}
       <div id={ACTION_SLOT} className="flex flex-none items-center gap-2" />
     </div>

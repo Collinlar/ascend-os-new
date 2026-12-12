@@ -6,7 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { isBareRoute, NAV_GROUP_LABEL, type NavGroup, type NavItem } from "@/lib/nav/routes";
 import { Icon } from "./icons";
-import TopBar, { Bell, PlaceSwitcher, type Place } from "./TopBar";
+import TopBar, { BalanceShortcut, Bell, PlaceSwitcher, type Place } from "./TopBar";
 
 // The workspace shell (v3 design, D2).
 //
@@ -46,6 +46,7 @@ export default function NavBar({
   badges = [],
   places = [],
   locationId = null,
+  balanceFor = null,
   children,
 }: {
   items: NavItem[];
@@ -59,6 +60,9 @@ export default function NavBar({
   /** The places this person can look at, and the one they are looking at. */
   places?: Place[];
   locationId?: string | null;
+  /** The business whose Ascend Balance the header shows, for someone who
+   *  may see commercial funds; null for everyone else (cashiers). */
+  balanceFor?: string | null;
   children: ReactNode;
 }) {
   const pathname = usePathname();
@@ -283,13 +287,14 @@ export default function NavBar({
           </span>
           <span className="flex-1" />
           <PlaceSwitcher places={places} current={locationId} compact />
+          {desktop === false && balanceFor && <BalanceShortcut key={balanceFor} businessId={balanceFor} compact />}
           {desktop === false && <Bell />}
         </div>
       </header>
 
       {/* The page, in the space the sidebar leaves. */}
       <div className="lg:pl-[248px]">
-        <TopBar places={places} current={locationId} bell={desktop === true} />
+        <TopBar places={places} current={locationId} bell={desktop === true} balanceFor={desktop === true ? balanceFor : null} />
         {children}
       </div>
 

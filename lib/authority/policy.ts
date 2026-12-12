@@ -172,6 +172,7 @@ export const ROUTE_POLICY: Record<string, Partial<Record<Method, Policy>>> = {
   "business/product-sets": { POST: member("body", { permission: ["business.settings"] }) },
   "documents/branding": { POST: member("body", { permission: ["business.settings"] }) },
   billing: { POST: member("body", { permission: ["business.settings"] }) },
+  "billing/balance": { GET: member("active", { permission: ["business.settings"] }) },
   workflows: { POST: member("body", { permission: ["business.settings"] }) },
   "documents/sample": { GET: member("query", { permission: ["documents.view"], location: "query" }) },
   "devices/pairing-code": {

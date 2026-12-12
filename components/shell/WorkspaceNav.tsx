@@ -2,11 +2,7 @@ import NavBar, { type NavBadge } from "./NavBar";
 import { ALL_PLACES } from "@/lib/auth/current-place";
 import { currentWorkspace } from "@/lib/nav/workspace";
 import { supabaseServer } from "@/lib/supabase";
-
-// Server side: resolve who this is and what they own, then let the client
-// shell decide what to highlight. It wraps the page, so the desktop sidebar
-// can hold the left edge. Signed out, or before a business exists, the page
-// renders on its own.
+import { canSeeBalance } from "@/lib/billing/account";
 
 // Work that is waiting, counted once for the tab that owns it. The design
 // puts a number beside Orders, and a number nobody has to go looking for is
@@ -37,7 +33,10 @@ export default async function WorkspaceNav({ children }: { children: React.React
   const workspace = await currentWorkspace().catch(() => null);
   if (!workspace) return <>{children}</>;
 
-  const badges = await waitingWork(workspace.businessId, workspace.capabilities);
+  const [badges, balance] = await Promise.all([
+    waitingWork(workspace.businessId, workspace.capabilities),
+    canSeeBalance(workspace.personId, workspace.businessId),
+  ]);
 
   return (
     <NavBar
@@ -52,6 +51,7 @@ export default async function WorkspaceNav({ children }: { children: React.React
       // (lib/nav/workspace placeFilter); picking it adds the places together.
       places={workspace.canSeeAll ? [{ id: ALL_PLACES, name: "All places" }, ...workspace.places] : workspace.places}
       locationId={workspace.allPlaces ? ALL_PLACES : workspace.locationId}
+      balanceFor={balance ? workspace.businessId : null}
     >
       {children}
     </NavBar>
