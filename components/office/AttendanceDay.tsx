@@ -80,7 +80,7 @@ export default function AttendanceDay({ rows, day, isToday }: { rows: DayRow[]; 
 }
 
 function Person({ r, day, isToday, first, onDone }: { r: DayRow; day: string; isToday: boolean; first: boolean; onDone: (m: string) => void }) {
-  const [form, setForm] = useState<{ recordId: string | null; inT: string; outT: string } | null>(null);
+  const [form, setForm] = useState<{ recordId: string | null; inT: string; outT: string; base: string } | null>(null);
   const st = status(r, day, isToday);
   const worked = hours(r);
   const tillOnly = r.shifts.length > 0 && r.sessions.length === 0;
@@ -116,7 +116,7 @@ function Person({ r, day, isToday, first, onDone }: { r: DayRow; day: string; is
                 {r.canCorrect && !form && (
                   <button
                     type="button"
-                    onClick={() => setForm({ recordId: s.id, inT: clock(s.checkIn), outT: s.checkOut ? clock(s.checkOut) : "" })}
+                    onClick={() => setForm({ recordId: s.id, inT: clock(s.checkIn), outT: s.checkOut ? clock(s.checkOut) : "", base: dayOf(s.checkIn) })}
                     className="tap flex min-h-[44px] items-center px-1 text-[12.5px] font-bold text-teal-dark"
                   >
                     Correct
@@ -150,7 +150,7 @@ function Person({ r, day, isToday, first, onDone }: { r: DayRow; day: string; is
       {r.canCorrect && !form && (
         <button
           type="button"
-          onClick={() => setForm({ recordId: null, inT: "", outT: "" })}
+          onClick={() => setForm({ recordId: null, inT: "", outT: "", base: day })}
           className="tap flex min-h-[44px] items-center self-start pl-[46px] text-[12.5px] font-bold text-teal-dark"
         >
           Add missed hours
@@ -160,7 +160,6 @@ function Person({ r, day, isToday, first, onDone }: { r: DayRow; day: string; is
         <Correction
           name={first_}
           membershipId={r.membershipId}
-          day={day}
           start={form}
           onCancel={() => setForm(null)}
           onDone={(m) => {
@@ -176,15 +175,13 @@ function Person({ r, day, isToday, first, onDone }: { r: DayRow; day: string; is
 function Correction({
   name,
   membershipId,
-  day,
   start,
   onCancel,
   onDone,
 }: {
   name: string;
   membershipId: string;
-  day: string;
-  start: { recordId: string | null; inT: string; outT: string };
+  start: { recordId: string | null; inT: string; outT: string; base: string };
   onCancel: () => void;
   onDone: (m: string) => void;
 }) {
@@ -196,10 +193,11 @@ function Correction({
   async function save() {
     if (!inT) return setError(`Say when ${name} started.`);
     if (reason.trim().length < 3) return setError("Say why. It stays with the record.");
-    // Accra is UTC all year. A finish earlier than the start is the next
-    // morning, for a shift that ran past midnight.
-    const checkIn = new Date(`${day}T${inT}:00Z`);
-    let checkOut: Date | null = outT ? new Date(`${day}T${outT}:00Z`) : null;
+    // Accra is UTC all year. The times are on the day the session started
+    // (a check-out forgotten yesterday is fixed on yesterday). A finish
+    // earlier than the start is the next morning, past midnight.
+    const checkIn = new Date(`${start.base}T${inT}:00Z`);
+    let checkOut: Date | null = outT ? new Date(`${start.base}T${outT}:00Z`) : null;
     if (checkOut && checkOut <= checkIn) checkOut = new Date(checkOut.getTime() + 864e5);
     const ok = await run(`corr:${membershipId}`, {
       action: "correct_attendance",
@@ -214,7 +212,9 @@ function Correction({
 
   return (
     <div className="ml-[46px] flex flex-col gap-2.5 rounded-panel bg-neutral-100 px-4 py-3">
-      <span className="text-[13px] font-semibold text-ink">{start.recordId ? `Correct ${name}'s hours` : `Add hours for ${name}`}</span>
+      <span className="text-[13px] font-semibold text-ink">
+        {start.recordId ? `Correct ${name}'s hours` : `Add hours for ${name}`}, {shortDay(`${start.base}T12:00:00Z`)}
+      </span>
       <div className="grid gap-2 sm:grid-cols-2">
         <label className="flex flex-col gap-1 text-xs font-semibold text-neutral-600">
           Started

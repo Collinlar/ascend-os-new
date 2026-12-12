@@ -146,6 +146,7 @@ function RoutineCard({ r, me, canSetUp, onEdit, onDone }: { r: Routine; me: stri
                   <input
                     type="checkbox"
                     checked={s.done}
+                    aria-label={s.done ? `${s.title}, done. Untick to reopen` : `${s.title}, mark done`}
                     disabled={busy === `tick:${s.taskId}`}
                     onChange={() => tick(s.taskId, s.done)}
                     className="h-5 w-5 flex-none accent-teal-dark"

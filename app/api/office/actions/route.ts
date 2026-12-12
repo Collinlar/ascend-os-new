@@ -367,7 +367,14 @@ async function handlePOST(request: NextRequest) {
       else if (e.event_type === "office.task.moved")
         lines.push(p.to === "open" && p.from === "done" ? `${actor} reopened it` : `${actor} moved it to ${STATE[p.to ?? ""] ?? p.to}`);
       else if (e.event_type === "office.task.updated") {
-        if (p.assignee) lines.push(`${actor} gave it to ${who(p.assignee.to) ?? "nobody in particular"}${p.assignee.from ? `, from ${who(p.assignee.from)}` : ""}`);
+        if (p.assignee) {
+          const from = p.assignee.from ? `, from ${who(p.assignee.from)}` : "";
+          lines.push(
+            p.assignee.to && p.assignee.to === e.actor_membership_id
+              ? `${actor} took it on${from}`
+              : `${actor} gave it to ${who(p.assignee.to) ?? "anyone on the team"}${from}`
+          );
+        }
         if (p.due) lines.push(`${actor} changed when it is due to ${day(p.due.to) ?? "no date"}${p.due.from ? `, from ${day(p.due.from)}` : ""}`);
       }
       for (const text of lines) entries.push({ at: e.occurred_at as string, text });
