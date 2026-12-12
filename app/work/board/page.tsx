@@ -4,6 +4,7 @@ import { ModulePage } from "@/components/shell/Module";
 import { EmptyState, primaryAction } from "@/components/shell/Page";
 import { Icon } from "@/components/shell/icons";
 import TaskBoard from "@/components/office/TaskBoard";
+import { SubNav } from "@/components/office/SubNav";
 import { MODULES, officeTabs } from "@/lib/nav/modules";
 import { checkPageAccess } from "@/lib/authority/page";
 import { loadApprovals, loadMembers, loadTasks, officeContext } from "@/lib/office/load";
@@ -58,6 +59,14 @@ export default async function Board({ searchParams }: { searchParams: { new?: st
         ) : undefined
       }
     >
+      <div className="flex flex-col gap-4">
+      <SubNav
+        label="Work views"
+        items={[
+          { label: "Tasks", href: "/work/board", current: true },
+          { label: "Routines", href: "/work/routines", current: false },
+        ]}
+      />
       {tasks === null ? (
         <EmptyState title="We could not load the board just now." detail="Refresh in a moment. Nothing has moved." />
       ) : (
@@ -71,6 +80,7 @@ export default async function Board({ searchParams }: { searchParams: { new?: st
           focus={/^[0-9a-f-]{36}$/i.test(searchParams.task ?? "") ? searchParams.task : null}
         />
       )}
+      </div>
     </ModulePage>
   );
 }

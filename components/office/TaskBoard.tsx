@@ -2,14 +2,14 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { BoardTask } from "@/lib/office/load";
 import { Avatar, StatusPill, Tag, type Tone } from "@/components/shell/Parts";
 import { Icon } from "@/components/shell/icons";
 import { primaryAction } from "@/components/shell/Page";
 import { Toast, useToast } from "@/components/shell/Toast";
 import { TaskForm, type TeamOption } from "./OfficeForms";
-import { useOfficeAction } from "./useOfficeAction";
+import { fieldClass, useOfficeAction } from "./useOfficeAction";
 
 // Work (Office, People & Operations spec v1.0, 6.1; Modules M2 before it).
 //
@@ -57,6 +57,7 @@ const SOURCE: Record<string, { label: string; href?: (id: string) => string }> =
   document: { label: "Document", href: (id) => `/documents/${id}` },
   sale: { label: "Sale" },
   pos_shift: { label: "Till shift" },
+  routine_run: { label: "Routine" },
 };
 
 const ACCRA = "Africa/Accra";
@@ -296,7 +297,14 @@ export default function TaskBoard({
 
       {current && (
         <div ref={detailRef} className="scroll-mt-20">
-          <TaskDetail t={current} onClose={() => setSelected(null)} actions={moveButtons(current, true)} />
+          <TaskDetail
+            t={current}
+            onClose={() => setSelected(null)}
+            actions={moveButtons(current, true)}
+            canChange={runsThePlace}
+            team={team}
+            onChanged={(m) => toast.show(m)}
+          />
         </div>
       )}
 
@@ -441,10 +449,76 @@ export default function TaskBoard({
   );
 }
 
-// One task, with what it came from and what can happen next (6.2).
-function TaskDetail({ t, onClose, actions }: { t: BoardTask; onClose: () => void; actions: React.ReactNode }) {
+// One task, with what it came from, what can happen next, and what has
+// happened to it (6.2). An owner or manager can give it to someone else or
+// change when it is due; the database keeps what it was (0208).
+function TaskDetail({
+  t,
+  onClose,
+  actions,
+  canChange,
+  team,
+  onChanged,
+}: {
+  t: BoardTask;
+  onClose: () => void;
+  actions: React.ReactNode;
+  canChange: boolean;
+  team: TeamOption[];
+  onChanged: (message: string) => void;
+}) {
+  const router = useRouter();
+  const { run, busy, error, setError } = useOfficeAction();
   const src = t.sourceType ? SOURCE[t.sourceType] : undefined;
   const pill = duePill(t);
+  const [editing, setEditing] = useState(false);
+  const [who, setWho] = useState(t.assigneeId ?? "");
+  const [due, setDue] = useState(t.dueAt ? accraDay(new Date(t.dueAt)) : "");
+  const [history, setHistory] = useState<Array<{ at: string; text: string }> | null>(null);
+
+  // The history is read when the panel opens and again after any change,
+  // without refreshing the page around it.
+  useEffect(() => {
+    let live = true;
+    setHistory(null);
+    fetch("/api/office/actions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "task_history", taskId: t.id }),
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => live && setHistory((d as { entries?: Array<{ at: string; text: string }> } | null)?.entries ?? []))
+      .catch(() => live && setHistory([]));
+    return () => {
+      live = false;
+    };
+  }, [t.id, t.updatedAt, t.status]);
+  useEffect(() => {
+    setWho(t.assigneeId ?? "");
+    setDue(t.dueAt ? accraDay(new Date(t.dueAt)) : "");
+  }, [t.assigneeId, t.dueAt]);
+
+  async function save() {
+    const payload: Record<string, unknown> = { action: "update_task", taskId: t.id, expectedUpdatedAt: t.updatedAt ?? undefined };
+    if (who !== (t.assigneeId ?? "")) payload.assignTo = who || null;
+    const was = t.dueAt ? accraDay(new Date(t.dueAt)) : "";
+    // A date with no time is the end of that working day, as when adding.
+    if (due !== was) payload.dueAt = due ? new Date(`${due}T17:00:00Z`).toISOString() : null;
+    if (!("assignTo" in payload) && !("dueAt" in payload)) {
+      setEditing(false);
+      return;
+    }
+    const ok = await run(`edit:${t.id}`, payload);
+    if (ok) {
+      setEditing(false);
+      const name = team.find((m) => m.membershipId === who)?.name;
+      onChanged("assignTo" in payload ? `Now with ${name ?? "anyone on the team"}.` : "Due date changed.");
+    } else {
+      // Someone else's change got there first: show the latest underneath.
+      router.refresh();
+    }
+  }
+
   const facts: Array<[string, string]> = [
     ["Assigned to", t.assigneeName ?? "Not given to anyone"],
     ["Due", t.dueAt ? dayTime(t.dueAt) : "No date set"],
@@ -452,13 +526,14 @@ function TaskDetail({ t, onClose, actions }: { t: BoardTask; onClose: () => void
   ];
   if (t.createdAt) facts.push(["Added", dayTime(t.createdAt)]);
   if (t.projectName) facts.push(["Job", t.projectName]);
+  const open = t.status !== "done";
   return (
     <section aria-label="Task" className="flex flex-col gap-4 rounded-[20px] border border-teal-brand bg-white px-5 py-5">
       <div className="flex items-start justify-between gap-3">
         <span className="flex min-w-0 flex-col gap-1.5">
           <span className="flex flex-wrap items-center gap-1.5">
             <StatusPill tone={STATE_TONE[t.status]}>{STATE_LABEL[t.status]}</StatusPill>
-            {pill && t.status !== "done" && <StatusPill tone={pill.tone}>{pill.text}</StatusPill>}
+            {pill && open && <StatusPill tone={pill.tone}>{pill.text}</StatusPill>}
           </span>
           <h2 className="font-heading text-[19px] font-extrabold leading-tight text-ink-heading">{t.title}</h2>
           {t.detail && <p className="text-[13.5px] leading-relaxed text-neutral-700">{t.detail}</p>}
@@ -467,14 +542,58 @@ function TaskDetail({ t, onClose, actions }: { t: BoardTask; onClose: () => void
           <Icon name="close" size={18} />
         </button>
       </div>
-      <dl className="grid grid-cols-2 gap-3 rounded-panel bg-neutral-100 px-4 py-3 sm:grid-cols-4">
-        {facts.map(([k, v]) => (
-          <div key={k} className="flex min-w-0 flex-col gap-0.5">
-            <dt className="text-xs text-neutral-600">{k}</dt>
-            <dd className="truncate text-[13.5px] font-semibold text-ink">{v}</dd>
+
+      {editing ? (
+        <div className="flex flex-col gap-2.5 rounded-panel bg-neutral-100 px-4 py-3">
+          <div className="grid gap-2.5 sm:grid-cols-2">
+            <label className="flex flex-col gap-1 text-xs font-semibold text-neutral-600">
+              Who has it
+              <select value={who} onChange={(e) => setWho(e.target.value)} className={fieldClass}>
+                <option value="">Anyone on the team</option>
+                {team.map((m) => (
+                  <option key={m.membershipId} value={m.membershipId}>
+                    {m.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 text-xs font-semibold text-neutral-600">
+              Needed by
+              <input type="date" value={due} onChange={(e) => setDue(e.target.value)} className={fieldClass} />
+            </label>
           </div>
-        ))}
-      </dl>
+          {error && (
+            <p role="alert" className="text-[13px] font-semibold text-danger-ink">
+              {error}
+            </p>
+          )}
+          <span className="flex flex-wrap gap-2">
+            <button type="button" onClick={save} disabled={busy === `edit:${t.id}`} className={`${primaryAction} disabled:opacity-60`}>
+              {busy === `edit:${t.id}` ? "Saving the change..." : "Save the change"}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setEditing(false);
+                setError(null);
+              }}
+              className="tap flex min-h-[44px] items-center px-3 text-[13.5px] font-semibold text-neutral-700"
+            >
+              Keep it as it is
+            </button>
+          </span>
+        </div>
+      ) : (
+        <dl className="grid grid-cols-2 gap-3 rounded-panel bg-neutral-100 px-4 py-3 sm:grid-cols-4">
+          {facts.map(([k, v]) => (
+            <div key={k} className="flex min-w-0 flex-col gap-0.5">
+              <dt className="text-xs text-neutral-600">{k}</dt>
+              <dd className="truncate text-[13.5px] font-semibold text-ink">{v}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+
       {src && (
         <p className="flex flex-wrap items-center gap-2 text-[13px] text-neutral-700">
           Came from a {src.label.toLowerCase()}.
@@ -488,7 +607,37 @@ function TaskDetail({ t, onClose, actions }: { t: BoardTask; onClose: () => void
           </span>
         </p>
       )}
-      {actions}
+
+      <span className="flex flex-wrap items-center gap-1.5">
+        <span className="min-w-0 flex-1">{actions}</span>
+        {canChange && open && !editing && (
+          <button
+            type="button"
+            onClick={() => setEditing(true)}
+            className="tap flex min-h-[44px] items-center justify-center rounded-[10px] border border-line-brand px-3 text-[12.5px] font-bold text-teal-800 hover:border-teal-brand"
+          >
+            Reassign or change date
+          </button>
+        )}
+      </span>
+
+      <div className="flex flex-col gap-1.5 border-t border-neutral-100 pt-3">
+        <span className="text-xs font-semibold text-neutral-600">What has happened</span>
+        {history === null ? (
+          <span className="text-[12.5px] text-neutral-600">Reading the history...</span>
+        ) : history.length === 0 ? (
+          <span className="text-[12.5px] text-neutral-600">No history recorded yet.</span>
+        ) : (
+          <ol className="flex flex-col gap-1">
+            {history.map((h, i) => (
+              <li key={i} className="flex gap-3 text-[12.5px]">
+                <span className="num w-[92px] flex-none text-neutral-600">{dayTime(h.at)}</span>
+                <span className="min-w-0 text-ink">{h.text}</span>
+              </li>
+            ))}
+          </ol>
+        )}
+      </div>
     </section>
   );
 }

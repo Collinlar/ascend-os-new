@@ -11,6 +11,7 @@ import { activeMembership } from "@/lib/auth/active-business";
 import {EmptyState} from "@/components/shell/Page";
 import TeamDirectory, { type TeamRow } from "@/components/office/TeamDirectory";
 import { checkPageAccess } from "@/lib/authority/page";
+import { SubNav } from "@/components/office/SubNav";
 import { OfferSlot } from "@/components/commercial/OfferSlot";
 import { OperatorAccess } from "@/components/billing/OperatorAccess";
 import { loadAssignments, type Assignment } from "@/lib/billing/setup";
@@ -210,6 +211,15 @@ export default async function Team({ searchParams }: { searchParams: { add?: str
         />
       ) : (
         <div className="flex flex-col gap-4">
+          {data.figures.attendance && data.canManage && (
+            <SubNav
+              label="Team views"
+              items={[
+                { label: "Members", href: "/team", current: true },
+                { label: "Attendance", href: "/team/attendance", current: false },
+              ]}
+            />
+          )}
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <Figure
               label="Team members"
@@ -218,7 +228,7 @@ export default async function Team({ searchParams }: { searchParams: { add?: str
             />
             {data.figures.attendance && (
               <>
-                <Figure label="Checked in now" value={`${data.figures.inNow} of ${active.length}`} sub="Recorded attendance" />
+                <Figure label="Checked in now" value={`${data.figures.inNow} of ${active.length}`} sub="Recorded attendance" href={data.canManage ? "/team/attendance" : undefined} />
                 <Figure label="On approved leave" value={String(data.figures.onLeave)} sub={data.figures.onLeave ? "Today" : "Nobody today"} />
               </>
             )}
@@ -265,7 +275,7 @@ export default async function Team({ searchParams }: { searchParams: { add?: str
                 <section className="flex flex-col gap-2 rounded-[20px] border border-line-brand bg-white px-[18px] py-4">
                   <h2 className="font-heading text-base font-bold text-ink-heading">Hours</h2>
                   <span className="text-[13px] leading-relaxed text-neutral-700">
-                    Staff check in on the till when they open a shift, or from Office on their phone. The last 7 days count finished shifts only.
+                    Staff check in from Office on their phone. Opening a till is a separate record and does not check anyone in. The last 7 days count finished sessions only.
                   </span>
                 </section>
               )}

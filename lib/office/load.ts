@@ -106,6 +106,8 @@ export interface BoardTask {
   /** The record it came from, for a link back to it. */
   sourceId: string | null;
   createdAt: string | null;
+  /** For update_task's check that nobody changed it meanwhile (0208). */
+  updatedAt: string | null;
   projectId: string | null;
   projectName: string | null;
   assigneeId: string | null;
@@ -134,7 +136,10 @@ export async function loadTasks(ctx: OfficeContext): Promise<BoardTask[]> {
       .order("updated_at", { ascending: false })
       .limit(60),
   ]);
-  return [...(open.data ?? []), ...(done.data ?? [])].map((t) => ({
+  // A routine's steps are tasks too (0208), but they are worked from the
+  // routine's own checklist, not the task list: five ticks every morning
+  // would bury the work that needs a decision (spec v1.0, 7).
+  return [...(open.data ?? []), ...(done.data ?? [])].filter((t) => t.source_entity_type !== "routine_run").map((t) => ({
     id: t.id as string,
     title: t.title as string,
     detail: (t.detail as string | null) ?? null,
@@ -144,6 +149,7 @@ export async function loadTasks(ctx: OfficeContext): Promise<BoardTask[]> {
     sourceType: (t.source_entity_type as string | null) ?? null,
     sourceId: (t.source_entity_id as string | null) ?? null,
     createdAt: (t.created_at as string | null) ?? null,
+    updatedAt: (t.updated_at as string | null) ?? null,
     projectId: (t.project_id as string | null) ?? null,
     projectName: (t.project as unknown as { name: string } | null)?.name ?? null,
     assigneeId: (t.assigned_membership_id as string | null) ?? null,
@@ -395,3 +401,200 @@ export const ROLE_LABEL: Record<string, string> = {
   accountant: "Accountant",
   staff: "Staff",
 };
+
+// ---------------------------------------------------------------- routines --
+
+export interface RoutineStep {
+  taskId: string;
+  title: string;
+  done: boolean;
+  doneAt: string | null;
+}
+
+export interface RoutineRun {
+  id: string;
+  runDate: string;
+  steps: RoutineStep[];
+}
+
+export interface Routine {
+  id: string;
+  name: string;
+  steps: string[];
+  active: boolean;
+  revision: number;
+  locationId: string | null;
+  locationName: string | null;
+  assigneeId: string | null;
+  assigneeName: string | null;
+  today: RoutineRun | null;
+  /** Earlier runs in the last 14 days, newest first. */
+  recent: Array<{ runDate: string; done: number; total: number }>;
+}
+
+/** The business's routines, each with today's run and the last two weeks. */
+export async function loadRoutines(ctx: OfficeContext): Promise<Routine[]> {
+  const db = supabaseServer();
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Accra" });
+  const since = new Date(Date.now() - 14 * 864e5).toLocaleDateString("en-CA", { timeZone: "Africa/Accra" });
+  const [{ data: routines, error }, { data: runs }] = await Promise.all([
+    db
+      .from("routine")
+      .select("id, name, steps, active, revision, location_id, assigned_membership_id, location:location_id(name), assignee:assigned_membership_id(person:person_id(full_name))")
+      .eq("business_id", ctx.businessId)
+      .order("created_at", { ascending: true })
+      .limit(50),
+    db.from("routine_run").select("id, routine_id, run_date").eq("business_id", ctx.businessId).gte("run_date", since).order("run_date", { ascending: false }).limit(500),
+  ]);
+  if (error) throw new Error(error.message);
+  const runIds = (runs ?? []).map((r) => r.id as string);
+  const stepsByRun = new Map<string, RoutineStep[]>();
+  if (runIds.length > 0) {
+    const { data: tasks } = await db
+      .from("task")
+      .select("id, title, status, updated_at, source_entity_id, created_at")
+      .eq("business_id", ctx.businessId)
+      .eq("source_entity_type", "routine_run")
+      .in("source_entity_id", runIds)
+      .neq("status", "cancelled")
+      .limit(2000);
+    for (const t of tasks ?? []) {
+      const list = stepsByRun.get(t.source_entity_id as string) ?? [];
+      list.push({ taskId: t.id as string, title: t.title as string, done: t.status === "done", doneAt: t.status === "done" ? (t.updated_at as string) : null });
+      stepsByRun.set(t.source_entity_id as string, list);
+    }
+  }
+  return (routines ?? []).map((r) => {
+    const steps = ((r.steps as string[] | null) ?? []).map(String);
+    const mine = (runs ?? []).filter((x) => x.routine_id === r.id);
+    const todayRun = mine.find((x) => x.run_date === today);
+    // Steps in the order the routine lists them; a step dropped from the
+    // routine since keeps its place at the end of an old run.
+    const order = (list: RoutineStep[]) =>
+      [...list].sort((a, b) => {
+        const ia = steps.indexOf(a.title), ib = steps.indexOf(b.title);
+        return (ia < 0 ? 999 : ia) - (ib < 0 ? 999 : ib);
+      });
+    return {
+      id: r.id as string,
+      name: r.name as string,
+      steps,
+      active: Boolean(r.active),
+      revision: Number(r.revision ?? 1),
+      locationId: (r.location_id as string | null) ?? null,
+      locationName: (r.location as unknown as { name: string } | null)?.name ?? null,
+      assigneeId: (r.assigned_membership_id as string | null) ?? null,
+      assigneeName: (r.assignee as unknown as { person: { full_name: string | null } | null } | null)?.person?.full_name ?? null,
+      today: todayRun ? { id: todayRun.id as string, runDate: todayRun.run_date as string, steps: order(stepsByRun.get(todayRun.id as string) ?? []) } : null,
+      recent: mine
+        .filter((x) => x.run_date !== today)
+        .map((x) => {
+          const list = stepsByRun.get(x.id as string) ?? [];
+          return { runDate: x.run_date as string, done: list.filter((s) => s.done).length, total: list.length };
+        }),
+    };
+  });
+}
+
+// ----------------------------------------------------- attendance, by day --
+
+export interface AttendanceSession {
+  id: string;
+  membershipId: string;
+  checkIn: string;
+  checkOut: string | null;
+  source: string;
+  locationName: string | null;
+  corrections: Array<{ at: string; by: string; reason: string; was: { in: string | null; out: string | null } }>;
+}
+
+export interface TillShift {
+  id: string;
+  membershipId: string;
+  openedAt: string;
+  closedAt: string | null;
+  locationName: string | null;
+}
+
+/**
+ * One business day in Accra: every attendance session that touches it, the
+ * till shifts opened that day, and approved leave covering it. Kept as
+ * three lists on purpose (spec v1.0, 8.2): a till shift is cash handling,
+ * attendance is the person's working time, and neither stands in for the
+ * other.
+ */
+export async function loadAttendanceDay(businessId: string, day: string) {
+  const db = supabaseServer();
+  // Accra is UTC all year, so the business day is the UTC day.
+  const start = `${day}T00:00:00Z`;
+  const end = new Date(new Date(start).getTime() + 864e5).toISOString();
+  const [sessions, shifts, leave] = await Promise.all([
+    db
+      .from("attendance_record")
+      .select("id, membership_id, check_in, check_out, source, location:location_id(name)")
+      .eq("business_id", businessId)
+      .lt("check_in", end)
+      .or(`check_out.is.null,check_out.gte.${start}`)
+      .order("check_in", { ascending: true })
+      .limit(500),
+    db
+      .from("pos_shift")
+      .select("id, cashier_membership_id, opened_at, closed_at, location:location_id(name)")
+      .eq("business_id", businessId)
+      .gte("opened_at", start)
+      .lt("opened_at", end)
+      .order("opened_at", { ascending: true })
+      .limit(200),
+    db
+      .from("staff_time_off")
+      .select("membership_id, starts_at, ends_at")
+      .eq("business_id", businessId)
+      .eq("status", "approved")
+      .lt("starts_at", end)
+      .gte("ends_at", start)
+      .limit(200),
+  ]);
+  const ids = (sessions.data ?? []).map((s) => s.id as string);
+  const corrections = new Map<string, AttendanceSession["corrections"]>();
+  if (ids.length > 0) {
+    const { data } = await db
+      .from("attendance_correction")
+      .select("record_id, created_at, reason, original_check_in, original_check_out, by:corrected_by(person:person_id(full_name))")
+      .eq("business_id", businessId)
+      .in("record_id", ids)
+      .order("created_at", { ascending: true });
+    for (const c of data ?? []) {
+      const list = corrections.get(c.record_id as string) ?? [];
+      list.push({
+        at: c.created_at as string,
+        by: (c.by as unknown as { person: { full_name: string | null } | null } | null)?.person?.full_name ?? "A manager",
+        reason: c.reason as string,
+        was: { in: (c.original_check_in as string | null) ?? null, out: (c.original_check_out as string | null) ?? null },
+      });
+      corrections.set(c.record_id as string, list);
+    }
+  }
+  return {
+    sessions: (sessions.data ?? []).map(
+      (s): AttendanceSession => ({
+        id: s.id as string,
+        membershipId: s.membership_id as string,
+        checkIn: s.check_in as string,
+        checkOut: (s.check_out as string | null) ?? null,
+        source: (s.source as string) ?? "manual",
+        locationName: (s.location as unknown as { name: string } | null)?.name ?? null,
+        corrections: corrections.get(s.id as string) ?? [],
+      })
+    ),
+    shifts: (shifts.data ?? []).map(
+      (s): TillShift => ({
+        id: s.id as string,
+        membershipId: s.cashier_membership_id as string,
+        openedAt: s.opened_at as string,
+        closedAt: (s.closed_at as string | null) ?? null,
+        locationName: (s.location as unknown as { name: string } | null)?.name ?? null,
+      })
+    ),
+    onLeave: new Set((leave.data ?? []).map((l) => l.membership_id as string)),
+  };
+}

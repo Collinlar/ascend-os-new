@@ -75,6 +75,15 @@ export const OFFICE_ACTIONS: Record<string, readonly string[] | null> = {
   attendance: OFFICE_MODULES.attendance,
   complete_task: OFFICE_MODULES.tasks,
   move_task: OFFICE_MODULES.tasks,
+  // Reassigning, the task's history, and routines are part of basic work:
+  // free wherever Office is (spec v1.0, 7 and 12.1). Scheduling a routine
+  // automatically is Automation's, and is not an action here.
+  update_task: OFFICE_MODULES.tasks,
+  task_history: OFFICE_MODULES.tasks,
+  save_routine: OFFICE_MODULES.tasks,
+  start_routine: OFFICE_MODULES.tasks,
+  // Fixing a forgotten check-out is part of basic attendance (12.1).
+  correct_attendance: OFFICE_MODULES.attendance,
   // Manual tasks are free at the foundation (spec v1.0, 12.1; OE09).
   create_task: OFFICE_MODULES.tasks,
   create_project: OFFICE_MODULES.projects,

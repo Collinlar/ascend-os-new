@@ -369,6 +369,12 @@ export const ROUTE_POLICY: Record<string, Partial<Record<Method, Policy>>> = {
         attendance: { permission: ["attendance.own"], capability: officeCap("attendance") },
         complete_task: { permission: ["tasks.own"], capability: officeCap("complete_task") },
         move_task: { permission: ["tasks.own"], capability: officeCap("move_task") },
+        // Owner or manager, checked in the database (office_runs_the_place, 0208).
+        update_task: { capability: officeCap("update_task"), gap: "No work-management permission yet (work.manage)" },
+        task_history: { permission: ["tasks.own"], capability: officeCap("task_history") },
+        correct_attendance: { permission: ["staff.manage"], capability: officeCap("correct_attendance") },
+        save_routine: { capability: officeCap("save_routine"), gap: "No work-management permission yet (work.manage)" },
+        start_routine: { permission: ["tasks.own"], capability: officeCap("start_routine") },
         create_task: { capability: officeCap("create_task"), gap: "No work-management permission yet (work.manage)" },
         create_project: { capability: officeCap("create_project"), gap: "No work-management permission yet (work.manage)" },
         decide_approval: { permission: ["approvals.decide", "refunds.approve"], capability: officeCap("decide_approval") },
@@ -433,6 +439,8 @@ export const PAGE_POLICY: Record<string, MemberRule> = {
   // history, moved out of Team. The page shows each part only to who holds it.
   "/settings": { permission: ["business.settings", "staff.manage"] },
   "/work/approvals": { capability: ["office.work", "work.approvals", "pos.refunds"] },
+  "/work/routines": { capability: ["office.work", "work.core", "office.basic_attendance", "office.basic_shifts", "office.basic_order_assignment", "people.provider_assignment"] },
+  "/team/attendance": { permission: ["staff.manage"], capability: ["office.work", "office.basic_attendance"] },
   "/work/board": { capability: ["office.work", "work.core", "office.basic_attendance", "office.basic_shifts", "office.basic_order_assignment", "people.provider_assignment"] },
   "/work": { capability: ["office.work", "office.basic_attendance", "office.basic_shifts", "office.basic_order_assignment", "people.provider_assignment"] },
   "/promote": { permission: ["campaigns.send"], capability: ["discover.listing"] },

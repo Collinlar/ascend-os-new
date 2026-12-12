@@ -16,6 +16,11 @@ interface Body {
     | "create_task"
     | "complete_task"
     | "move_task"
+    | "update_task"
+    | "task_history"
+    | "correct_attendance"
+    | "save_routine"
+    | "start_routine"
     | "submit_expense"
     | "decide_approval"
     | "attendance"
@@ -49,6 +54,18 @@ interface Body {
   approvalId?: string;
   approved?: boolean;
   note?: string;
+  /** update_task: null gives it to nobody; undefined leaves it. */
+  assignTo?: string | null;
+  expectedUpdatedAt?: string;
+  /** correct_attendance */
+  recordId?: string;
+  checkIn?: string;
+  checkOut?: string | null;
+  reason?: string;
+  /** routines */
+  routineId?: string;
+  steps?: string[];
+  active?: boolean;
 }
 
 async function handlePOST(request: NextRequest) {
@@ -250,6 +267,187 @@ async function handlePOST(request: NextRequest) {
       return NextResponse.json({ error: "We could not move that just now. Tap again in a moment." }, { status: 500 });
     }
     return NextResponse.json({ status: data.status, unchanged: Boolean(data.unchanged) });
+  }
+
+  // Give a task to someone else or change when it is due (Office spec v1.0,
+  // 6.1). The database decides who may (owner or manager) and refuses a
+  // change made from a screen that is out of date (0208).
+  if (body.action === "update_task") {
+    if (!body.taskId) return NextResponse.json({ error: "Pick a task." }, { status: 422 });
+    const p: Record<string, unknown> = {
+      business_id: businessId,
+      task_id: body.taskId,
+      actor_membership_id: membershipId,
+      expected_updated_at: body.expectedUpdatedAt ?? "",
+    };
+    if (body.assignTo !== undefined) p.assigned_membership_id = body.assignTo ?? "";
+    // dueAt null clears the date; absent leaves it.
+    if ("dueAt" in body) p.due_at = body.dueAt ?? "";
+    const { data, error } = await db.rpc("update_task", { p });
+    if (error) {
+      const denied = deniedByDatabase(error);
+      if (denied) return denied;
+      const said: Record<string, [string, number]> = {
+        task_not_found: ["We could not find that task.", 404],
+        not_allowed: ["Only an owner or a manager can change who has a task or when it is due.", 403],
+        task_closed: ["That task is finished. Reopen it first if it needs more work.", 409],
+        task_changed: ["Someone changed this task a moment ago. We have loaded the latest. Check it and try again.", 409],
+        not_on_this_team: ["That person is not on your team.", 422],
+      };
+      const key = Object.keys(said).find((k) => error.message.includes(k));
+      if (key) return NextResponse.json({ error: said[key][0] }, { status: said[key][1] });
+      console.error("update_task failed:", error.message);
+      return NextResponse.json({ error: "We could not save that change just now. Tap again in a moment." }, { status: 500 });
+    }
+    return NextResponse.json({ unchanged: Boolean(data.unchanged), updatedAt: data.updated_at });
+  }
+
+  // What has happened to one task, oldest first: added, moved, given to
+  // someone, due date changed, completed (6.2). Read from the events the
+  // database writes with each change, so it cannot disagree with the task.
+  if (body.action === "task_history") {
+    if (!body.taskId) return NextResponse.json({ error: "Pick a task." }, { status: 422 });
+    const [{ data: task }, { data: me }] = await Promise.all([
+      db.from("task").select("id, created_at, created_by, assigned_membership_id").eq("id", body.taskId).eq("business_id", businessId).maybeSingle(),
+      db.from("business_membership").select("role:role_id(key)").eq("id", membershipId).maybeSingle(),
+    ]);
+    if (!task) return NextResponse.json({ error: "We could not find that task." }, { status: 404 });
+    const roleKey = (me?.role as unknown as { key: string } | null)?.key;
+    if (roleKey !== "owner" && roleKey !== "manager" && task.assigned_membership_id && task.assigned_membership_id !== membershipId) {
+      return NextResponse.json({ error: "That task is someone else's." }, { status: 403 });
+    }
+    const { data: events } = await db
+      .from("event_outbox")
+      .select("event_type, actor_membership_id, payload, occurred_at")
+      .eq("business_id", businessId)
+      .eq("entity_type", "task")
+      .eq("entity_id", task.id)
+      .order("occurred_at", { ascending: true })
+      .limit(100);
+    const ids = new Set<string>();
+    if (task.created_by) ids.add(task.created_by as string);
+    for (const e of events ?? []) {
+      if (e.actor_membership_id) ids.add(e.actor_membership_id as string);
+      const a = (e.payload as { assignee?: { from?: string | null; to?: string | null } } | null)?.assignee;
+      if (a?.from) ids.add(a.from);
+      if (a?.to) ids.add(a.to);
+    }
+    const names = new Map<string, string>();
+    if (ids.size > 0) {
+      const { data: people } = await db
+        .from("business_membership")
+        .select("id, person:person_id(full_name)")
+        .eq("business_id", businessId)
+        .in("id", Array.from(ids));
+      for (const m of people ?? []) {
+        const n = (m.person as unknown as { full_name: string | null } | null)?.full_name;
+        if (n) names.set(m.id as string, n);
+      }
+    }
+    const who = (id: unknown) => (typeof id === "string" ? names.get(id) ?? "A team member" : null);
+    const day = (iso: unknown) =>
+      typeof iso === "string"
+        ? new Date(iso).toLocaleString("en-GB", { timeZone: "Africa/Accra", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
+        : null;
+    const STATE: Record<string, string> = { open: "To do", in_progress: "In progress", blocked: "Waiting", done: "Completed" };
+    const entries: Array<{ at: string; text: string }> = [
+      { at: task.created_at as string, text: `${who(task.created_by)} added it` },
+    ];
+    if (!task.created_by) entries[0].text = "Added from a booking, order or routine";
+    for (const e of events ?? []) {
+      const actor = who(e.actor_membership_id) ?? "Someone, not recorded";
+      const p = (e.payload ?? {}) as {
+        from?: string;
+        to?: string;
+        assignee?: { from?: string | null; to?: string | null };
+        due?: { from?: string | null; to?: string | null };
+      };
+      const lines: string[] = [];
+      if (e.event_type === "office.task.completed") lines.push(`${actor} completed it`);
+      else if (e.event_type === "office.task.moved")
+        lines.push(p.to === "open" && p.from === "done" ? `${actor} reopened it` : `${actor} moved it to ${STATE[p.to ?? ""] ?? p.to}`);
+      else if (e.event_type === "office.task.updated") {
+        if (p.assignee) lines.push(`${actor} gave it to ${who(p.assignee.to) ?? "nobody in particular"}${p.assignee.from ? `, from ${who(p.assignee.from)}` : ""}`);
+        if (p.due) lines.push(`${actor} changed when it is due to ${day(p.due.to) ?? "no date"}${p.due.from ? `, from ${day(p.due.from)}` : ""}`);
+      }
+      for (const text of lines) entries.push({ at: e.occurred_at as string, text });
+    }
+    return NextResponse.json({ entries });
+  }
+
+  // Fix a forgotten check-out or add hours nothing recorded (8.2). The
+  // database keeps the times as first recorded beside the correction.
+  if (body.action === "correct_attendance") {
+    const { data, error } = await db.rpc("correct_attendance", {
+      p: {
+        business_id: businessId,
+        actor_membership_id: membershipId,
+        record_id: body.recordId ?? "",
+        membership_id: body.membershipId ?? "",
+        check_in: body.checkIn ?? "",
+        check_out: body.checkOut ?? "",
+        reason: body.reason ?? "",
+      },
+    });
+    if (error) {
+      const denied = deniedByDatabase(error);
+      if (denied) return denied;
+      const said: Record<string, [string, number]> = {
+        not_allowed: ["Only an owner or a manager can correct hours.", 403],
+        reason_needed: ["Say why the hours are being corrected. It stays with the record.", 422],
+        check_in_needed: ["Say when they started.", 422],
+        out_before_in: ["The finish time has to be after the start.", 422],
+        in_the_future: ["Those times have not happened yet.", 422],
+        record_not_found: ["We could not find that record.", 404],
+        not_on_this_team: ["That person is not on your team.", 422],
+        not_your_own: ["Someone else has to correct your own hours. Ask the owner.", 403],
+        attendance_overlaps: ["Those times overlap hours already recorded for them. Correct that record instead.", 409],
+      };
+      const key = Object.keys(said).find((k) => error.message.includes(k));
+      if (key) return NextResponse.json({ error: said[key][0] }, { status: said[key][1] });
+      console.error("correct_attendance failed:", error.message);
+      return NextResponse.json({ error: "We could not save that correction just now. Tap again in a moment." }, { status: 500 });
+    }
+    return NextResponse.json({ recordId: data.record_id, correctionId: data.correction_id });
+  }
+
+  // Routines (7): write the checklist once, start it each day.
+  if (body.action === "save_routine" || body.action === "start_routine") {
+    const fn = body.action;
+    const p =
+      fn === "save_routine"
+        ? {
+            business_id: businessId,
+            actor_membership_id: membershipId,
+            routine_id: body.routineId ?? "",
+            name: body.name ?? "",
+            steps: body.steps ?? [],
+            location_id: body.locationId ?? "",
+            assigned_membership_id: body.assigneeMembershipId ?? "",
+            ...(typeof body.active === "boolean" ? { active: body.active } : {}),
+          }
+        : { business_id: businessId, actor_membership_id: membershipId, routine_id: body.routineId ?? "" };
+    const { data, error } = await db.rpc(fn, { p });
+    if (error) {
+      const denied = deniedByDatabase(error);
+      if (denied) return denied;
+      const said: Record<string, [string, number]> = {
+        not_allowed: [fn === "save_routine" ? "Only an owner or a manager can set up a routine." : "You are not on this team.", 403],
+        routine_needs_a_name: ["Give the routine a name, like Daily opening.", 422],
+        routine_needs_steps: ["Add at least one step, one per line.", 422],
+        routine_too_long: ["Keep a routine to 30 steps or fewer. Split a long one in two.", 422],
+        routine_steps_repeat: ["Two steps say the same thing. Make each one different.", 422],
+        not_on_this_team: ["That person is not on your team.", 422],
+        location_not_found: ["Pick one of your places.", 422],
+        routine_not_found: ["We could not find that routine.", 404],
+        routine_paused: ["This routine is paused. Turn it back on to start it.", 409],
+      };
+      const key = Object.keys(said).find((k) => error.message.includes(k));
+      if (key) return NextResponse.json({ error: said[key][0] }, { status: said[key][1] });
+      console.error(`${fn} failed:`, error.message);
+      return NextResponse.json({ error: "We could not save that just now. Tap again in a moment." }, { status: 500 });
+    }
+    return NextResponse.json(fn === "save_routine" ? { routineId: data.routine_id } : { runId: data.run_id, duplicate: Boolean(data.duplicate) });
   }
 
   if (body.action === "submit_expense") {
