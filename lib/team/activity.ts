@@ -219,13 +219,23 @@ export async function loadActivity(businessId: string, limit = 25): Promise<Acti
       : Promise.resolve({ data: [] as Array<{ id: string; label: string | null }> }),
     // Which acting memberships were Ascend setup operators (round 6, S2).
     actorMemberships.length
-      ? db.from("business_membership").select("id, role:role_id(key)").eq("business_id", businessId).in("id", actorMemberships)
+      ? db.from("business_membership").select("id, role:role_id(key), person:person_id(full_name)").eq("business_id", businessId).in("id", actorMemberships)
       : Promise.resolve({ data: [] as unknown[] }),
   ]);
   const operatorMemberships = new Set<string>();
-  for (const m of (am.data ?? []) as Array<{ id: string; role?: { key: string } | Array<{ key: string }> | null }>) {
+  // Who an acting membership was. Database actions record the membership
+  // that acted and, before 0207, no person; the membership is what was
+  // written at the time, so naming it is the record, not a guess.
+  const actorNames = new Map<string, string>();
+  for (const m of (am.data ?? []) as Array<{
+    id: string;
+    role?: { key: string } | Array<{ key: string }> | null;
+    person?: { full_name: string | null } | Array<{ full_name: string | null }> | null;
+  }>) {
     const r = Array.isArray(m.role) ? m.role[0] : m.role;
     if (r?.key === "setup_operator") operatorMemberships.add(m.id);
+    const p = Array.isArray(m.person) ? m.person[0] : m.person;
+    if (p?.full_name) actorNames.set(m.id, p.full_name);
   }
   const names = new Map<string, string>();
   for (const p of (pp.data ?? []) as Array<{ id: string; full_name: string | null }>) if (p.full_name) names.set(p.id, p.full_name);
@@ -245,16 +255,19 @@ export async function loadActivity(businessId: string, limit = 25): Promise<Acti
     // An entry with no actor was written by the platform or before actors
     // were kept. It is said as that, not credited to "Ascend" or to anybody
     // else (spec v1.0, 3 and 13; OE50).
-    const name = r.actor_person_id ? names.get(r.actor_person_id) : undefined;
+    const name =
+      (r.actor_person_id ? names.get(r.actor_person_id) : undefined) ??
+      (r.actor_membership_id ? actorNames.get(r.actor_membership_id) : undefined);
+    const known = !!r.actor_person_id || !!r.actor_membership_id;
     const operator = !!r.actor_membership_id && operatorMemberships.has(r.actor_membership_id);
     out.push({
       id: String(r.id),
       at: r.created_at,
       who: operator
         ? `${name ?? "Someone"} from Ascend, with your approval`
-        : name ?? (r.actor_person_id ? "A team member with no name on record" : "Not recorded"),
+        : name ?? (known ? "A team member with no name on record" : "Not recorded"),
       what,
-      actor: operator ? "ascend_operator" : r.actor_person_id ? "member" : "not_recorded",
+      actor: operator ? "ascend_operator" : known ? "member" : "not_recorded",
     });
     if (out.length >= limit) break;
   }
