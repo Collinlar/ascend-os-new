@@ -10,6 +10,7 @@ import RecordPayment from "@/components/payments/RecordPayment";
 import OrderCustomerCare, { type OwnerReportView } from "@/components/shop/OrderCustomerCare";
 import OrderRider from "@/components/shop/OrderRider";
 import { orderRef, photoLinks } from "@/lib/shop/tracking";
+import { DECISION, fulfilmentLabel } from "@/lib/shop/order-state";
 import { ISSUE_BY_REASON } from "@/lib/shop/order-issues";
 import { MODULES, shopTabs } from "@/lib/nav/modules";
 import { checkPageAccess } from "@/lib/authority/page";
@@ -127,8 +128,8 @@ export default async function OrderPage({ params }: { params: { id: string } }) 
         : paid > 0.005
           ? { text: `Part paid, ${formatGHS(left)} left`, tone: "info", detail: `${formatGHS(paid)} received so far.` }
           : o.status === "fulfilled"
-            ? { text: "Handed over, not paid", tone: "bad", detail: `It went to ${first}, but no money is recorded against it. Record what they paid, so it stops showing as owed.` }
-            : { text: "Pay on the day", tone: "warn", detail: `${first} pays at ${o.fulfilment === "pickup" ? "pickup" : "delivery"}. The order stays unpaid until you record the money.` };
+            ? { text: "Payment due", tone: "bad", detail: `It went to ${first}, but no money is recorded against it. Record what they paid, so it stops showing as owed.` }
+            : { text: "Unpaid", tone: "warn", detail: `${first} pays at ${o.fulfilment === "pickup" ? "pickup" : "delivery"}. The order stays unpaid until you record the money.` };
 
   const flow = [
     { id: "placed", at: o.placed_at as string, title: "Ordered on your shop", detail: when(o.placed_at as string), tone: "teal" as Tone },
@@ -170,7 +171,10 @@ export default async function OrderPage({ params }: { params: { id: string } }) 
                     : `Delivery to ${delivery?.address ?? "an address they did not give"}`}
                 </span>
               </span>
-              <StatusPill tone={st.tone}>{st.text}</StatusPill>
+              <StatusPill tone={st.tone}>{DECISION[o.status as string] ?? st.text}</StatusPill>
+              {/* Three separate answers (spec 9): the order, getting it there, the money. */}
+              {o.status !== "pending" && o.status !== "cancelled" && <StatusPill tone="info">{fulfilmentLabel(o.status as string, o.fulfilment as string)}</StatusPill>}
+              <StatusPill tone={money.tone}>{money.text}</StatusPill>
             </div>
             <p className={`flex gap-2 rounded-panel px-3 py-2.5 text-[13px] ${money.tone === "bad" ? "bg-danger-tint text-danger-ink" : money.tone === "ok" ? "bg-success-tint text-success-ink" : "bg-gold-100 text-gold-700"}`}>
               <span className="mt-px flex-none">
@@ -229,7 +233,7 @@ export default async function OrderPage({ params }: { params: { id: string } }) 
             </Card>
           )}
           <Card title="Move it on">
-            <OrderActions orderId={o.id as string} status={o.status as string} fulfilment={o.fulfilment as string} />
+            <OrderActions orderId={o.id as string} status={o.status as string} fulfilment={o.fulfilment as string} placedAt={o.placed_at as string} paid={paid} />
             {!["pending", "confirmed", "preparing", "ready", "out_for_delivery"].includes(o.status as string) && (
               <span className="text-[13px] text-neutral-600">This order is finished.</span>
             )}

@@ -329,7 +329,7 @@ export default function Checkout({
                 !delivering
                   ? "Free"
                   : areas.length === 0
-                    ? "Agreed with the shop"
+                    ? "Confirmed by the shop"
                     : deliveryFee === null
                       ? "Pick an area"
                       : ghs(deliveryFee)
@@ -343,6 +343,13 @@ export default function Checkout({
                 {formatGHS(total)}
               </span>
             </div>
+            {/* Delivery by arrangement (Shop spec v1.0, 11.1): the fee is not
+                known yet, so the total says so and promises nothing. */}
+            {delivering && areas.length === 0 && (
+              <p className="text-[12.5px] leading-relaxed text-neutral-700">
+                Plus delivery. Delivery availability and cost will be confirmed by the shop before you pay. This order is a request, not a delivery promise.
+              </p>
+            )}
           </div>
         <div className="hidden lg:block">
           {error && <p className="mb-2 text-sm font-semibold text-danger">{error}</p>}

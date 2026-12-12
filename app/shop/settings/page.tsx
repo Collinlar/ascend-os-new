@@ -5,13 +5,14 @@ import { MODULES, shopTabs } from "@/lib/nav/modules";
 import { currentWorkspace } from "@/lib/nav/workspace";
 import { checkPageAccess } from "@/lib/authority/page";
 import { supabaseServer } from "@/lib/supabase";
+import { waitingCount } from "@/lib/shop/queue";
+import { shopUrlFor } from "@/lib/shop/public-url";
 import { SETTINGS_COLUMNS, loadDeliveryPlace, settingsFromRow } from "@/lib/shop/settings";
 
 export const dynamic = "force-dynamic";
 
-// Shop settings for the customer side (round 2, R3): what the storefront
-// promises about pickup, delivery, returns and contact, the delivery fee
-// checkout adds, and the one promotion.
+// Shop settings (Shop spec v1.0, 11): Shop details, Orders and payments,
+// Pickup and delivery, Policies. The promotion moved to Storefront.
 
 export default async function ShopSettingsPage() {
   await checkPageAccess("/shop");
@@ -24,16 +25,16 @@ export default async function ShopSettingsPage() {
     );
   }
   const db = supabaseServer();
-  const [settings, places, items, biz, deliveryPlaceId] = await Promise.all([
+  const [settings, places, biz, deliveryPlaceId, waiting] = await Promise.all([
     db.from("shop_settings").select(SETTINGS_COLUMNS).eq("business_id", workspace.businessId).maybeSingle(),
     db.from("location").select("id, name, city").eq("business_id", workspace.businessId).eq("active", true).order("created_at"),
-    db.from("catalogue_item").select("id, name, kind").eq("business_id", workspace.businessId).eq("active", true).order("name").limit(300),
     db.from("business").select("shop_slug").eq("id", workspace.businessId).maybeSingle(),
     loadDeliveryPlace(db, workspace.businessId).catch(() => null),
+    waitingCount(workspace.businessId).catch(() => 0),
   ]);
 
   return (
-    <ModulePage identity={MODULES.shop} tabs={shopTabs(workspace.capabilities, "/shop/settings")}>
+    <ModulePage identity={MODULES.shop} tabs={shopTabs(workspace.capabilities, "/shop/settings", waiting)}>
       <ShopSettingsForm
         businessId={workspace.businessId}
         // Before 0143 the table is not there yet; the form says so.
@@ -41,8 +42,7 @@ export default async function ShopSettingsPage() {
         initial={{ ...settingsFromRow((settings.data ?? null) as Record<string, unknown> | null), deliveryPlaceId }}
         places={(places.data ?? []).map((p) => p.name as string)}
         placeOptions={(places.data ?? []).map((p) => ({ id: p.id as string, name: p.name as string }))}
-        items={(items.data ?? []).map((i) => ({ id: i.id as string, name: i.name as string, kind: (i.kind as string) ?? "product" }))}
-        shopUrl={biz.data?.shop_slug ? `/s/${biz.data.shop_slug}` : null}
+        shopUrl={shopUrlFor(biz.data?.shop_slug as string | null)}
       />
     </ModulePage>
   );

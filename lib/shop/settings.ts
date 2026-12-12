@@ -155,7 +155,7 @@ export function fulfilmentFacts(s: ShopSettings, places: string[]): {
         title: s.deliveryAreas.length === 1 ? `${s.deliveryAreas[0].name} delivery` : "Delivery",
         detail:
           [
-            low === null ? "Cost agreed on WhatsApp" : s.deliveryAreas.length === 1 ? ghs(low) : `from ${ghs(low)}`,
+            low === null ? "By arrangement, cost confirmed by the shop" : s.deliveryAreas.length === 1 ? ghs(low) : `from ${ghs(low)}`,
             s.deliveryCutoff ? `order before ${clock(s.deliveryCutoff)} for today` : null,
           ]
             .filter(Boolean)

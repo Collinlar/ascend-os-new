@@ -96,13 +96,13 @@ export const MODULES = {
     kicker: "Ascend Shop",
     title: "Orders",
     icon: "store",
-    tagline: "Your catalogue, online. Create value first, ask for the rest later.",
+    tagline: "Your business, open to customers everywhere.",
   },
   shop: {
     kicker: "Ascend Shop",
     title: "Shop",
     icon: "store",
-    tagline: "Your catalogue, online. Create value first, ask for the rest later.",
+    tagline: "Your business, open to customers everywhere.",
   },
   reports: {
     kicker: "Ascend Reports",
@@ -217,12 +217,15 @@ export function productsTabs(current: ProductsTab | null, hasHistory: boolean, h
 }
 
 /** Shop (Modules M6a): the overview, its orders, and the products on it. */
-export function shopTabs(capabilities: Set<string>, current: "/shop" | "/orders" | "/products" | "/shop/settings", waiting = 0): ModuleTab[] {
+export function shopTabs(capabilities: Set<string>, current: "/shop" | "/orders" | "/shop/storefront" | "/shop/settings", waiting = 0): ModuleTab[] {
+  // Shop spec v1.0, 4: Storefront replaces Products. What a product is stays
+  // in the shared Products workspace; Storefront is what customers see. The
+  // Orders count is orders waiting for a decision, the same number Overview
+  // shows (lib/shop/queue.ts).
   const tabs: Array<{ label: string; href: string; shown: boolean }> = [
     { label: "Overview", href: "/shop", shown: earns(capabilities, "/shop") },
     { label: waiting ? `Orders (${waiting})` : "Orders", href: "/orders", shown: earns(capabilities, "/orders") },
-    { label: "Products", href: "/products", shown: earns(capabilities, "/products") },
-    // Pickup, delivery and fees, returns and the promotion (round 2, R3).
+    { label: "Storefront", href: "/shop/storefront", shown: earns(capabilities, "/shop") },
     { label: "Settings", href: "/shop/settings", shown: earns(capabilities, "/shop") },
   ];
   return tabs.filter((t) => t.shown).map(({ label, href }) => ({ label, href, current: href === current }));

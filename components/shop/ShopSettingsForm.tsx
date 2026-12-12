@@ -1,16 +1,21 @@
 "use client";
 
-// Shop settings (round 2, R3). What the storefront promises a customer
-// before they order, and what checkout charges for delivery. The preview
-// on the right is the storefront's own wording, so the owner sees exactly
-// what a customer will read.
+// Shop settings (Shop spec v1.0, 11): four sections, Shop details, Orders
+// and payments, Pickup and delivery, Policies. What the storefront promises
+// a customer before they order, and what checkout charges for delivery. The
+// preview on the right is the storefront's own wording, so the owner sees
+// exactly what a customer will read. The promotion moved to Storefront.
+//
+// Delivery is one of three choices, never implied: within the areas listed,
+// by arrangement (availability and cost confirmed per order), or off. An
+// empty area list no longer reads as "delivery everywhere".
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/components/shell/icons";
 import { primaryAction, secondaryAction } from "@/components/shell/Page";
 import { Toast, useToast } from "@/components/shell/Toast";
-import { fulfilmentFacts, promoLive, type ShopSettings } from "@/lib/shop/settings";
+import { fulfilmentFacts, type ShopSettings } from "@/lib/shop/settings";
 
 const READY: Array<[number | null, string]> = [
   [null, "No promise"],
@@ -29,6 +34,13 @@ const RETURNS: Array<[number | null, string]> = [
   [30, "30 days"],
 ];
 
+type DeliveryMode = "areas" | "arrangement" | "off";
+const MODES: Array<{ key: DeliveryMode; title: string; detail: string }> = [
+  { key: "areas", title: "Within selected areas", detail: "Set the places you deliver to and the fee for each." },
+  { key: "arrangement", title: "Delivery by arrangement", detail: "Confirm availability and cost with each customer." },
+  { key: "off", title: "Pickup only", detail: "Customers collect from your selected places." },
+];
+
 interface Area {
   key: number;
   name: string;
@@ -44,7 +56,6 @@ export default function ShopSettingsForm({
   initial,
   places,
   placeOptions = [],
-  items,
   shopUrl,
 }: {
   businessId: string;
@@ -53,14 +64,14 @@ export default function ShopSettingsForm({
   places: string[];
   /** The business's open places, to choose where deliveries go out from (0178). */
   placeOptions?: Array<{ id: string; name: string }>;
-  items: Array<{ id: string; name: string; kind: string }>;
   shopUrl: string | null;
 }) {
   const router = useRouter();
   const toast = useToast(4000);
   const [pickupEnabled, setPickupEnabled] = useState(initial.pickupEnabled);
   const [readyMinutes, setReadyMinutes] = useState<number | null>(initial.pickupReadyMinutes);
-  const [deliveryEnabled, setDeliveryEnabled] = useState(initial.deliveryEnabled);
+  const [mode, setMode] = useState<DeliveryMode>(!initial.deliveryEnabled ? "off" : initial.deliveryAreas.length ? "areas" : "arrangement");
+  const deliveryEnabled = mode !== "off";
   const [areas, setAreas] = useState<Area[]>(() =>
     initial.deliveryAreas.length ? initial.deliveryAreas.map((a) => ({ key: nextKey++, name: a.name, fee: String(a.fee), placeId: a.placeId ?? "" })) : []
   );
@@ -72,10 +83,6 @@ export default function ShopSettingsForm({
   const [returnsDays, setReturnsDays] = useState<number | null>(initial.returnsDays);
   const [returnsNote, setReturnsNote] = useState(initial.returnsNote);
   const [contact, setContact] = useState(initial.contactLine);
-  const [headline, setHeadline] = useState(initial.promo.headline);
-  const [promoBody, setPromoBody] = useState(initial.promo.body);
-  const [promoItem, setPromoItem] = useState(initial.promo.itemId ?? "");
-  const [promoUntil, setPromoUntil] = useState(initial.promo.until ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
@@ -88,7 +95,7 @@ export default function ShopSettingsForm({
     pickupEnabled,
     pickupReadyMinutes: readyMinutes,
     deliveryEnabled,
-    deliveryAreas: areas
+    deliveryAreas: (mode === "areas" ? areas : [])
       .filter((a) => a.name.trim())
       .map((a) => ({ name: a.name.trim(), fee: Number(a.fee) || 0, placeId: a.placeId || null })),
     deliveryPlaceId: deliveryPlace || null,
@@ -97,7 +104,7 @@ export default function ShopSettingsForm({
     returnsDays,
     returnsNote,
     contactLine: contact,
-    promo: { headline, body: promoBody, itemId: promoItem || null, until: promoUntil || null },
+    promo: initial.promo,
     saved: true,
   };
   const facts = fulfilmentFacts(draft, places.length > 1 ? places : []);
@@ -105,7 +112,9 @@ export default function ShopSettingsForm({
   async function save() {
     setError(null);
     if (!pickupEnabled && !deliveryEnabled) return setError("Keep pickup or delivery on, or customers have no way to get their order.");
-    const missingFee = areas.find((a) => a.name.trim() && a.fee.trim() === "");
+    if (mode === "areas" && !areas.some((a) => a.name.trim()))
+      return setError("Add at least one area you deliver to, or choose Delivery by arrangement.");
+    const missingFee = mode === "areas" && areas.find((a) => a.name.trim() && a.fee.trim() === "");
     if (missingFee) return setError(`Add the delivery fee for ${missingFee.name.trim()}. Type 0 if it is free.`);
     setBusy(true);
     try {
@@ -124,10 +133,6 @@ export default function ShopSettingsForm({
           returnsDays,
           returnsNote,
           contactLine: contact,
-          promoHeadline: headline,
-          promoBody,
-          promoItemId: promoItem || null,
-          promoUntil: promoUntil || null,
         }),
       });
       const out = await res.json().catch(() => ({}));
@@ -145,18 +150,39 @@ export default function ShopSettingsForm({
     }
   }
 
-  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Accra" });
-
   return (
     <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
       <div className="flex min-w-0 flex-col gap-3.5">
         {!ready && (
           <p className="rounded-panel bg-gold-100 px-4 py-3 text-[13px] font-semibold text-gold-700" role="status">
-            These settings switch on after this week&rsquo;s update. Until then your shop offers pickup and delivery, with the delivery cost agreed on WhatsApp.
+            These settings switch on after this week&rsquo;s update. Until then your Shop offers pickup, and delivery by arrangement.
           </p>
         )}
 
-        <Card>
+        <Section
+          title="Shop details"
+          summary={[shopUrl ? shopUrl.replace(/^https?:\/\//, "") : "Address being prepared", contact.trim() ? "Contact line set" : "No contact line yet"].join(" · ")}
+          warn={!contact.trim()}
+        >
+          <Label>Your Shop address</Label>
+          <span className="num break-all rounded-control bg-light-grey px-3 py-2 text-[13.5px] text-ink">{shopUrl ? shopUrl.replace(/^https?:\/\//, "") : "Being prepared"}</span>
+          <Hint>Your address stays the same, so links and QR codes you have shared keep working. Changing it is not available yet.</Hint>
+          <Field label="How customers reach you" value={contact} onChange={touch(setContact)} max={160} placeholder="WhatsApp 024 000 0000, open 8am to 8pm" />
+          <Hint>Customers see this on your Shop. Use a number you are happy to share publicly.</Hint>
+        </Section>
+
+        <Section title="Orders and payments" summary="You confirm each order · Customers pay on pickup or delivery">
+          <Fact icon="check" title="You confirm each order" detail="New orders wait for your answer. Orders waiting three days or more ask you to check price and stock again before you confirm." />
+          <Fact icon="wallet" title="Customers pay on pickup or delivery" detail="An order stays unpaid until you record the money on it. Mobile Money and cash both count once you record them." />
+          <Hint>Online payments on your Shop are not available yet. When they are, you will switch them on here, after your business is verified.</Hint>
+        </Section>
+
+        <Section
+          title="Pickup and delivery"
+          summary={[pickupEnabled ? "Pickup on" : "Pickup off", mode === "off" ? "Delivery off" : mode === "arrangement" ? "Delivery by arrangement" : `Delivery to ${draft.deliveryAreas.length} area${draft.deliveryAreas.length === 1 ? "" : "s"}`].join(" · ")}
+          open
+        >
+        <div className="flex flex-col gap-3">
           <Head title="Pickup" on={pickupEnabled} onFlip={() => touch(setPickupEnabled)(!pickupEnabled)} />
           {pickupEnabled ? (
             <>
@@ -175,12 +201,37 @@ export default function ShopSettingsForm({
           ) : (
             <Hint>Customers cannot choose pickup.</Hint>
           )}
-        </Card>
+        </div>
 
-        <Card>
-          <Head title="Delivery" on={deliveryEnabled} onFlip={() => touch(setDeliveryEnabled)(!deliveryEnabled)} />
+        <div className="flex flex-col gap-3 border-t border-neutral-100 pt-3">
+          <H2>How do you deliver?</H2>
+          <div role="radiogroup" aria-label="How you deliver" className="flex flex-col gap-2">
+            {MODES.map((m) => (
+              <button
+                key={m.key}
+                type="button"
+                role="radio"
+                aria-checked={mode === m.key}
+                onClick={() => touch(setMode)(m.key)}
+                className={`tap flex min-h-[52px] items-start gap-3 rounded-control border-[1.5px] px-3.5 py-2.5 text-left ${mode === m.key ? "border-teal-700 bg-teal-50" : "border-neutral-200 bg-white hover:border-teal-brand"}`}
+              >
+                <span aria-hidden className={`mt-1 flex h-4 w-4 flex-none items-center justify-center rounded-full border-2 ${mode === m.key ? "border-teal-700" : "border-neutral-400"}`}>
+                  {mode === m.key && <span className="h-2 w-2 rounded-full bg-teal-700" />}
+                </span>
+                <span className="flex flex-col">
+                  <span className="text-[14px] font-bold text-ink">{m.title}</span>
+                  <span className="text-[12.5px] text-neutral-600">{m.detail}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+          {mode === "arrangement" && (
+            <Hint>Customers are told delivery availability and cost will be confirmed by you. Agree the total with them before they pay.</Hint>
+          )}
           {deliveryEnabled ? (
             <>
+              {mode === "areas" && (
+              <>
               <Label>Where you deliver, and the fee</Label>
               <div className="flex flex-col gap-2">
                 {areas.map((a) => (
@@ -243,11 +294,9 @@ export default function ShopSettingsForm({
                   </button>
                 )}
               </div>
-              <Hint>
-                {areas.length
-                  ? "Checkout asks which area and adds its fee to the order. Areas you do not list are not offered."
-                  : "With no areas listed, delivery is offered everywhere and the cost is agreed on WhatsApp."}
-              </Hint>
+              <Hint>Checkout asks which area and adds its fee to the order. Areas you do not list are not offered.</Hint>
+              </>
+              )}
               {severalPlaces && (
                 <label className="flex flex-col gap-1.5">
                   <Label>Deliveries go out from</Label>
@@ -262,7 +311,7 @@ export default function ShopSettingsForm({
                     ))}
                   </select>
                   <Hint>
-                    {areas.length
+                    {mode === "areas" && areas.length
                       ? "Each area can be sent from its own shop. Stock for a delivery is taken from the shop that sends it."
                       : "Stock for a delivery is taken from this shop."}
                   </Hint>
@@ -291,12 +340,12 @@ export default function ShopSettingsForm({
               </div>
             </>
           ) : (
-            <Hint>Customers cannot choose delivery.</Hint>
+            <Hint>Customers cannot choose delivery. {pickupEnabled ? "Your Shop shows pickup only." : ""}</Hint>
           )}
-        </Card>
+        </div>
+        </Section>
 
-        <Card>
-          <H2>Returns and contact</H2>
+        <Section title="Policies" summary={facts.returns ?? "Returns not stated"} warn={returnsDays === null && !returnsNote.trim()}>
           <Label>Returns</Label>
           <div className="flex flex-wrap gap-1.5">
             {RETURNS.map(([v, l]) => (
@@ -306,43 +355,8 @@ export default function ShopSettingsForm({
             ))}
           </div>
           <Field label="Anything about returns" value={returnsNote} onChange={touch(setReturnsNote)} max={200} placeholder="Unopened items only, with the receipt" />
-          <Field label="How customers reach you" value={contact} onChange={touch(setContact)} max={160} placeholder="WhatsApp 024 000 0000, open 8am to 8pm" />
-        </Card>
-
-        <Card>
-          <H2>Promotion</H2>
-          <Hint>One message at the top of your storefront. Leave the headline empty to show none.</Hint>
-          <Field label="Headline" value={headline} onChange={touch(setHeadline)} max={60} placeholder="December bridal" />
-          <Field label="One line about it" value={promoBody} onChange={touch(setPromoBody)} max={160} placeholder="Free wash and blow-dry with any bridal booking" />
-          <div className="grid gap-2.5 sm:grid-cols-2">
-            <label className="flex flex-col gap-1.5">
-              <Label>Link it to</Label>
-              <select
-                value={promoItem}
-                onChange={(e) => touch(setPromoItem)(e.target.value)}
-                className="min-h-[44px] w-full rounded-control border border-neutral-200 bg-white px-3 text-base text-ink focus:border-teal focus:outline-none sm:text-[13.5px]"
-              >
-                <option value="">Nothing, just the message</option>
-                {items.map((i) => (
-                  <option key={i.id} value={i.id}>
-                    {i.name}
-                    {i.kind === "service" ? " (booking)" : ""}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex flex-col gap-1.5">
-              <Label>Show it until</Label>
-              <input
-                type="date"
-                min={today}
-                value={promoUntil}
-                onChange={(e) => touch(setPromoUntil)(e.target.value)}
-                className="min-h-[44px] w-full rounded-control border border-neutral-200 px-3 text-base text-ink focus:border-teal focus:outline-none sm:text-[13.5px]"
-              />
-            </label>
-          </div>
-        </Card>
+          <Hint>Customers see your returns line before they order. It cannot take away rights customers have under Ghanaian law.</Hint>
+        </Section>
 
         {error && (
           <p role="alert" className="rounded-control bg-danger-tint px-3 py-2.5 text-[13px] font-semibold text-danger-ink">
@@ -350,7 +364,7 @@ export default function ShopSettingsForm({
           </p>
         )}
         <button type="button" onClick={save} disabled={busy || !dirty || !ready} className={`${primaryAction} min-h-[46px] justify-center disabled:opacity-60`}>
-          {busy ? "Saving your shop settings..." : dirty ? "Save shop settings" : "Saved"}
+          {busy ? "Saving your Shop settings..." : dirty ? "Save my Shop settings" : "All changes saved"}
         </button>
       </div>
 
@@ -364,14 +378,6 @@ export default function ShopSettingsForm({
             </a>
           )}
         </div>
-        {promoLive(draft) && (
-          // @contrast-ignore white on the deep navy ground (#0F172A), 17:1
-          <div className="flex flex-col gap-1 rounded-[18px] bg-navy-deep px-4 py-4 text-white">
-            <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-teal-mint-bright">{headline}</span>
-            {promoBody && <span className="font-heading text-[16px] font-bold leading-snug">{promoBody}</span>}
-            {promoItem && <span className="text-[12.5px] font-semibold text-teal-mint-bright">{items.find((i) => i.id === promoItem)?.kind === "service" ? "Book now" : "See it"}</span>}
-          </div>
-        )}
         <div className="flex flex-col rounded-[18px] border border-line-brand bg-white">
           {facts.pickup && <Fact icon="store" title={facts.pickup.title} detail={facts.pickup.detail} />}
           {facts.delivery && <Fact icon="send" title={facts.delivery.title} detail={facts.delivery.detail} />}
@@ -408,8 +414,26 @@ function Fact({ icon, title, detail }: { icon: Parameters<typeof Icon>[0]["name"
     </div>
   );
 }
-function Card({ children }: { children: React.ReactNode }) {
-  return <section className="flex flex-col gap-3 rounded-panel border border-line-brand bg-white p-4 sm:p-[18px]">{children}</section>;
+// One expandable section (spec 11): a summary of what is set, and a mark
+// where something needs attention, so the owner opens only what matters.
+function Section({ title, summary, warn, open, children }: { title: string; summary: string; warn?: boolean; open?: boolean; children: React.ReactNode }) {
+  return (
+    <details open={open} className="group rounded-panel border border-line-brand bg-white">
+      <summary className="tap flex min-h-[56px] cursor-pointer list-none items-center gap-3 px-4 py-3 sm:px-[18px] [&::-webkit-details-marker]:hidden">
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="flex items-center gap-2 font-heading text-[16px] font-bold text-ink-heading">
+            {title}
+            {warn && <span aria-label="needs attention" className="h-2 w-2 rounded-full bg-gold" />}
+          </span>
+          <span className="truncate text-[12.5px] text-neutral-600">{summary}</span>
+        </span>
+        <span aria-hidden className="text-neutral-500 transition-transform group-open:rotate-90">
+          <Icon name="chev" size={16} />
+        </span>
+      </summary>
+      <div className="flex flex-col gap-3 border-t border-neutral-100 px-4 pb-4 pt-3 sm:px-[18px]">{children}</div>
+    </details>
+  );
 }
 function H2({ children }: { children: React.ReactNode }) {
   return <h2 className="font-heading text-[16px] font-bold text-ink-heading">{children}</h2>;

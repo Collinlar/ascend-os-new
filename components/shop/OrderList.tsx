@@ -1,11 +1,25 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatGHS } from "@/lib/money";
 import { EmptyState } from "@/components/shell/Page";
-import Pills from "@/components/shell/Pills";
+import { StatusPill } from "@/components/shell/Parts";
+import {
+  DECISION,
+  ageText,
+  fulfilmentLabel,
+  isStale,
+  nextStep,
+  paymentOf,
+  shortRef,
+} from "@/lib/shop/order-state";
+
+// The Orders workspace (Shop spec v1.0, 8). Cards for a shop with a few
+// orders, a table for one with many; the same fields and the same one next
+// step in both. Order, payment and fulfilment are three separate labels,
+// because a customer can pay before collecting and collect before paying.
 
 export interface OwnerOrder {
   id: string;
@@ -16,288 +30,459 @@ export interface OwnerOrder {
   customerName: string;
   customerPhone: string | null;
   deliveryAddress: string | null;
+  /** The place it is fulfilled from. */
+  place?: string | null;
   lines: Array<{ description: string; quantity: number }>;
   /** Paid against it so far, by pay link or on the day (0141), less refunds. */
   paid: number;
 }
 
-/** Where the money stands, said plainly: an order is unpaid until money is recorded. */
-export function paymentState(o: Pick<OwnerOrder, "total" | "paid" | "status">): { text: string; cls: string } {
-  const left = Math.max(0, o.total - o.paid);
-  if (["cancelled", "refunded"].includes(o.status)) return { text: o.status === "refunded" ? "Refunded" : "Not owed", cls: "bg-neutral-100 text-neutral-700" };
-  if (left <= 0.005) return { text: "Paid", cls: "bg-success-tint text-success-ink" };
-  if (o.paid > 0.005) return { text: `Part paid, ${formatGHS(left)} left`, cls: "bg-info-light text-info-ink" };
-  if (o.status === "fulfilled") return { text: "Handed over, not paid", cls: "bg-danger-tint text-danger-ink" };
-  return { text: "Pay on the day", cls: "bg-gold-100 text-gold-700" };
+export interface OrdersQuery {
+  view: "new" | "progress" | "ready" | "completed" | "due" | "closed" | "all";
+  q: string;
+  how: "" | "pickup" | "delivery";
+  sort: "" | "oldest" | "newest";
+  page: number;
 }
 
-// The one action the owner should take next, per state. Keeping this in one
-// place means the button always matches what the server will accept.
-const NEXT_ACTION: Record<string, { to: string; label: string } | null> = {
-  pending: { to: "confirmed", label: "Confirm this order" },
-  confirmed: { to: "preparing", label: "Start preparing" },
-  preparing: { to: "ready", label: "Mark ready" },
-  ready: { to: "fulfilled", label: "Mark collected" },
-  out_for_delivery: { to: "fulfilled", label: "Mark delivered" },
-  fulfilled: null,
-  cancelled: null,
-  refunded: null,
+interface Counts {
+  new: number;
+  progress: number;
+  ready: number;
+  paymentDue: number;
+  paymentDueAmount: number;
+  stale: number;
+}
+
+const QUEUES: Array<{ view: OrdersQuery["view"]; label: string; count?: keyof Counts }> = [
+  { view: "new", label: "New", count: "new" },
+  { view: "progress", label: "In progress", count: "progress" },
+  { view: "ready", label: "Ready", count: "ready" },
+  { view: "completed", label: "Completed" },
+  { view: "all", label: "All" },
+  { view: "due", label: "Payment due", count: "paymentDue" },
+  { view: "closed", label: "Cancelled" },
+];
+
+const EMPTY: Record<OrdersQuery["view"], string> = {
+  new: "No orders are waiting for your confirmation.",
+  progress: "Nothing is being prepared right now.",
+  ready: "Nothing is waiting to be collected or delivered.",
+  completed: "No orders have been handed over yet.",
+  due: "Every order you handed over is paid.",
+  closed: "No cancelled orders.",
+  all: "No orders match.",
 };
 
-const STATUS_LABEL: Record<string, string> = {
-  pending: "Needs your confirmation",
-  confirmed: "Confirmed",
-  preparing: "Being prepared",
-  ready: "Ready",
-  out_for_delivery: "Out for delivery",
-  fulfilled: "Done",
-  cancelled: "Cancelled",
-  refunded: "Refunded",
-};
+function href(q: OrdersQuery, change: Partial<OrdersQuery>): string {
+  const n = { ...q, page: 1, ...change };
+  const out = new URLSearchParams();
+  out.set("view", n.view);
+  if (n.q) out.set("q", n.q);
+  if (n.how) out.set("how", n.how);
+  if (n.sort) out.set("sort", n.sort);
+  if (n.page > 1) out.set("page", String(n.page));
+  return `/orders?${out.toString()}`;
+}
 
-const OPEN_STATES = ["pending", "confirmed", "preparing", "ready", "out_for_delivery"];
+type Layout = "cards" | "table";
+const LAYOUT_KEY = "ascend.orders.layout";
 
-export default function OrderList({ orders }: { orders: OwnerOrder[] }) {
+export default function OrderList({
+  orders,
+  total,
+  pageSize,
+  counts,
+  query,
+}: {
+  orders: OwnerOrder[];
+  total: number;
+  pageSize: number;
+  counts: Counts;
+  query: OrdersQuery;
+}) {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
-  const [filter, setFilter] = useState("Needs confirming");
   const [error, setError] = useState<string | null>(null);
+  // Saved per person on this device; a busy shop starts on the table.
+  const [layout, setLayout] = useState<Layout>("cards");
+  useEffect(() => {
+    const saved = window.localStorage.getItem(LAYOUT_KEY);
+    if (saved === "cards" || saved === "table") setLayout(saved);
+    else if (counts.new + counts.progress + counts.ready > 12) setLayout("table");
+  }, [counts.new, counts.progress, counts.ready]);
+  const pick = (l: Layout) => {
+    setLayout(l);
+    window.localStorage.setItem(LAYOUT_KEY, l);
+  };
 
-  async function act(orderId: string, toStatus: string) {
+  async function act(orderId: string, toStatus: string, reason?: string) {
     setBusy(orderId);
     setError(null);
     try {
       const res = await fetch(`/api/shop/orders/${orderId}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ toStatus }),
+        body: JSON.stringify({ toStatus, reason }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setError(data.error ?? "We could not update this order. Tap again.");
-        return;
+        return false;
       }
       router.refresh();
+      return true;
     } catch {
-      setError("We could not reach the network just now. Tap again in a moment.");
+      setError("We could not reach Ascend just now. Check your connection and tap again.");
+      return false;
     } finally {
       setBusy(null);
     }
   }
 
-  const open = orders.filter((o) => OPEN_STATES.includes(o.status));
-  const settled = orders.filter((o) => !OPEN_STATES.includes(o.status));
-  const waiting = open.filter((o) => o.status === "pending");
-
-  const unpaid = orders.filter((o) => o.status === "fulfilled" && o.total - o.paid > 0.005);
-  const shown =
-    filter === "Needs confirming"
-      ? waiting
-      : filter === "Working on"
-        ? open.filter((o) => o.status !== "pending")
-        : filter === "Handed over, not paid"
-          ? unpaid
-          : filter === "Settled"
-            ? settled
-            : orders;
+  const pages = Math.max(1, Math.ceil(total / pageSize));
 
   return (
-    <div>
+    <div className="flex flex-col gap-3.5">
+      {counts.stale > 0 && query.view !== "new" && (
+        <Link href={href(query, { view: "new", sort: "oldest" })} className="tap flex flex-wrap items-center gap-2 rounded-panel bg-gold-100 px-4 py-3 text-[13.5px] font-semibold text-gold-700">
+          {counts.stale} order{counts.stale === 1 ? " has" : "s have"} waited three days or more for your answer. Review {counts.stale === 1 ? "it" : "them"}.
+        </Link>
+      )}
+
+      <nav aria-label="Order queues" className="scr -mx-1 flex gap-2 overflow-x-auto px-1">
+        {QUEUES.map((t) => {
+          const on = t.view === query.view;
+          const n = t.count ? counts[t.count] : 0;
+          return (
+            <Link
+              key={t.view}
+              href={href(query, { view: t.view, sort: "" })}
+              aria-current={on ? "page" : undefined}
+              className={`tap flex min-h-[40px] flex-none items-center gap-2 whitespace-nowrap rounded-full border-[1.5px] px-3.5 text-[13px] font-semibold ${
+                on ? "border-teal bg-teal-50 text-teal-800" : "border-neutral-200 bg-white text-neutral-700 hover:border-teal-brand"
+              }`}
+            >
+              {t.label}
+              {n > 0 && (
+                <span className={`num text-[11.5px] font-bold ${t.view === "due" ? "text-danger-ink" : "text-neutral-600"}`} aria-label={`${n} ${t.view === "due" ? "with payment due" : "orders"}`}>
+                  {n}
+                </span>
+              )}
+            </Link>
+          );
+        })}
+      </nav>
+
+      <form action="/orders" className="flex flex-wrap items-center gap-2">
+        <input type="hidden" name="view" value={query.view} />
+        <label className="flex min-h-[44px] min-w-[200px] flex-1 items-center rounded-control border border-neutral-200 bg-white px-3 focus-within:border-teal">
+          <span className="sr-only">Search orders by customer name or phone</span>
+          <input
+            name="q"
+            defaultValue={query.q}
+            placeholder="Who ordered? Name or phone"
+            className="min-w-0 flex-1 bg-transparent text-base text-ink placeholder:text-neutral-500 focus:outline-none sm:text-[13.5px]"
+          />
+        </label>
+        <label className="sr-only" htmlFor="how">
+          Pickup or delivery
+        </label>
+        <select id="how" name="how" defaultValue={query.how} className="min-h-[44px] rounded-control border border-neutral-200 bg-white px-3 text-base text-ink sm:text-[13.5px]">
+          <option value="">Pickup and delivery</option>
+          <option value="pickup">Pickup only</option>
+          <option value="delivery">Delivery only</option>
+        </select>
+        <label className="sr-only" htmlFor="sort">
+          Order by age
+        </label>
+        <select id="sort" name="sort" defaultValue={query.sort} className="min-h-[44px] rounded-control border border-neutral-200 bg-white px-3 text-base text-ink sm:text-[13.5px]">
+          <option value="">Longest waiting first</option>
+          <option value="newest">Newest first</option>
+          <option value="oldest">Oldest first</option>
+        </select>
+        <button type="submit" className="tap min-h-[44px] rounded-control border-[1.5px] border-line-brand bg-white px-4 text-[13.5px] font-bold text-teal-800">
+          Find orders
+        </button>
+        <span className="flex-1" />
+        <span role="group" aria-label="Show orders as" className="flex rounded-control border border-neutral-200 bg-white p-0.5">
+          {(["cards", "table"] as const).map((l) => (
+            <button
+              key={l}
+              type="button"
+              onClick={() => pick(l)}
+              aria-pressed={layout === l}
+              className={`tap min-h-[40px] rounded-[9px] px-3 text-[13px] font-semibold ${layout === l ? "bg-teal-50 text-teal-800" : "text-neutral-600"}`}
+            >
+              {l === "cards" ? "Cards" : "Table"}
+            </button>
+          ))}
+        </span>
+      </form>
+
       {error && (
-        <p className="mb-3.5 rounded-panel bg-gold-light px-4 py-3 text-sm font-semibold text-gold-ink">
+        <p role="alert" className="rounded-panel bg-gold-100 px-4 py-3 text-sm font-semibold text-gold-700">
           {error}
         </p>
       )}
 
-      <Pills
-        pills={[
-          { label: "Needs confirming", count: waiting.length },
-          { label: "Working on", count: open.length - waiting.length },
-          { label: "Handed over, not paid", count: unpaid.length },
-          { label: "Settled", count: settled.length },
-          { label: "Everything" },
-        ]}
-        active={filter}
-        onPick={setFilter}
-        trailing={`${shown.length} ${shown.length === 1 ? "order" : "orders"}`}
-      />
+      {query.view === "due" && counts.paymentDue > 0 && (
+        <p className="text-[13px] text-neutral-700">
+          {formatGHS(counts.paymentDueAmount)} owed on {counts.paymentDue} order{counts.paymentDue === 1 ? "" : "s"} you have already handed over. Open one to record what the customer paid.
+        </p>
+      )}
 
-      {shown.length === 0 ? (
-        <EmptyState
-          title={`Nothing under ${filter.toLowerCase()}.`}
-          detail="Try another filter, or share your shop link to bring orders in."
-        />
+      {orders.length === 0 ? (
+        <EmptyState title={query.q || query.how ? "No orders match that search." : EMPTY[query.view]} detail={query.q || query.how ? "Clear the search or pick another queue." : "Other queues may still have orders."} />
+      ) : layout === "table" ? (
+        <OrderTable orders={orders} busy={busy} onAct={act} />
       ) : (
         <div className="flex flex-col gap-3.5">
-          {shown.map((order) =>
-            OPEN_STATES.includes(order.status) ? (
-              <OrderCard
-                key={order.id}
-                order={order}
-                busy={busy === order.id}
-                onAct={act}
-              />
-            ) : (
-              <SettledRow key={order.id} order={order} />
-            )
-          )}
+          {orders.map((o) => (
+            <OrderCard key={o.id} order={o} busy={busy === o.id} onAct={act} />
+          ))}
         </div>
       )}
+
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[13px] text-neutral-600">
+        <span>
+          {total} order{total === 1 ? "" : "s"}
+          {pages > 1 ? `, page ${query.page} of ${pages}` : ""}
+        </span>
+        {pages > 1 && (
+          <span className="flex gap-2">
+            {query.page > 1 && (
+              <Link href={href(query, { page: query.page - 1 })} className="tap flex min-h-[40px] items-center rounded-control border border-neutral-200 bg-white px-3 font-semibold text-teal-800">
+                Previous page
+              </Link>
+            )}
+            {query.page < pages && (
+              <Link href={href(query, { page: query.page + 1 })} className="tap flex min-h-[40px] items-center rounded-control border border-neutral-200 bg-white px-3 font-semibold text-teal-800">
+                Next page
+              </Link>
+            )}
+          </span>
+        )}
+      </div>
     </div>
   );
 }
 
-// An order still in play. Everything needed to decide is on the card,
-// because deciding from a list and then opening a page to act is two
-// screens for one thought.
-function OrderCard({
-  order,
-  busy,
-  onAct,
-}: {
-  order: OwnerOrder;
-  busy: boolean;
-  onAct: (id: string, to: string) => void;
-}) {
-  const next = NEXT_ACTION[order.status];
-  const waiting = order.status === "pending";
+type Act = (id: string, to: string, reason?: string) => Promise<boolean>;
 
+/** The next-step button, with a fresh check before an old order is
+ *  confirmed and a second tap before one is cancelled (spec 8.3, 9.1). */
+function Actions({ order, busy, onAct, compact }: { order: OwnerOrder; busy: boolean; onAct: Act; compact?: boolean }) {
+  const [checking, setChecking] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const next = nextStep(order.status, order.fulfilment);
+  const stale = isStale(order);
+  const btn = `tap flex min-h-[40px] items-center rounded-control bg-teal px-4 text-[13.5px] font-bold text-white hover:bg-teal-hover disabled:opacity-60`;
+  const open = ["pending", "confirmed", "preparing", "ready", "out_for_delivery"].includes(order.status);
+
+  if (checking) {
+    return (
+      <div className="flex w-full flex-col gap-2 rounded-panel bg-gold-100 px-3.5 py-3 text-[13px] text-gold-700">
+        <strong>This order needs a fresh availability and price check.</strong>
+        <span>
+          {order.customerName} ordered {ageText(order.placedAt)} ago. Before you confirm, check you still have the items at {formatGHS(order.total)}, and ask whether they still want it.
+        </span>
+        <span className="flex flex-wrap gap-2">
+          <button type="button" disabled={busy} onClick={() => onAct(order.id, "confirmed")} className={btn}>
+            {busy ? "Saving..." : "I checked, confirm it"}
+          </button>
+          {order.customerPhone && (
+            <a href={waLink(order)} target="_blank" rel="noreferrer" className="tap flex min-h-[40px] items-center rounded-control border border-gold-700/30 bg-white px-3 font-bold text-teal-800">
+              Ask on WhatsApp
+            </a>
+          )}
+          <button type="button" onClick={() => setChecking(false)} className="tap min-h-[40px] px-2 font-semibold">
+            Not yet
+          </button>
+        </span>
+      </div>
+    );
+  }
+  if (cancelling) {
+    return (
+      <span className="flex w-full flex-wrap items-center gap-2 rounded-panel bg-danger-tint px-3 py-2 text-[13px] text-danger-ink">
+        {order.paid > 0.005
+          ? `Cancel it? ${formatGHS(order.paid)} was paid, so a refund is needed separately.`
+          : "Cancel it? Any stock it holds goes back on sale."}
+        <button type="button" disabled={busy} onClick={() => onAct(order.id, "cancelled", stale ? "Waited too long for confirmation; cancelled after review" : undefined).then((ok) => ok && setCancelling(false))} className="tap min-h-[40px] font-bold underline">
+          {busy ? "Cancelling..." : "Yes, cancel"}
+        </button>
+        <button type="button" onClick={() => setCancelling(false)} className="tap min-h-[40px] font-bold">
+          Keep it
+        </button>
+      </span>
+    );
+  }
   return (
-    <article
-      className={`overflow-hidden rounded-[18px] border border-line-soft bg-white shadow-lift ${
-        waiting ? "border-l-4 border-l-gold-rule" : ""
-      }`}
-    >
-      <div className="flex flex-wrap items-start justify-between gap-5 px-[22px] pb-3.5 pt-[18px]">
-        <div className="flex items-center gap-3.5">
-          <span
-            aria-hidden
-            className="flex h-[42px] w-[42px] flex-none items-center justify-center rounded-[13px] bg-light-grey text-[15px] font-extrabold text-ink-slate"
-          >
-            {order.customerName.trim().charAt(0).toUpperCase() || "?"}
-          </span>
-          <div>
-            <p className="text-base font-extrabold tracking-[-0.02em] text-ink">
-              {order.customerName}
-            </p>
-            <div className="mt-1 flex flex-wrap items-center gap-2.5">
-              <span
-                className={`rounded-full px-2.5 py-0.5 text-[11.5px] font-extrabold ${
-                  waiting ? "bg-gold-tint text-gold-ink" : "bg-teal-light text-teal-dark"
-                }`}
-              >
-                {STATUS_LABEL[order.status]}
-              </span>
-              <span className={`rounded-full px-2.5 py-0.5 text-[11.5px] font-extrabold ${paymentState(order).cls}`}>
-                {paymentState(order).text}
-              </span>
-              <span className="text-[12.5px] font-medium text-slate-grey">
-                {timeAgo(order.placedAt)} ·{" "}
-                {order.fulfilment === "pickup"
-                  ? "Customer is picking up"
-                  : `Deliver to ${order.deliveryAddress ?? "an address they did not give"}`}
-              </span>
-            </div>
+    <>
+      {next && (
+        <button type="button" disabled={busy} onClick={() => (next.to === "confirmed" && stale ? setChecking(true) : onAct(order.id, next.to))} className={btn}>
+          {busy ? "Saving..." : next.label}
+        </button>
+      )}
+      {!compact && order.customerPhone && (
+        <a href={waLink(order)} target="_blank" rel="noreferrer" className="tap flex min-h-[40px] items-center gap-2 rounded-control border border-teal-pale px-4 text-[13.5px] font-bold text-teal-dark hover:bg-teal-light">
+          <span aria-hidden className="h-2 w-2 rounded-full bg-[#25D366]" />
+          Message on WhatsApp
+        </a>
+      )}
+      {!compact && (
+        <Link href={`/orders/${order.id}`} className="tap flex min-h-[40px] items-center px-2 text-[13px] font-bold text-teal-dark underline">
+          Open the order
+        </Link>
+      )}
+      {open && !compact && (
+        <>
+          <span className="flex-1" />
+          <button type="button" onClick={() => setCancelling(true)} className="tap min-h-[40px] px-2 text-[13px] font-semibold text-neutral-600 hover:text-danger-ink">
+            Cancel order
+          </button>
+        </>
+      )}
+    </>
+  );
+}
+
+/** "Just now", "3 hr ago", "15 days ago". */
+const ago = (iso: string) => (ageText(iso) === "Just now" ? "Just now" : `${ageText(iso)} ago`);
+
+function waLink(o: OwnerOrder): string {
+  const text = `Hello ${o.customerName.split(/\s+/)[0]}, about your order ${shortRef(o.id)} (${formatGHS(o.total)}).`;
+  return `https://wa.me/${(o.customerPhone ?? "").replace("+", "")}?text=${encodeURIComponent(text)}`;
+}
+
+function States({ order }: { order: OwnerOrder }) {
+  const pay = paymentOf(order);
+  return (
+    <>
+      <StatusPill tone={order.status === "pending" ? "warn" : ["cancelled", "refunded"].includes(order.status) ? "mute" : "teal"}>{DECISION[order.status] ?? order.status}</StatusPill>
+      {order.status !== "pending" && !["cancelled"].includes(order.status) && <StatusPill tone="info">{fulfilmentLabel(order.status, order.fulfilment)}</StatusPill>}
+      <StatusPill tone={pay.tone}>{pay.text}</StatusPill>
+    </>
+  );
+}
+
+// An order with everything needed to decide on it, because deciding from a
+// list and then opening a page to act is two screens for one thought.
+function OrderCard({ order, busy, onAct }: { order: OwnerOrder; busy: boolean; onAct: Act }) {
+  const stale = isStale(order);
+  return (
+    <article className={`overflow-hidden rounded-[18px] border border-line-soft bg-white shadow-lift ${order.status === "pending" ? "border-l-4 border-l-gold-rule" : ""}`}>
+      <div className="flex flex-wrap items-start justify-between gap-4 px-5 pb-3 pt-4">
+        <div className="min-w-0">
+          <p className="text-base font-extrabold tracking-[-0.02em] text-ink">{order.customerName}</p>
+          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+            <States order={order} />
           </div>
+          <p className="mt-1.5 text-[12.5px] text-neutral-600">
+            <span className="num font-semibold">{shortRef(order.id)}</span> · {ago(order.placedAt)} ·{" "}
+            {order.fulfilment === "pickup" ? `Pickup${order.place ? ` at ${order.place}` : ""}` : `Delivery to ${order.deliveryAddress ?? "an address they did not give"}`}
+          </p>
         </div>
         <div className="text-right">
-          <p className="num text-[22px] font-extrabold tracking-[-0.025em] text-ink">
-            {formatGHS(order.total)}
-          </p>
-          <p className="text-xs font-medium text-slate-grey">
+          <p className="num text-[22px] font-extrabold tracking-[-0.025em] text-ink">{formatGHS(order.total)}</p>
+          <p className="text-xs text-neutral-600">
             {order.lines.length} {order.lines.length === 1 ? "item" : "items"}
           </p>
         </div>
       </div>
-
-      <ul className="mx-[22px] flex flex-col gap-1.5 rounded-[13px] bg-surface px-4 py-3.5">
+      {stale && (
+        <p className="mx-5 mb-2 rounded-[11px] bg-gold-100 px-3 py-2 text-[12.5px] font-semibold text-gold-700">
+          Waiting {ageText(order.placedAt)}. This order needs a fresh availability and price check, and any stock it holds is off sale until you answer.
+        </p>
+      )}
+      <ul className="mx-5 flex flex-col gap-1 rounded-[13px] bg-surface px-4 py-3">
         {order.lines.map((line, i) => (
-          <li key={i} className="text-[13.5px] font-medium text-ink-slate">
-            <span className="num font-bold text-ink">{line.quantity} ×</span>{" "}
-            {line.description}
+          <li key={i} className="text-[13.5px] text-ink-slate">
+            <span className="num font-bold text-ink">{line.quantity} ×</span> {line.description}
           </li>
         ))}
       </ul>
-
-      <div className="flex flex-wrap items-center gap-2.5 px-[22px] pb-[18px] pt-4">
-        {next && (
-          <button
-            onClick={() => onAct(order.id, next.to)}
-            disabled={busy}
-            className="tap flex items-center rounded-control bg-teal px-[22px] text-[13.5px] font-bold text-white hover:bg-teal-hover disabled:opacity-60"
-          >
-            {busy ? "Working..." : next.label}
-          </button>
-        )}
-        {order.status === "ready" && order.fulfilment !== "pickup" && (
-          <button
-            onClick={() => onAct(order.id, "out_for_delivery")}
-            disabled={busy}
-            className="tap flex items-center rounded-control border border-line px-[18px] text-[13.5px] font-bold text-ink-slate disabled:opacity-60"
-          >
-            Send for delivery
-          </button>
-        )}
-        {order.customerPhone && (
-          <a
-            href={`https://wa.me/${order.customerPhone.replace("+", "")}`}
-            target="_blank"
-            rel="noreferrer"
-            className="tap flex items-center gap-2 rounded-control border border-teal-pale px-[18px] text-[13.5px] font-bold text-teal-dark hover:bg-teal-light"
-          >
-            <span aria-hidden className="h-2 w-2 rounded-full bg-[#25D366]" />
-            Message on WhatsApp
-          </a>
-        )}
-        <Link href={`/orders/${order.id}`} className="tap flex items-center px-2 text-[13px] font-bold text-teal-dark underline">
-          Open the order
-        </Link>
-        <span className="flex-1" />
-        <button
-          onClick={() => onAct(order.id, "cancelled")}
-          disabled={busy}
-          className="tap px-2 text-[13px] font-semibold text-slate-grey hover:text-danger-ink disabled:opacity-60"
-        >
-          Cancel order
-        </button>
+      <div className="flex flex-wrap items-center gap-2 px-5 pb-4 pt-3.5">
+        <Actions order={order} busy={busy} onAct={onAct} />
       </div>
     </article>
   );
 }
 
-// One that is finished. Nothing to decide, so nothing but the record.
-function SettledRow({ order }: { order: OwnerOrder }) {
-  const pay = paymentState(order);
+// Many orders at once: a row each, the same fields, the next step at the end.
+function OrderTable({ orders, busy, onAct }: { orders: OwnerOrder[]; busy: string | null; onAct: Act }) {
   return (
-    <Link href={`/orders/${order.id}`} className="tap flex items-center justify-between gap-4 rounded-[15px] border border-line-soft bg-white px-[18px] py-3.5 hover:bg-teal-50">
-      <div className="flex items-center gap-3.5">
-        <span
-          aria-hidden
-          className="flex h-9 w-9 flex-none items-center justify-center rounded-chip bg-light-grey text-[13px] font-extrabold text-ink-slate"
-        >
-          {order.customerName.trim().charAt(0).toUpperCase() || "?"}
-        </span>
-        <div>
-          <p className="text-[14.5px] font-bold text-ink">{order.customerName}</p>
-          <p className="text-xs font-medium text-slate-grey">
-            {STATUS_LABEL[order.status]} · {timeAgo(order.placedAt)}
-          </p>
-        </div>
-      </div>
-      <span className="flex flex-col items-end gap-1">
-        <span className="num text-[14.5px] font-bold text-ink">{formatGHS(order.total)}</span>
-        <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${pay.cls}`}>{pay.text}</span>
-      </span>
-    </Link>
+    <div className="overflow-hidden rounded-[18px] border border-line-soft bg-white">
+      <table className="hidden w-full text-left text-[13px] lg:table">
+        <thead className="border-b border-line-soft bg-surface text-[11.5px] uppercase tracking-[0.08em] text-neutral-600">
+          <tr>
+            <th className="px-4 py-2.5 font-semibold">Order</th>
+            <th className="px-3 py-2.5 font-semibold">Customer</th>
+            <th className="px-3 py-2.5 font-semibold">Placed</th>
+            <th className="px-3 py-2.5 font-semibold">How</th>
+            <th className="px-3 py-2.5 text-right font-semibold">Value</th>
+            <th className="px-3 py-2.5 font-semibold">Payment</th>
+            <th className="px-3 py-2.5 font-semibold">Fulfilment</th>
+            <th className="px-4 py-2.5 font-semibold">
+              <span className="sr-only">Next step</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {orders.map((o) => {
+            const pay = paymentOf(o);
+            return (
+              <tr key={o.id} className="border-b border-line-soft last:border-0 align-middle">
+                <td className="px-4 py-2.5">
+                  <Link href={`/orders/${o.id}`} className="num font-bold text-teal-800 underline">
+                    {shortRef(o.id)}
+                  </Link>
+                </td>
+                <td className="px-3 py-2.5 font-semibold text-ink">{o.customerName}</td>
+                <td className={`px-3 py-2.5 ${isStale(o) ? "font-bold text-gold-700" : "text-neutral-700"}`}>{ago(o.placedAt)}</td>
+                <td className="px-3 py-2.5 text-neutral-700">
+                  {o.fulfilment === "pickup" ? "Pickup" : "Delivery"}
+                  {o.place ? <span className="block text-[11.5px] text-neutral-600">{o.place}</span> : null}
+                </td>
+                <td className="num px-3 py-2.5 text-right font-bold text-ink">{formatGHS(o.total)}</td>
+                <td className="px-3 py-2.5">
+                  <StatusPill tone={pay.tone}>{pay.text}</StatusPill>
+                </td>
+                <td className="px-3 py-2.5 text-neutral-700">{o.status === "pending" ? DECISION.pending : fulfilmentLabel(o.status, o.fulfilment)}</td>
+                <td className="px-4 py-2">
+                  <span className="flex flex-wrap justify-end gap-2">
+                    <Actions order={o} busy={busy === o.id} onAct={onAct} compact />
+                  </span>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      {/* Phones: the same fields, stacked, most important first. */}
+      <ul className="lg:hidden">
+        {orders.map((o) => {
+          const pay = paymentOf(o);
+          return (
+            <li key={o.id} className="flex flex-col gap-2 border-b border-line-soft px-4 py-3 last:border-0">
+              <span className="flex items-baseline justify-between gap-3">
+                <Link href={`/orders/${o.id}`} className="font-bold text-ink underline decoration-neutral-300">
+                  {o.customerName}
+                </Link>
+                <span className="num font-bold text-ink">{formatGHS(o.total)}</span>
+              </span>
+              <span className="flex flex-wrap items-center gap-1.5 text-[12.5px] text-neutral-600">
+                <span className={isStale(o) ? "font-bold text-gold-700" : ""}>{ago(o.placedAt)}</span> · {o.fulfilment === "pickup" ? "Pickup" : "Delivery"} ·
+                <StatusPill tone={pay.tone}>{pay.text}</StatusPill>
+              </span>
+              <span className="flex flex-wrap gap-2">
+                <Actions order={o} busy={busy === o.id} onAct={onAct} compact />
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
-}
-
-function timeAgo(iso: string): string {
-  const minutes = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
-  if (minutes < 1) return "just now";
-  if (minutes < 60) return `${minutes} min ago`;
-  const hours = Math.round(minutes / 60);
-  if (hours < 24) return `${hours} hr ago`;
-  const days = Math.round(hours / 24);
-  return `${days} day${days > 1 ? "s" : ""} ago`;
 }

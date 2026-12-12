@@ -102,26 +102,27 @@ async function handlePOST(request: NextRequest) {
     promoItem = item.id;
   }
 
-  const { error } = await db.from("shop_settings").upsert(
-    {
-      business_id: body.businessId,
-      pickup_enabled: body.pickupEnabled !== false,
-      pickup_ready_minutes: ready,
-      delivery_enabled: body.deliveryEnabled !== false,
-      delivery_areas: areas,
-      delivery_cutoff: cutoff,
-      delivery_note: text(body.deliveryNote, 160),
-      returns_days: returns,
-      returns_note: text(body.returnsNote, 200),
-      contact_line: text(body.contactLine, 160),
-      promo_headline: headline,
-      promo_body: headline ? text(body.promoBody, 160) : null,
-      promo_item_id: headline ? promoItem : null,
-      promo_until: headline ? until : null,
-      updated_at: new Date().toISOString(),
-    },
-    { onConflict: "business_id" }
-  );
+  // Only what was sent is written (Shop spec v1.0, 11): Settings sends
+  // pickup, delivery, policies and contact; Storefront sends the featured
+  // offer. Neither overwrites the other's fields.
+  const has = (k: keyof Body) => body[k] !== undefined;
+  const row: Record<string, unknown> = { business_id: body.businessId, updated_at: new Date().toISOString() };
+  if (has("pickupEnabled")) row.pickup_enabled = body.pickupEnabled !== false;
+  if (has("pickupReadyMinutes")) row.pickup_ready_minutes = ready;
+  if (has("deliveryEnabled")) row.delivery_enabled = body.deliveryEnabled !== false;
+  if (has("deliveryAreas")) row.delivery_areas = areas;
+  if (has("deliveryCutoff")) row.delivery_cutoff = cutoff;
+  if (has("deliveryNote")) row.delivery_note = text(body.deliveryNote, 160);
+  if (has("returnsDays")) row.returns_days = returns;
+  if (has("returnsNote")) row.returns_note = text(body.returnsNote, 200);
+  if (has("contactLine")) row.contact_line = text(body.contactLine, 160);
+  if (has("promoHeadline")) {
+    row.promo_headline = headline;
+    row.promo_body = headline ? text(body.promoBody, 160) : null;
+    row.promo_item_id = headline ? promoItem : null;
+    row.promo_until = headline ? until : null;
+  }
+  const { error } = await db.from("shop_settings").upsert(row, { onConflict: "business_id" });
   if (error) {
     console.error("shop settings save failed:", error.message);
     return NextResponse.json({ error: "We could not save that just now. Tap again in a moment." }, { status: 500 });

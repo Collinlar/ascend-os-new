@@ -3,11 +3,15 @@ import "server-only";
 import { supabaseServer } from "@/lib/supabase";
 import { isLow, isOut, stockLevels } from "@/lib/domains/inventory";
 
-// The Shop overview (Modules M6a): whether the shop is live and trusted,
-// the last 30 days in four figures, what is selling, what Discover brought,
-// and what is waiting. Every figure is read from orders and payments;
-// nothing here is estimated. Visits to the storefront are not tracked, so
-// there is no visit-to-paid funnel (M6, decision 3).
+// The Shop overview (Shop spec v1.0, 5.1): whether the shop is live, the
+// last 30 days in three figures that do not pretend to be more than they
+// are, what is selling, what Discover brought, and which published products
+// customers cannot buy. What is waiting now comes from lib/shop/queue.ts, so
+// Overview and Orders count the same orders.
+//
+// "Accepted order value" is the total of orders the shop accepted, not
+// sales: an order is not money until it is paid. Visits to the storefront
+// are not tracked, so there is no funnel and no conversion rate.
 
 const DAY = 864e5;
 const LIVE = ["confirmed", "preparing", "ready", "out_for_delivery", "fulfilled"];
@@ -22,15 +26,19 @@ export interface ShopOverview {
     sales30: number;
     salesPrev30: number;
     orders30: number;
-    waiting: number;
     paid30: number;
     toCollect: number;
-    repeatShare: number | null;
+    /** Customers with more than one accepted order, and how many customers
+     *  there are. Shown only once there are enough to mean something. */
+    repeatBuyers: number;
     shopCustomers: number;
   };
+  /** Published products a customer cannot buy right now, where stock is counted. */
+  stock: { out: number; low: number; checked: boolean };
   selling: Array<{ itemId: string; name: string; price: number | null; sold: number; stock: "low" | "out" | null; left: number | null }>;
   discover: { visits30: number; clicks30: number; listed: boolean };
-  waitingFor: { confirm: number; pack: number; readyPickup: number; delivering: number; notPaid: number; problems: number };
+  /** Problems customers reported, waiting for the shop's answer. */
+  problems: number;
 }
 
 export async function loadShopOverview(businessId: string): Promise<ShopOverview> {
@@ -108,14 +116,33 @@ export async function loadShopOverview(businessId: string): Promise<ShopOverview
     }
   }
   const top = Array.from(sold, ([itemId, s]) => ({ itemId, ...s })).sort((a, b) => b.qty - a.qty).slice(0, 5);
+  // Stock for what is published, where it is counted: what sold most gets
+  // its level, and every published product that has run out is counted.
   let stock = new Map<string, { low: boolean; out: boolean; left: number }>();
-  if (top.length) {
-    try {
-      const levels = await stockLevels(businessId);
-      stock = new Map(levels.lines.filter((l) => l.tracked).map((l) => [l.itemId, { low: isLow(l), out: isOut(l), left: l.available }]));
-    } catch {
-      // Stock is a nicety on this card; the sales stand without it.
+  const listedStock = { out: 0, low: 0, checked: false };
+  try {
+    const [levels, onShop] = await Promise.all([
+      stockLevels(businessId),
+      // channel_listing carries no business; it is reached through the item.
+      db
+        .from("catalogue_item")
+        .select("id, sl:channel_listing!inner(id)")
+        .eq("business_id", businessId)
+        .eq("active", true)
+        .eq("sl.channel", "shop")
+        .eq("sl.visible", true)
+        .limit(5000),
+    ]);
+    if (onShop.error) throw onShop.error;
+    stock = new Map(levels.lines.filter((l) => l.tracked).map((l) => [l.itemId, { low: isLow(l), out: isOut(l), left: l.available }]));
+    for (const r of onShop.data ?? []) {
+      const s = stock.get(r.id as string);
+      if (s?.out) listedStock.out += 1;
+      else if (s?.low) listedStock.low += 1;
     }
+    listedStock.checked = true;
+  } catch {
+    // Stock is a nicety here; the orders and money stand without it.
   }
 
   // Discover, its own events only (they are reach, never evidence).
@@ -130,7 +157,6 @@ export async function loadShopOverview(businessId: string): Promise<ShopOverview
     }
   }
 
-  const open = rows.filter((o) => ["pending", "confirmed", "preparing", "ready", "out_for_delivery"].includes(o.status as string) || (o.status === "fulfilled" && left(o) > 0.005));
   return {
     slug: (biz.data?.shop_slug as string | null) ?? null,
     listed: listed.count ?? 0,
@@ -141,10 +167,9 @@ export async function loadShopOverview(businessId: string): Promise<ShopOverview
       sales30: recent.filter(live).reduce((n, o) => n + Number(o.total ?? 0), 0),
       salesPrev30: prev.filter(live).reduce((n, o) => n + Number(o.total ?? 0), 0),
       orders30: recent.filter(live).length,
-      waiting: recent.filter((o) => o.status === "pending").length,
       paid30,
       toCollect: rows.filter(live).reduce((n, o) => n + left(o), 0),
-      repeatShare: buyers.length ? Math.round((buyers.filter((n) => n > 1).length / buyers.length) * 100) : null,
+      repeatBuyers: buyers.filter((n) => n > 1).length,
       shopCustomers: buyers.length,
     },
     selling: top.map((t) => {
@@ -152,13 +177,7 @@ export async function loadShopOverview(businessId: string): Promise<ShopOverview
       return { itemId: t.itemId, name: t.name, price: t.price, sold: t.qty, stock: s ? (s.out ? "out" : s.low ? "low" : null) : null, left: s ? s.left : null };
     }),
     discover: { visits30, clicks30, listed: (listing.data ?? []).some((l) => l.status === "eligible") },
-    waitingFor: {
-      confirm: open.filter((o) => o.status === "pending").length,
-      pack: open.filter((o) => o.status === "confirmed" || o.status === "preparing").length,
-      readyPickup: open.filter((o) => o.status === "ready" && o.fulfilment === "pickup").length,
-      delivering: open.filter((o) => o.status === "out_for_delivery" || (o.status === "ready" && o.fulfilment !== "pickup")).length,
-      notPaid: open.filter((o) => o.status === "fulfilled").length,
-      problems: problems ?? 0,
-    },
+    stock: listedStock,
+    problems: problems ?? 0,
   };
 }

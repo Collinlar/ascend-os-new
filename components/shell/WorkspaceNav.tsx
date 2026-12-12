@@ -1,7 +1,7 @@
 import NavBar, { type NavBadge } from "./NavBar";
 import { ALL_PLACES } from "@/lib/auth/current-place";
 import { currentWorkspace } from "@/lib/nav/workspace";
-import { supabaseServer } from "@/lib/supabase";
+import { waitingCount } from "@/lib/shop/queue";
 import { canSeeBalance } from "@/lib/billing/account";
 
 // Work that is waiting, counted once for the tab that owns it. The design
@@ -13,11 +13,8 @@ async function waitingWork(
 ): Promise<NavBadge[]> {
   if (!capabilities.has("shop.orders")) return [];
   try {
-    const { count } = await supabaseServer()
-      .from("shop_order")
-      .select("id", { count: "exact", head: true })
-      .eq("business_id", businessId)
-      .eq("status", "pending");
+    // One definition with Shop Overview and Orders (lib/shop/queue.ts).
+    const count = await waitingCount(businessId);
     // The same count on Shop, which holds Orders once it folds them in.
     return [
       { href: "/orders", count: count ?? 0 },
