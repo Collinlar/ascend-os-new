@@ -133,6 +133,19 @@ async function handlePOST(request: NextRequest) {
         );
       }
       assignee = member.id;
+      // Handing work to somebody else is a manager's call (spec v1.0, 10;
+      // OE10). Anyone may write a task for themselves or for whoever picks
+      // it up; only an owner or a manager gives it to a named colleague.
+      if (assignee !== membershipId) {
+        const { data: me } = await db.from("business_membership").select("role:role_id(key)").eq("id", membershipId).maybeSingle();
+        const roleKey = (me?.role as unknown as { key: string } | null)?.key;
+        if (roleKey !== "owner" && roleKey !== "manager") {
+          return NextResponse.json(
+            { error: "Only an owner or a manager can give work to someone else. Leave it for anyone, or take it yourself." },
+            { status: 403 }
+          );
+        }
+      }
     }
 
     const { data, error } = await db.rpc("create_linked_task", {

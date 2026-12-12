@@ -10,11 +10,13 @@ import { loadApprovals, loadMembers, loadTasks, officeContext } from "@/lib/offi
 
 export const dynamic = "force-dynamic";
 
-// Office, the Work board (Modules M2). Everything open, by column, and what
-// was finished this week. Work handed out by Shop and Services shows here
-// with what it came from, beside the jobs the business runs itself.
+// Office, Work (Office, People & Operations spec v1.0, 6; the Work board of
+// Modules M2 before it). Everything open, as a list or by state, and what was
+// completed this week. Work handed out by Shop and Services shows here with
+// what it came from, beside the work the business writes down itself.
+// Writing a task is free wherever Office is (12.1).
 
-export default async function Board({ searchParams }: { searchParams: { new?: string } }) {
+export default async function Board({ searchParams }: { searchParams: { new?: string; task?: string } }) {
   await checkPageAccess("/work/board");
   const ctx = await officeContext();
   if (ctx === "not_included") redirect("/grow");
@@ -35,7 +37,12 @@ export default async function Board({ searchParams }: { searchParams: { new?: st
     loadMembers(ctx.businessId),
     ctx.modules.approvals && ctx.runsThePlace ? loadApprovals(ctx).catch(() => []) : Promise.resolve([]),
   ]);
-  const waiting = approvals.filter((a) => a.status === "requested" && !a.isOwnRequest).length;
+  const waiting = approvals.filter((a) => a.canDecide).length;
+  // Someone who does not run the place writes tasks for themselves or for
+  // whoever picks them up; the server refuses anything else (OE10).
+  const team = members
+    .filter((m) => ctx.runsThePlace || m.membershipId === ctx.membershipId)
+    .map((m) => ({ membershipId: m.membershipId, name: m.name }));
 
   return (
     <ModulePage
@@ -43,7 +50,7 @@ export default async function Board({ searchParams }: { searchParams: { new?: st
       title="Work"
       tabs={officeTabs(ctx.capabilities, "/work/board", { runsThePlace: ctx.runsThePlace, waiting })}
       action={
-        ctx.modules.projects ? (
+        ctx.modules.tasks ? (
           <Link href="/work/board?new=task" className={primaryAction}>
             <Icon name="plus" size={16} />
             New task
@@ -56,11 +63,12 @@ export default async function Board({ searchParams }: { searchParams: { new?: st
       ) : (
         <TaskBoard
           tasks={tasks}
-          team={members.map((m) => ({ membershipId: m.membershipId, name: m.name }))}
+          team={team}
           me={ctx.membershipId}
           runsThePlace={ctx.runsThePlace}
-          canAdd={ctx.modules.projects}
-          startAdding={searchParams.new === "task" && ctx.modules.projects}
+          canAdd={ctx.modules.tasks}
+          startAdding={searchParams.new === "task" && ctx.modules.tasks}
+          focus={/^[0-9a-f-]{36}$/i.test(searchParams.task ?? "") ? searchParams.task : null}
         />
       )}
     </ModulePage>

@@ -19,6 +19,10 @@ export interface OfficeContext {
   runsThePlace: boolean;
   modules: OfficeModules;
   capabilities: Set<string>;
+  /** What this member may do: role plus live delegations (membership_authority),
+   *  the same answer the database's require_permission gives. Used to count
+   *  only the requests this person can actually decide. */
+  permissions: Set<string>;
   places: Array<{ id: string; name: string }>;
   locationId: string | null;
   locationName: string | null;
@@ -42,6 +46,8 @@ export async function officeContext(): Promise<OfficeLoad> {
       .maybeSingle();
     if (!me) return "signed_out";
     const roleKey = (me.role as unknown as { key: string } | null)?.key ?? null;
+    const authority = await supabaseServer().rpc("membership_authority", { p_membership: me.id });
+    const permissions = new Set<string>(((authority.data as { permissions?: string[] } | null)?.permissions) ?? []);
     return {
       businessId: workspace.businessId,
       membershipId: me.id as string,
@@ -50,6 +56,7 @@ export async function officeContext(): Promise<OfficeLoad> {
       runsThePlace: roleKey === "owner" || roleKey === "manager",
       modules: officeModules(workspace.capabilities),
       capabilities: workspace.capabilities,
+      permissions,
       places: workspace.places,
       locationId: workspace.locationId,
       locationName: workspace.locationName,
@@ -96,6 +103,9 @@ export interface BoardTask {
   /** When it was finished, for the Done column. */
   doneAt: string | null;
   sourceType: string | null;
+  /** The record it came from, for a link back to it. */
+  sourceId: string | null;
+  createdAt: string | null;
   projectId: string | null;
   projectName: string | null;
   assigneeId: string | null;
@@ -111,7 +121,7 @@ export async function loadTasks(ctx: OfficeContext): Promise<BoardTask[]> {
   const db = supabaseServer();
   const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString();
   const cols =
-    "id, title, detail, status, due_at, updated_at, source_entity_type, project_id, assigned_membership_id, project:project_id(name), assignee:assigned_membership_id(person:person_id(full_name))";
+    "id, title, detail, status, due_at, created_at, updated_at, source_entity_type, source_entity_id, project_id, assigned_membership_id, project:project_id(name), assignee:assigned_membership_id(person:person_id(full_name))";
   const scope = <T extends { or: (f: string) => T }>(q: T) =>
     ctx.runsThePlace ? q : q.or(`assigned_membership_id.eq.${ctx.membershipId},assigned_membership_id.is.null`);
   const [open, done] = await Promise.all([
@@ -132,6 +142,8 @@ export async function loadTasks(ctx: OfficeContext): Promise<BoardTask[]> {
     dueAt: (t.due_at as string | null) ?? null,
     doneAt: t.status === "done" ? (t.updated_at as string) : null,
     sourceType: (t.source_entity_type as string | null) ?? null,
+    sourceId: (t.source_entity_id as string | null) ?? null,
+    createdAt: (t.created_at as string | null) ?? null,
     projectId: (t.project_id as string | null) ?? null,
     projectName: (t.project as unknown as { name: string } | null)?.name ?? null,
     assigneeId: (t.assigned_membership_id as string | null) ?? null,
@@ -150,6 +162,7 @@ export interface ApprovalItem {
   createdAt: string;
   decidedAt: string | null;
   requesterName: string;
+  requesterId: string | null;
   requesterRole: string | null;
   reason: string | null;
   decisionNote: string | null;
@@ -159,6 +172,9 @@ export interface ApprovalItem {
   /** What came back with a refund, as the cashier said (0128). */
   returned: "restock" | "damaged" | "not_returned" | null;
   isOwnRequest: boolean;
+  /** Waiting, not this person's own, and they hold the permission the
+   *  database asks for on this kind. "Needs your approval" counts these. */
+  canDecide: boolean;
   /** The business's own threshold for this kind, if it set one. */
   ruleAbove: number | null;
   /** For time off: the days asked for. */
@@ -233,6 +249,7 @@ export async function loadApprovals(ctx: OfficeContext): Promise<ApprovalItem[]>
       createdAt: a.created_at as string,
       decidedAt: (a.decided_at as string | null) ?? null,
       requesterName: requester?.person?.full_name ?? "A team member",
+      requesterId: (a.requested_by as string | null) ?? null,
       requesterRole: requester?.role?.key ?? null,
       reason: (a.note as string | null) ?? spentOn.get(a.id as string) ?? null,
       decisionNote: more?.decision_note ?? null,
@@ -240,10 +257,55 @@ export async function loadApprovals(ctx: OfficeContext): Promise<ApprovalItem[]>
       receipt: a.source_entity_id ? (receipts.get(a.source_entity_id as string) ?? null) : null,
       returned: (more?.return_condition as ApprovalItem["returned"]) ?? null,
       isOwnRequest: a.requested_by === ctx.membershipId,
+      canDecide:
+        a.status === "requested" &&
+        a.requested_by !== ctx.membershipId &&
+        ctx.permissions.has(decidePermission(a.kind as string)),
       ruleAbove: ruleFor.get(a.kind as string) ?? null,
       days: daysOff.get(a.id as string) ?? null,
     };
   });
+}
+
+/** The permission decide_approval asks for (0128): money going back or a
+ *  sale changing needs refunds.approve, everything else approvals.decide. */
+export function decidePermission(kind: string): string {
+  return kind === "refund" || kind === "void" || kind === "discount" ? "refunds.approve" : "approvals.decide";
+}
+
+/** A member and what they may decide, read through membership_authority so
+ *  a delegation counts as much as a role does. */
+export interface Decider {
+  membershipId: string;
+  name: string;
+  permissions: Set<string>;
+}
+
+/**
+ * The team's possible deciders. Asked only when something is waiting on
+ * someone other than the viewer, so the screen can say "Amanda can decide
+ * it" or, when nobody can, that it is stuck. The members list is owner and
+ * managers first, which is who holds these by default; a larger team is
+ * asked about its first eight.
+ */
+export async function loadDeciders(members: Member[]): Promise<Decider[]> {
+  const db = supabaseServer();
+  return Promise.all(
+    members.slice(0, 8).map(async (m) => {
+      const { data } = await db.rpc("membership_authority", { p_membership: m.membershipId });
+      return {
+        membershipId: m.membershipId,
+        name: m.name,
+        permissions: new Set<string>(((data as { permissions?: string[] } | null)?.permissions) ?? []),
+      };
+    })
+  );
+}
+
+/** Who, other than the person who asked, could decide this request. */
+export function decidersFor(a: Pick<ApprovalItem, "kind" | "requesterId">, deciders: Decider[]): string[] {
+  const need = decidePermission(a.kind);
+  return deciders.filter((d) => d.membershipId !== a.requesterId && d.permissions.has(need)).map((d) => d.name);
 }
 
 // ------------------------------------------------------------- attendance --

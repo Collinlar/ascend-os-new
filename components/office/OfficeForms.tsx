@@ -251,6 +251,7 @@ export function Shortcuts({
   team,
   open: openFirst = null,
   cleanHref,
+  skipTask = false,
 }: {
   modules: OfficeModules;
   runsThePlace: boolean;
@@ -258,6 +259,8 @@ export function Shortcuts({
   open?: FormKey | null;
   /** Where to send the address once a ?new= form has opened. */
   cleanHref?: string;
+  /** The page already offers "Assign work" at the top. */
+  skipTask?: boolean;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState<FormKey | null>(openFirst);
@@ -269,7 +272,8 @@ export function Shortcuts({
   }, [openFirst, cleanHref, router]);
 
   const keys: FormKey[] = [];
-  if (modules.projects) keys.push("task");
+  // Manual tasks are free wherever Office is (spec v1.0, 12.1).
+  if (modules.tasks && !skipTask) keys.push("task");
   if (modules.projects && runsThePlace) keys.push("project");
   if (modules.expenses) keys.push("expense");
   if (modules.purchases) keys.push("buy");

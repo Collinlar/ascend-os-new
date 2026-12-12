@@ -54,7 +54,13 @@ export const MODULES = {
     kicker: "Ascend Office",
     title: "Office",
     icon: "briefcase",
-    tagline: "People, work and approvals in one place.",
+    tagline: "Keep your people, work and business running together.",
+  },
+  settings: {
+    kicker: "Your business",
+    title: "Business settings",
+    icon: "pin",
+    tagline: "Where you trade from, and a record of who did what.",
   },
   customers: {
     kicker: "Ascend CRM",
@@ -122,8 +128,12 @@ function routeTabs(
     .map((t) => ({ ...t, current: t.href === current }));
 }
 
-/** Office (Modules M2): Today, Approvals, the Work board, and People (the
- *  staff directory folded in). People is for whoever manages staff. */
+/** Office (Office, People & Operations spec v1.0, 4.1): four destinations,
+ *  in the order an owner thinks about them. Overview, Work, Team, Approvals.
+ *  The routes are the ones Office has always had, so old links still land:
+ *  /work is the Overview, /work/board is Work, /team is Team. Team is for
+ *  whoever manages staff; Approvals shows anyone their own requests, and a
+ *  decider what waits on them. `waiting` is what this person can decide. */
 export function officeTabs(
   capabilities: Set<string>,
   current: "/work" | "/work/approvals" | "/work/board" | "/team",
@@ -131,14 +141,14 @@ export function officeTabs(
 ): ModuleTab[] {
   const modules = officeModules(capabilities);
   const tabs: Array<{ label: string; href: string; shown: boolean }> = [
-    { label: "Today", href: "/work", shown: earns(capabilities, "/work") },
+    { label: "Overview", href: "/work", shown: earns(capabilities, "/work") },
+    { label: "Work", href: "/work/board", shown: modules.tasks },
+    { label: "Team", href: "/team", shown: earns(capabilities, "/team") && opts.runsThePlace !== false },
     {
       label: opts.waiting ? `Approvals (${opts.waiting})` : "Approvals",
       href: "/work/approvals",
-      shown: modules.approvals && opts.runsThePlace !== false,
+      shown: modules.approvals,
     },
-    { label: "Work", href: "/work/board", shown: modules.tasks },
-    { label: "People", href: "/team", shown: earns(capabilities, "/team") && opts.runsThePlace !== false },
   ];
   return tabs.filter((t) => t.shown).map(({ label, href }) => ({ label, href, current: href === current }));
 }

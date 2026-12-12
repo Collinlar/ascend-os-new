@@ -42,14 +42,19 @@ export const OFFICE_MODULES = {
   attendance: ["office.work", "office.basic_attendance"],
   /** Deciding what is waiting. Carried by POS for till refunds. */
   approvals: ["office.work", "work.approvals", "pos.refunds"],
-  /** Work handed to you. Shop and Services hand work out as tasks. */
+  /** Tasks: seeing, moving, and making them. Free wherever Office is
+   *  (Office, People & Operations spec v1.0, 12.1): a business with a till
+   *  and nobody else still needs to write down what has to get done, and
+   *  Shop and Services hand work out as tasks. Multi-step jobs stay paid. */
   tasks: [
     "office.work",
     "work.core",
+    "office.basic_attendance",
+    "office.basic_shifts",
     "office.basic_order_assignment",
     "people.provider_assignment",
   ],
-  /** Making new work and multi-step jobs. Paid. */
+  /** Multi-step jobs (projects). Paid. */
   projects: ["office.work", "work.core"],
   /** Time off. Paid. */
   leave: ["office.work"],
@@ -70,7 +75,8 @@ export const OFFICE_ACTIONS: Record<string, readonly string[] | null> = {
   attendance: OFFICE_MODULES.attendance,
   complete_task: OFFICE_MODULES.tasks,
   move_task: OFFICE_MODULES.tasks,
-  create_task: OFFICE_MODULES.projects,
+  // Manual tasks are free at the foundation (spec v1.0, 12.1; OE09).
+  create_task: OFFICE_MODULES.tasks,
   create_project: OFFICE_MODULES.projects,
   decide_approval: OFFICE_MODULES.approvals,
   request_leave: OFFICE_MODULES.leave,

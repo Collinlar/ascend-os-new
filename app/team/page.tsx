@@ -10,16 +10,18 @@ import { currentPersonId } from "@/lib/auth/session";
 import { activeMembership } from "@/lib/auth/active-business";
 import {EmptyState} from "@/components/shell/Page";
 import TeamDirectory, { type TeamRow } from "@/components/office/TeamDirectory";
-import Locations, { type LocationRow } from "@/components/office/Locations";
 import { checkPageAccess } from "@/lib/authority/page";
 import { OfferSlot } from "@/components/commercial/OfferSlot";
 import { OperatorAccess } from "@/components/billing/OperatorAccess";
 import { loadAssignments, type Assignment } from "@/lib/billing/setup";
 import { OPERATOR_ROLE } from "@/lib/authority/operator";
-import { loadActivity, type ActivityRow } from "@/lib/team/activity";
 
 export const dynamic = "force-dynamic";
 
+// Team (Office, People & Operations spec v1.0, 8.1): who runs the business.
+// Places and the business-wide activity history moved to Business settings
+// (4.1); this page is the people, their roles and where they are today.
+//
 // The staff directory. add_team_member and remove_team_member have existed
 // since the POS work and have never had a screen of their own: the only way
 // to add somebody was through the till's PIN manager, which a merchant
@@ -30,10 +32,9 @@ async function load(): Promise<{
   figures: { inNow: number; onLeave: number; leaveWaiting: number; attendance: boolean };
   roles: Array<{ key: string; count: number }>;
   team: TeamRow[];
-  locations: LocationRow[];
+  placesOpen: number;
   canManage: boolean;
   isOwner: boolean;
-  canManageLocations: boolean;
   /** Ascend operators proposed or working (round 6, S2), and whether this
    *  person may let them in or remove them. Not counted as the team. */
   operators: Assignment[];
@@ -50,7 +51,7 @@ async function load(): Promise<{
     );
     if (!membership) return null;
 
-    const [{ data }, places, tills, bookings, authority] = await Promise.all([
+    const [{ data }, places, authority] = await Promise.all([
       db
       .from("business_membership")
       .select("id, status, location_scope, person:person_id(full_name, phone_e164), role:role_id(key)")
@@ -63,18 +64,6 @@ async function load(): Promise<{
         .eq("business_id", membership.business_id)
         .order("name")
         .limit(50),
-      // A place with a till or a booking against it is one somebody is
-      // actually using, which is worth saying before they close it.
-      db
-        .from("pos_shift")
-        .select("location_id")
-        .eq("business_id", membership.business_id)
-        .limit(200),
-      db
-        .from("service_booking")
-        .select("location_id")
-        .eq("business_id", membership.business_id)
-        .limit(200),
       // What this member may actually do: role plus live delegations, the
       // same answer the server's permission check uses.
       db.rpc("membership_authority", { p_membership: membership.id }),
@@ -110,15 +99,12 @@ async function load(): Promise<{
           ? { text: `In since ${clock(a.inSince)}`, tone: "ok" }
           : a?.onLeaveUntil
             ? { text: `Off until ${shortDay(a.onLeaveUntil)}`, tone: "info" }
-            : { text: "Not in", tone: "mute" },
-        week: a && a.daysThisWeek > 0 ? `${a.daysThisWeek} day${a.daysThisWeek === 1 ? "" : "s"}, ${a.hoursThisWeek} hrs` : "Not in yet",
+            : // Not checked in is not absent: they may not be working today
+              // (spec v1.0, 8.2; OE25). Nothing here says otherwise.
+              { text: "Not checked in", tone: "mute" },
+        week: a && a.daysThisWeek > 0 ? `${a.daysThisWeek} day${a.daysThisWeek === 1 ? "" : "s"}, ${a.hoursThisWeek} hrs` : "No check-ins this week",
       };
     };
-
-    const used = new Set<string>();
-    for (const row of [...(tills.data ?? []), ...(bookings.data ?? [])]) {
-      if (row.location_id) used.add(row.location_id as string);
-    }
 
     const rows: TeamRow[] = (data ?? []).map((m) => {
       const person = m.person as unknown as {
@@ -172,22 +158,11 @@ async function load(): Promise<{
         .filter((k) => roleCount.has(k))
         .map((k) => ({ key: k, count: roleCount.get(k) ?? 0 })),
       team: rows,
-      locations: (places.data ?? []).map((l) => ({
-        id: l.id,
-        name: l.name,
-        address: l.address,
-        city: l.city,
-        active: l.active,
-        inUse: used.has(l.id),
-      })),
+      placesOpen: (places.data ?? []).filter((l) => l.active).length,
       // The same rule the API enforces. This only decides whether to offer
       // the action; the server decides whether to allow it.
       canManage: me?.roleKey === "owner" || me?.roleKey === "manager",
       isOwner: me?.roleKey === "owner",
-      // Where the business trades from is a business setting: the owner's,
-      // unless they have delegated it. The database refuses anyone else
-      // (0079), so the controls are only offered to someone who holds it.
-      canManageLocations: permissions.has("business.settings"),
       operators,
       canAuthorize: permissions.has("external_access.authorize"),
     };
@@ -211,16 +186,13 @@ export default async function Team({ searchParams }: { searchParams: { add?: str
 
   const data = await load();
   const caps = await currentCapabilities();
-  // Canvas screen 16: the owner sees who did what that matters.
-  const activity = data?.isOwner ? await loadActivity(data.businessId).catch(() => null) : undefined;
   const active = data ? data.team.filter((m) => m.status === "active") : [];
-  const placesOpen = data ? data.locations.filter((l) => l.active).length : 0;
-  const lacksTeamPass = Boolean(data?.isOwner) && !caps.has("office.work");
+  const placesOpen = data?.placesOpen ?? 0;
 
   return (
     <ModulePage
       identity={MODULES.office}
-      title="People"
+      title="Team"
       tabs={officeTabs(caps, "/team", { runsThePlace: true })}
       action={
         data?.canManage ? (
@@ -240,14 +212,14 @@ export default async function Team({ searchParams }: { searchParams: { add?: str
         <div className="flex flex-col gap-4">
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <Figure
-              label="On the team"
-              value={`${active.length} ${active.length === 1 ? "person" : "people"}`}
+              label="Team members"
+              value={String(active.length)}
               sub={placesOpen > 1 ? `Across ${placesOpen} places` : "One place"}
             />
             {data.figures.attendance && (
               <>
-                <Figure label="Checked in now" value={String(data.figures.inNow)} sub={data.figures.inNow ? "On the clock" : "Nobody yet today"} />
-                <Figure label="On time off" value={String(data.figures.onLeave)} sub={data.figures.onLeave ? "Agreed, today" : "Everyone is available"} />
+                <Figure label="Checked in now" value={`${data.figures.inNow} of ${active.length}`} sub="Recorded attendance" />
+                <Figure label="On approved leave" value={String(data.figures.onLeave)} sub={data.figures.onLeave ? "Today" : "Nobody today"} />
               </>
             )}
             <Figure
@@ -267,8 +239,6 @@ export default async function Team({ searchParams }: { searchParams: { add?: str
                 isOwner={data.isOwner}
                 startAdding={searchParams.add === "1"}
               />
-              <Locations locations={data.locations} canManage={data.canManageLocations} />
-              {activity !== undefined && <ActivityLog rows={activity} />}
               {data.operators.length > 0 && (
                 <section className="flex flex-col gap-3" aria-label="Ascend access">
                   <h2 className="text-lg font-extrabold tracking-[-0.02em] text-ink">Ascend access</h2>
@@ -299,20 +269,16 @@ export default async function Team({ searchParams }: { searchParams: { add?: str
                   </span>
                 </section>
               )}
-              {lacksTeamPass && (
-                <div className="flex flex-col gap-2 rounded-[20px] border border-gold-500/40 bg-gradient-to-br from-gold-100 to-white px-[18px] py-4">
-                  <span className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.12em] text-gold-700">
-                    <Icon name="team" size={16} />
-                    Office Team Pass
+              {data.canManage && (
+                <section className="flex flex-col gap-2 rounded-[20px] border border-line-brand bg-white px-[18px] py-4">
+                  <h2 className="font-heading text-base font-bold text-ink-heading">Places and activity history</h2>
+                  <span className="text-[13px] leading-relaxed text-neutral-700">
+                    Where you trade from, and the record of who approved, refunded or changed what, are in Business settings.
                   </span>
-                  <span className="text-[12.5px] leading-relaxed text-neutral-700">
-                    Time off, spending approvals and jobs for the whole team, paid for a year. From GHS 600 for up to 5 people.
-                  </span>
-                  <Link href="/billing" className="tap flex min-h-[40px] items-center gap-1 self-start text-[13px] font-bold text-gold-700">
-                    See the Team Pass
-                    <Icon name="chev" size={15} />
+                  <Link href="/settings" className="tap flex min-h-[44px] items-center self-start text-[13.5px] font-bold text-teal-dark">
+                    Open Business settings
                   </Link>
-                </div>
+                </section>
               )}
             </div>
           </div>
@@ -339,50 +305,4 @@ function Figure({ label, value, sub, href }: { label: string; value: string; sub
   ) : (
     <div className="flex flex-col gap-1 rounded-[18px] border border-line-brand bg-white px-4 py-3.5">{body}</div>
   );
-}
-
-// Who approved, refunded, changed a role or shared the records. The owner's
-// view of audit_log, newest first (lib/team/activity.ts).
-function ActivityLog({ rows }: { rows: ActivityRow[] | null }) {
-  return (
-    <section className="flex flex-col gap-2 rounded-[20px] border border-line-brand bg-white px-[18px] py-4" aria-labelledby="activity-log">
-      <div className="flex flex-col gap-0.5">
-        <h2 id="activity-log" className="font-heading text-base font-bold text-ink-heading">
-          Activity log
-        </h2>
-        <p className="text-[13px] text-neutral-600">Refunds, discounts, roles, tills, prices and shared records. Only you see this.</p>
-      </div>
-      {rows === null ? (
-        <p className="text-[13.5px] text-neutral-600">We could not load the log just now. Refresh in a moment.</p>
-      ) : rows.length === 0 ? (
-        <p className="text-[13.5px] text-neutral-600">Nothing yet. When someone approves a refund, changes a role or adds a till, it shows here.</p>
-      ) : (
-        <ul className="flex flex-col divide-y divide-neutral-100">
-          {rows.map((r) => (
-            <li key={r.id} className="flex flex-col gap-0.5 py-2.5 sm:flex-row sm:items-baseline sm:gap-4">
-              <span className="num w-[150px] flex-none text-[12.5px] text-neutral-500">{whenAccra(r.at)}</span>
-              <span className="min-w-0 flex-1 text-[13.5px] text-ink">
-                <span className="font-semibold">{r.who}</span>
-                <span className="text-neutral-700">{" "}{lower(r.what)}</span>
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-}
-
-function lower(s: string): string {
-  return s.charAt(0).toLowerCase() + s.slice(1);
-}
-
-function whenAccra(iso: string): string {
-  const d = new Date(iso);
-  const day = (x: Date) => x.toLocaleDateString("en-GB", { timeZone: "Africa/Accra" });
-  const time = d.toLocaleTimeString("en-GB", { timeZone: "Africa/Accra", hour: "2-digit", minute: "2-digit" });
-  const now = new Date();
-  if (day(d) === day(now)) return `Today ${time}`;
-  if (day(d) === day(new Date(now.getTime() - 864e5))) return `Yesterday ${time}`;
-  return `${d.toLocaleDateString("en-GB", { timeZone: "Africa/Accra", day: "numeric", month: "short" })} ${time}`;
 }

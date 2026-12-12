@@ -90,15 +90,45 @@ function whyItNeedsYou(a: ApprovalItem): string {
   }
 }
 
-export default function ApprovalsDesk({ items, startWith }: { items: ApprovalItem[]; startWith?: string | null }) {
+/** Waiting long enough that someone should follow it up. Not a promise of
+ *  service and never a reason to approve by default (spec v1.0, 9.2). */
+const STALE_DAYS = 3;
+const daysWaiting = (iso: string) => Math.floor((Date.now() - new Date(iso).getTime()) / 864e5);
+
+export default function ApprovalsDesk({
+  items,
+  whoCanDecide,
+  decider,
+  startWith,
+}: {
+  items: ApprovalItem[];
+  /** Runs the place: sees the business's requests, not only their own. */
+  decider: boolean;
+  /** For requests this person cannot decide: who could, by name. */
+  whoCanDecide: Record<string, string[]>;
+  startWith?: string | null;
+}) {
   const waiting = items.filter((a) => a.status === "requested");
+  const forMe = waiting.filter((a) => a.canDecide);
+  const asked = items.filter((a) => a.isOwnRequest);
   const decided = items.filter((a) => a.status !== "requested");
-  // With nothing waiting, open on what was decided rather than on an empty list.
-  const [filter, setFilter] = useState<string>(waiting.length > 0 || decided.length === 0 ? "waiting" : "decided");
+  // Open on what this person can act on; failing that, everything pending;
+  // failing that, what was decided, rather than on an empty list.
+  const [filter, setFilter] = useState<string>(
+    forMe.length > 0 ? "mine" : waiting.length > 0 ? (decider ? "waiting" : "asked") : decided.length > 0 ? "decided" : decider ? "mine" : "asked"
+  );
   const kinds = useMemo(() => Array.from(new Set(waiting.map((a) => a.kind))), [waiting]);
   const shown =
-    filter === "waiting" ? waiting : filter === "decided" ? decided : waiting.filter((a) => a.kind === filter);
-  const [selectedId, setSelectedId] = useState<string | null>(startWith ?? waiting[0]?.id ?? decided[0]?.id ?? null);
+    filter === "mine"
+      ? forMe
+      : filter === "asked"
+        ? asked
+        : filter === "waiting"
+          ? waiting
+          : filter === "decided"
+            ? decided
+            : waiting.filter((a) => a.kind === filter);
+  const [selectedId, setSelectedId] = useState<string | null>(startWith ?? forMe[0]?.id ?? waiting[0]?.id ?? decided[0]?.id ?? null);
   const selected = items.find((a) => a.id === selectedId) ?? shown[0] ?? null;
   const detail = useRef<HTMLDivElement>(null);
   const toast = useToast();
@@ -112,9 +142,15 @@ export default function ApprovalsDesk({ items, startWith }: { items: ApprovalIte
     );
   }
 
+  // A member of staff sees only their own requests, so the decider's
+  // filters would be empty for them; they get "My requests" and history.
   const chips: Array<{ key: string; label: string; count: number }> = [
-    { key: "waiting", label: "Waiting", count: waiting.length },
-    ...kinds.map((k) => ({ key: k, label: kindOf(k).label, count: waiting.filter((a) => a.kind === k).length })),
+    ...(decider ? [{ key: "mine", label: "Needs my decision", count: forMe.length }] : []),
+    { key: "asked", label: "My requests", count: asked.length },
+    ...(decider ? [{ key: "waiting", label: "All pending", count: waiting.length }] : []),
+    ...(decider && kinds.length > 1
+      ? kinds.map((k) => ({ key: k, label: kindOf(k).label, count: waiting.filter((a) => a.kind === k).length }))
+      : []),
     { key: "decided", label: "Decided, last 30 days", count: decided.length },
   ];
 
@@ -139,7 +175,15 @@ export default function ApprovalsDesk({ items, startWith }: { items: ApprovalIte
         </div>
         {shown.length === 0 ? (
           <p className="border-t border-neutral-100 px-4 py-5 text-sm text-neutral-600">
-            {filter === "waiting" ? "Nothing is waiting on you. Every request has an answer." : "Nothing here."}
+            {filter === "mine"
+              ? waiting.length > 0
+                ? `Nothing needs your decision. ${waiting.length} other request${waiting.length === 1 ? " is" : "s are"} pending under All pending.`
+                : "Nothing needs your approval."
+              : filter === "asked"
+                ? "You have not asked for anything in the last 30 days."
+                : filter === "waiting"
+                  ? "Nothing is pending. Every request has an answer."
+                  : "Nothing here."}
           </p>
         ) : (
           shown.map((a) => {
@@ -171,8 +215,10 @@ export default function ApprovalsDesk({ items, startWith }: { items: ApprovalIte
                     {a.days ? ` · ${daysText(a.days)}` : ""}
                   </span>
                   <span className="flex items-center justify-between gap-2">
-                    <span className="text-xs text-neutral-500">{ago(a.decidedAt ?? a.createdAt)}</span>
-                    <StatusPill tone={st.tone}>{st.text}</StatusPill>
+                    <span className={`text-xs ${a.status === "requested" && daysWaiting(a.createdAt) >= STALE_DAYS ? "font-semibold text-gold-dark" : "text-neutral-600"}`}>
+                      {a.status === "requested" ? `Waiting ${ago(a.createdAt).replace(" ago", "")}` : ago(a.decidedAt ?? a.createdAt)}
+                    </span>
+                    <StatusPill tone={st.tone}>{a.status === "requested" && !a.canDecide ? "Another person decides" : st.text}</StatusPill>
                   </span>
                 </span>
               </button>
@@ -183,7 +229,7 @@ export default function ApprovalsDesk({ items, startWith }: { items: ApprovalIte
 
       <div ref={detail} className="scroll-mt-20">
         {selected ? (
-          <Detail key={selected.id} a={selected} onDecided={(m) => toast.show(m)} />
+          <Detail key={selected.id} a={selected} others={whoCanDecide[selected.id] ?? null} onDecided={(m) => toast.show(m)} />
         ) : (
           <EmptyState title="Pick a request to see it here." />
         )}
@@ -193,7 +239,7 @@ export default function ApprovalsDesk({ items, startWith }: { items: ApprovalIte
   );
 }
 
-function Detail({ a, onDecided }: { a: ApprovalItem; onDecided: (message: string) => void }) {
+function Detail({ a, others, onDecided }: { a: ApprovalItem; others: string[] | null; onDecided: (message: string) => void }) {
   const { run, busy, error, setError } = useOfficeAction();
   const [note, setNote] = useState("");
   const k = kindOf(a.kind);
@@ -243,7 +289,14 @@ function Detail({ a, onDecided }: { a: ApprovalItem; onDecided: (message: string
             {a.amount !== null ? formatGHS(a.amount) : a.days ? daysText(a.days) : k.label}
             {a.receipt ? ` on receipt ${a.receipt}` : ""}
           </span>
-          {a.reason && <span className="text-[14px] text-neutral-700">&ldquo;{a.reason}&rdquo;</span>}
+          {/* The reason the person gave, which can be any word, "Expired"
+              included. It says nothing about the request's own state,
+              which is the pill beside it (spec v1.0, 3). */}
+          {a.reason && (
+            <span className="text-[14px] text-neutral-700">
+              <span className="text-neutral-600">Reason given: </span>&ldquo;{a.reason}&rdquo;
+            </span>
+          )}
         </span>
         <StatusPill tone={st.tone}>{st.text}</StatusPill>
       </div>
@@ -256,7 +309,21 @@ function Detail({ a, onDecided }: { a: ApprovalItem; onDecided: (message: string
         ) : (
           <Fact label="Amount" value={a.amount !== null ? formatGHS(a.amount) : "No amount"} />
         )}
-        <Fact label="Decided by" value={a.deciderName ?? (open ? "An owner or manager" : "Ascend")} sub={open ? "Not the person who asked" : undefined} />
+        <Fact
+          label={open ? "Can decide" : "Decided by"}
+          value={
+            open
+              ? a.canDecide
+                ? "You"
+                : others && others.length > 0
+                  ? others.join(", ")
+                  : others
+                    ? "Nobody yet"
+                    : "An owner or manager"
+              : a.deciderName ?? "Not recorded"
+          }
+          sub={open ? "Not the person who asked" : undefined}
+        />
       </div>
 
       <div className="grid gap-5 sm:grid-cols-2">
@@ -286,10 +353,22 @@ function Detail({ a, onDecided }: { a: ApprovalItem; onDecided: (message: string
         </div>
       </div>
 
-      {open && a.isOwnRequest && (
-        <p className="rounded-panel bg-neutral-100 px-4 py-3 text-[13px] text-neutral-700">This is your own request. Someone else on the team has to decide it.</p>
+      {open && daysWaiting(a.createdAt) >= STALE_DAYS && (
+        <p className="rounded-panel bg-gold-100 px-4 py-3 text-[13px] text-gold-dark">
+          Waiting {daysWaiting(a.createdAt)} days. Requests are never approved because they are old: someone has to decide it.
+        </p>
       )}
-      {open && !a.isOwnRequest && (
+      {open && !a.canDecide && (
+        <div className="flex flex-col gap-1 rounded-panel bg-neutral-100 px-4 py-3 text-[13px] text-neutral-700">
+          <span className="font-semibold text-ink">This request is waiting for another authorized person.</span>
+          {a.isOwnRequest && <span>You asked for it, so you cannot approve it yourself.</span>}
+          {others && others.length > 0 && <span>{others.join(", ")} can decide it. Let them know it is waiting.</span>}
+          {others && others.length === 0 && (
+            <span>Nobody on your team can decide it yet. Give an owner or manager approval rights on Team.</span>
+          )}
+        </div>
+      )}
+      {open && a.canDecide && (
         <div className="flex flex-col gap-2.5 border-t border-neutral-100 pt-4">
           <label className="flex flex-col gap-1.5">
             <span className="text-xs font-semibold text-neutral-600">Note to {first}, needed if you turn it down</span>

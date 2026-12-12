@@ -226,6 +226,14 @@ const GROW: NavItem = {
 // set endpoint will accept.
 const SELF_SERVE: ProductSetKey[] = ["pos", "shop", "services", "documents"];
 
+const SETTINGS: NavItem = {
+  href: "/settings",
+  label: "Business settings",
+  short: "Settings",
+  icon: "pin",
+  more: true,
+};
+
 const BILLING: NavItem = {
   href: "/billing",
   label: "Billing",
@@ -336,6 +344,12 @@ async function resolveWorkspace(): Promise<Workspace | null> {
   // Only while there is something left to add. A business already running
   // everything does not need a door to nothing.
   if (SELF_SERVE.some((key) => !productSets.includes(key))) items.push(GROW);
+
+  // Business settings (Office spec v1.0, 4.1): places and the activity
+  // history, for whoever runs the place. The page checks the permission for
+  // each part; this only decides whether to offer the door.
+  const runsIt = ["owner", "manager"].includes((membership.role as unknown as { key: string } | null)?.key ?? "");
+  if (runsIt) items.push(SETTINGS);
 
   // Every business can see what it pays for, whatever it runs. Last,
   // because nobody opens it before serving a customer.

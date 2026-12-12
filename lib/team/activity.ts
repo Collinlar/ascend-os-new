@@ -7,6 +7,8 @@
 // entries (failed reminders, order status steps, sync repairs) stay out: an
 // owner reads this to see what people did, not what the machines did.
 
+import "server-only";
+
 import { supabaseServer } from "@/lib/supabase";
 import { formatGHS } from "@/lib/money";
 
@@ -15,6 +17,10 @@ export interface ActivityRow {
   at: string;
   who: string;
   what: string;
+  /** Who acted, as far as the record says (spec v1.0, 13). A business user;
+   *  someone from Ascend working under the owner's approval; or nobody on
+   *  record, which older entries often are. Never filled in by guessing. */
+  actor: "member" | "ascend_operator" | "not_recorded";
 }
 
 const ROLE: Record<string, string> = {
@@ -77,6 +83,7 @@ type Raw = {
   id: number;
   action: string;
   actor_person_id: string | null;
+  actor_membership_id: string | null;
   entity_id: string | null;
   detail: Record<string, unknown> | null;
   created_at: string;
@@ -154,26 +161,42 @@ function sentence(r: Raw, members: Map<string, string>, devices: Map<string, str
 
 export async function loadActivity(businessId: string, limit = 25): Promise<ActivityRow[] | null> {
   const db = supabaseServer();
-  const [{ data: plain, error: e1 }, { data: risky, error: e2 }] = await Promise.all([
+  const [{ data: plain, error: e1 }, { data: risky, error: e2 }, { data: exports, error: e3 }] = await Promise.all([
     db
       .from("audit_log")
-      .select("id, action, actor_person_id, entity_id, detail, created_at")
+      .select("id, action, actor_person_id, actor_membership_id, entity_id, detail, created_at")
       .eq("business_id", businessId)
       .in("action", ACTIONS)
       .order("created_at", { ascending: false })
       .limit(limit * 2),
     db
       .from("audit_log")
-      .select("id, action, actor_person_id, entity_id, detail, created_at")
+      .select("id, action, actor_person_id, actor_membership_id, entity_id, detail, created_at")
       .eq("business_id", businessId)
       .like("action", "high_risk:%")
+      // A read is not a change. Opening a page that needs a high-risk
+      // permission (the shell reads the Balance on every page, which needs
+      // business.settings) was logged, and read back here as "Changed your
+      // business settings", once per page view. Reads are left out...
+      .not("action", "like", "%:GET")
       // Shadow entries (a refused action, recorded only) are not things done.
       .or("authorization_source.is.null,authorization_source.not.like.not authorised*")
       .order("created_at", { ascending: false })
       .limit(limit * 3),
+    // ...except downloading an export of the records, which is a read the
+    // owner does want to see.
+    db
+      .from("audit_log")
+      .select("id, action, actor_person_id, actor_membership_id, entity_id, detail, created_at")
+      .eq("business_id", businessId)
+      .like("action", "high_risk:%:GET")
+      .contains("detail", { required: ["data.export"] })
+      .or("authorization_source.is.null,authorization_source.not.like.not authorised*")
+      .order("created_at", { ascending: false })
+      .limit(limit),
   ]);
-  if (e1 || e2) return null;
-  const rows = ([...(plain ?? []), ...(risky ?? [])] as Raw[]).sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : b.id - a.id));
+  if (e1 || e2 || e3) return null;
+  const rows = ([...(plain ?? []), ...(risky ?? []), ...(exports ?? [])] as Raw[]).sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : b.id - a.id));
 
   const people = Array.from(new Set(rows.map((r) => r.actor_person_id).filter((x): x is string => !!x)));
   const memberIds = Array.from(
@@ -183,9 +206,10 @@ export async function loadActivity(businessId: string, limit = 25): Promise<Acti
         .filter((x): x is string => !!x)
     )
   );
+  const actorMemberships = Array.from(new Set(rows.map((r) => r.actor_membership_id).filter((x): x is string => !!x)));
   const deviceIds = rows.filter((r) => r.action === "device.revoked" && r.entity_id).map((r) => r.entity_id as string);
 
-  const [pp, mm, dd] = await Promise.all([
+  const [pp, mm, dd, am] = await Promise.all([
     people.length ? db.from("person").select("id, full_name").in("id", people) : Promise.resolve({ data: [] as Array<{ id: string; full_name: string | null }> }),
     memberIds.length
       ? db.from("business_membership").select("id, person:person_id(full_name)").eq("business_id", businessId).in("id", memberIds)
@@ -193,7 +217,16 @@ export async function loadActivity(businessId: string, limit = 25): Promise<Acti
     deviceIds.length
       ? db.from("device_registration").select("id, label").eq("business_id", businessId).in("id", deviceIds)
       : Promise.resolve({ data: [] as Array<{ id: string; label: string | null }> }),
+    // Which acting memberships were Ascend setup operators (round 6, S2).
+    actorMemberships.length
+      ? db.from("business_membership").select("id, role:role_id(key)").eq("business_id", businessId).in("id", actorMemberships)
+      : Promise.resolve({ data: [] as unknown[] }),
   ]);
+  const operatorMemberships = new Set<string>();
+  for (const m of (am.data ?? []) as Array<{ id: string; role?: { key: string } | Array<{ key: string }> | null }>) {
+    const r = Array.isArray(m.role) ? m.role[0] : m.role;
+    if (r?.key === "setup_operator") operatorMemberships.add(m.id);
+  }
   const names = new Map<string, string>();
   for (const p of (pp.data ?? []) as Array<{ id: string; full_name: string | null }>) if (p.full_name) names.set(p.id, p.full_name);
   const members = new Map<string, string>();
@@ -209,11 +242,19 @@ export async function loadActivity(businessId: string, limit = 25): Promise<Acti
   for (const r of rows) {
     const what = sentence(r, members, devices);
     if (!what) continue;
+    // An entry with no actor was written by the platform or before actors
+    // were kept. It is said as that, not credited to "Ascend" or to anybody
+    // else (spec v1.0, 3 and 13; OE50).
+    const name = r.actor_person_id ? names.get(r.actor_person_id) : undefined;
+    const operator = !!r.actor_membership_id && operatorMemberships.has(r.actor_membership_id);
     out.push({
       id: String(r.id),
       at: r.created_at,
-      who: (r.actor_person_id && names.get(r.actor_person_id)) || "Ascend",
+      who: operator
+        ? `${name ?? "Someone"} from Ascend, with your approval`
+        : name ?? (r.actor_person_id ? "A team member with no name on record" : "Not recorded"),
       what,
+      actor: operator ? "ascend_operator" : r.actor_person_id ? "member" : "not_recorded",
     });
     if (out.length >= limit) break;
   }

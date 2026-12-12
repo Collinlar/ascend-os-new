@@ -429,8 +429,11 @@ export const PAGE_POLICY: Record<string, MemberRule> = {
   "/devices": { permission: ["staff.manage"], capability: ["pos.tills"] },
   "/availability": { permission: ["bookings.manage", "bookings.manage_assigned"], capability: ["services.basic_availability"] },
   "/team": { permission: ["staff.manage"], capability: ["people.cashiers", "people.core"] },
+  // Business settings (Office spec v1.0, 4.1): places and the activity
+  // history, moved out of Team. The page shows each part only to who holds it.
+  "/settings": { permission: ["business.settings", "staff.manage"] },
   "/work/approvals": { capability: ["office.work", "work.approvals", "pos.refunds"] },
-  "/work/board": { capability: ["office.work", "work.core", "office.basic_order_assignment", "people.provider_assignment"] },
+  "/work/board": { capability: ["office.work", "work.core", "office.basic_attendance", "office.basic_shifts", "office.basic_order_assignment", "people.provider_assignment"] },
   "/work": { capability: ["office.work", "office.basic_attendance", "office.basic_shifts", "office.basic_order_assignment", "people.provider_assignment"] },
   "/promote": { permission: ["campaigns.send"], capability: ["discover.listing"] },
   // Growth (Growth spec v1.0, 4.2): campaigns and visibility for whoever may

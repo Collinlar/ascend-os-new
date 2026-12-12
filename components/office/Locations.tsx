@@ -10,8 +10,8 @@ import { Panel, PanelRow } from "@/components/shell/Page";
 // been a way to add or rename one: they were created during setup and then
 // frozen. A business that opens a second shop had nowhere to say so.
 //
-// It sits with the team rather than on its own screen because both answer
-// the same question, which is how the business is arranged.
+// It lives in Business settings (Office spec v1.0, 4.1). Who works at which
+// place stays on Team; the places themselves are a business setting.
 
 export interface LocationRow {
   id: string;
