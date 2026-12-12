@@ -2,7 +2,10 @@ import { notFound } from "next/navigation";
 import { currentAdmin } from "@/lib/auth/admin";
 import CampaignReview, { type ReviewRow } from "@/components/admin/CampaignReview";
 import { supabaseServer } from "@/lib/supabase";
-import { PageHeader, PageShell } from "@/components/shell/Page";
+import Link from "next/link";
+import { Panel, PanelRow, PageHeader, PageShell } from "@/components/shell/Page";
+import { discoverFreshness, undeliveredCampaigns, type UndeliveredCampaign } from "@/lib/growth/delivery";
+import { formatGHS } from "@/lib/money";
 import ModerationQueue, {
   type ModerationRow,
 } from "@/components/admin/ModerationQueue";
@@ -102,6 +105,14 @@ export default async function AdminDiscover() {
 
   const rows = await load().catch((): ModerationRow[] => []);
   const reviews = await loadReviews().catch((): ReviewRow[] => []);
+  const [silent, fresh] = await Promise.all([
+    undeliveredCampaigns().catch((): UndeliveredCampaign[] => []),
+    discoverFreshness(),
+  ]);
+  const ago = (iso: string) => {
+    const h = Math.floor((Date.now() - new Date(iso).getTime()) / 36e5);
+    return h < 48 ? `${h} hours` : `${Math.floor(h / 24)} days`;
+  };
   // Resubmissions and appeals wait in pending_review (0148).
   const appeals = rows.filter((r) => r.status === "pending_review").length;
 
@@ -117,6 +128,41 @@ export default async function AdminDiscover() {
               : "What is listed, what is off Discover, and anything a business has asked us to reconsider."
         }
       />
+      <section aria-labelledby="not-delivering" className="mb-8">
+        <h2 id="not-delivering" className="mb-1 text-base font-bold text-ink">
+          Campaigns showing to nobody{silent.length ? ` (${silent.length})` : ""}
+        </h2>
+        <p className="mb-3 text-sm text-neutral-600">
+          Approved and running for over a day, listing still on Discover, and not one sponsored impression recorded.
+          {fresh.stale
+            ? ` Discover itself has recorded nothing ${fresh.lastEventAt ? `for ${ago(fresh.lastEventAt)}` : "yet"}, so check that events are being written before looking at any one campaign. Merchants see "Reporting delayed".`
+            : " Discover is recording activity, so these campaigns are not reaching anyone: check the city has searches and the listing matches them."}
+        </p>
+        {silent.length === 0 ? (
+          <p className="rounded-[18px] border border-line-brand bg-white px-5 py-4 text-sm text-neutral-600">Every running campaign has been shown at least once.</p>
+        ) : (
+          <Panel>
+            {silent.map((c, i) => (
+              <PanelRow key={c.id} last={i === silent.length - 1} className="flex-wrap">
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <Link href={`/admin/businesses/${c.businessId}`} className="font-semibold text-teal-700 underline-offset-2 hover:underline">
+                    {c.businessName}
+                  </Link>
+                  <span className="text-sm text-neutral-700">
+                    {c.what}
+                    {c.city ? ` · ${c.city}` : ""}
+                  </span>
+                </span>
+                <span className="text-right text-sm text-neutral-600">
+                  Running {ago(c.startsAt)}
+                  <br />
+                  {formatGHS(c.spent)} of {formatGHS(c.budget)} spent
+                </span>
+              </PanelRow>
+            ))}
+          </Panel>
+        )}
+      </section>
       <section aria-labelledby="campaign-reviews" className="mb-8">
         <h2 id="campaign-reviews" className="mb-3 text-base font-bold text-ink">
           Campaigns waiting for review{reviews.length ? ` (${reviews.length})` : ""}

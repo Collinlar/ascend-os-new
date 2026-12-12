@@ -41,7 +41,8 @@ const GOALS: Array<{ key: Goal; title: string; line: string }> = [
 ];
 const STEPS = ["Choose your goal", "Choose what to promote", "Set your budget", "Review and submit"];
 const BUDGETS = [10, 20, 50, 100];
-const LENGTHS = [7, 14, 30];
+// 3 and 5 days from 0206: a smaller first commitment (spec 7.1).
+const LENGTHS = [3, 5, 7, 14, 30];
 const COST_PER_CLICK = 0.1;
 const SHOWN = 20;
 

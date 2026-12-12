@@ -100,7 +100,7 @@ async function handlePOST(request: NextRequest) {
         [/places_needed/, "Choose at least one of your shops.", 422],
         [/location_boost_one_place/, "A Location Boost is for one branch. Choose one.", 422],
         [/daily_budget_invalid/, "A daily budget is between GHS 5 and GHS 1,000.", 422],
-        [/days_invalid/, "Choose 7, 14 or 30 days.", 422],
+        [/days_invalid/, "Choose 3, 5, 7, 14 or 30 days.", 422],
         [/too_many_interests/, "Keep it to 8 things people look for.", 422],
         [/restricted_discover/, "Promotion is paused for this business by Ascend.", 403],
         [/Could not find the function|function .* does not exist/, "New campaigns switch on after this week's update.", 503],

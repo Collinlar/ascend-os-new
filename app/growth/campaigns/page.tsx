@@ -8,6 +8,7 @@ import { currentWorkspace } from "@/lib/nav/workspace";
 import { checkPageAccess } from "@/lib/authority/page";
 import { formatGHS } from "@/lib/money";
 import { campaignState, sortCampaigns, type Health } from "@/lib/growth/campaigns";
+import { discoverFreshness } from "@/lib/growth/delivery";
 import { campaignType, loadPromotionFigures } from "@/lib/promote/load";
 
 export const dynamic = "force-dynamic";
@@ -19,7 +20,7 @@ export const dynamic = "force-dynamic";
 const FILTERS: Array<{ key: string; label: string; has: Health[] }> = [
   { key: "all", label: "All", has: [] },
   { key: "attention", label: "Needs attention", has: ["no_delivery", "listing", "balance"] },
-  { key: "running", label: "Running", has: ["live", "no_delivery"] },
+  { key: "running", label: "Running", has: ["live", "no_delivery", "stale"] },
   { key: "review", label: "In review", has: ["review"] },
   { key: "ended", label: "Finished", has: ["completed", "declined", "paused", "draft"] },
 ];
@@ -36,10 +37,11 @@ export default async function CampaignsPage({ searchParams }: { searchParams: { 
       </ModulePage>
     );
   }
-  const figures = await loadPromotionFigures(workspace.businessId, 365);
-  const all = sortCampaigns(figures?.campaigns ?? []);
+  const [figures, { stale }] = await Promise.all([loadPromotionFigures(workspace.businessId, 365), discoverFreshness()]);
+  const state = (c: Parameters<typeof campaignState>[0]) => campaignState(c, { stale });
+  const all = sortCampaigns(figures?.campaigns ?? [], { stale });
   const filter = FILTERS.find((f) => f.key === searchParams.show) ?? FILTERS[0];
-  const list = filter.has.length ? all.filter((c) => filter.has.includes(campaignState(c).health)) : all;
+  const list = filter.has.length ? all.filter((c) => filter.has.includes(state(c).health)) : all;
   const pages = Math.max(1, Math.ceil(list.length / PAGE));
   const page = Math.min(pages, Math.max(1, Number(searchParams.page) || 1));
   const rows = list.slice((page - 1) * PAGE, page * PAGE);
@@ -72,7 +74,7 @@ export default async function CampaignsPage({ searchParams }: { searchParams: { 
         <div className="flex flex-col gap-3">
           <div className="flex flex-wrap gap-1.5" role="group" aria-label="Show">
             {FILTERS.map((f) => {
-              const n = f.has.length ? all.filter((c) => f.has.includes(campaignState(c).health)).length : all.length;
+              const n = f.has.length ? all.filter((c) => f.has.includes(state(c).health)).length : all.length;
               if (f.key !== "all" && n === 0) return null;
               return (
                 <Link
@@ -98,7 +100,7 @@ export default async function CampaignsPage({ searchParams }: { searchParams: { 
             </div>
             {rows.length === 0 && <p className="px-[18px] py-4 text-[13.5px] text-neutral-600">No campaigns here.</p>}
             {rows.map((c) => {
-              const st = campaignState(c);
+              const st = state(c);
               return (
                 <div key={c.id} className={`flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-neutral-100 px-[18px] py-3 text-[13.5px] first:border-t-0 ${COLS}`}>
                   <Link href={`/growth/campaigns/${c.id}`} className="tap flex min-w-0 basis-full flex-col lg:basis-auto">

@@ -10,6 +10,7 @@ import { currentWorkspace } from "@/lib/nav/workspace";
 import { checkPageAccess } from "@/lib/authority/page";
 import { formatGHS } from "@/lib/money";
 import { campaignState, day } from "@/lib/growth/campaigns";
+import { discoverFreshness } from "@/lib/growth/delivery";
 import { campaignType, loadPromotionFigures } from "@/lib/promote/load";
 
 export const dynamic = "force-dynamic";
@@ -34,9 +35,10 @@ export default async function CampaignDetail({ params }: { params: { id: string 
     );
   }
   const db = supabaseServer();
-  const [figures, daysRes] = await Promise.all([
+  const [figures, daysRes, fresh] = await Promise.all([
     loadPromotionFigures(workspace.businessId, 365),
     db.rpc("promotion_days", { p_business: workspace.businessId, p_campaign: params.id }),
+    discoverFreshness(),
   ]);
   if (figures === null) {
     return (
@@ -48,7 +50,7 @@ export default async function CampaignDetail({ params }: { params: { id: string 
   const c = figures.campaigns.find((x) => x.id === params.id);
   if (!c) notFound();
 
-  const st = campaignState(c);
+  const st = campaignState(c, { stale: fresh.stale });
   const started = !(st.health === "review" || st.health === "declined" || st.health === "draft");
   const days = ((daysRes.data ?? []) as Array<{ day: string; seen: number; clicks: number; orders: number; bookings: number; sales: number }>).slice(-30);
   const peak = Math.max(1, ...days.map((d) => d.clicks));

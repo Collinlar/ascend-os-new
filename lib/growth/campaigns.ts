@@ -16,7 +16,7 @@ const ACCRA = "Africa/Accra";
  *  question (spec 9.1: configurable, never a promise for the first hour). */
 export const DELIVERY_CHECK_HOURS = 24;
 
-export type Health = "review" | "declined" | "listing" | "paused" | "no_delivery" | "live" | "balance" | "completed" | "draft";
+export type Health = "review" | "declined" | "listing" | "paused" | "no_delivery" | "stale" | "live" | "balance" | "completed" | "draft";
 
 export interface CampaignState {
   text: string;
@@ -36,7 +36,9 @@ export function daysLeft(endsAt: string | null): number | null {
   return Math.max(0, Math.round((new Date(`${endsAt}T23:59:59Z`).getTime() - Date.now()) / 864e5));
 }
 
-export function campaignState(c: CampaignFigures): CampaignState {
+/** stale: Discover has recorded nothing anywhere for longer than the
+ *  delivery check (lib/growth/delivery.ts), so a zero cannot be trusted. */
+export function campaignState(c: CampaignFigures, opts: { stale?: boolean } = {}): CampaignState {
   const today = new Date().toLocaleDateString("en-CA", { timeZone: ACCRA });
   // Review first: nothing runs or is charged before it passes.
   if (c.reviewStatus === "pending")
@@ -61,6 +63,14 @@ export function campaignState(c: CampaignFigures): CampaignState {
   const leftText = left === null ? "" : ` · ${left} day${left === 1 ? "" : "s"} left`;
   const since = new Date(c.startsAt.length === 10 ? `${c.startsAt}T00:00:00Z` : c.startsAt).getTime();
   const hours = (Date.now() - since) / 36e5;
+  if (c.seen === 0 && hours >= DELIVERY_CHECK_HOURS && opts.stale)
+    return {
+      text: `Reporting delayed${leftText}`,
+      tone: "info",
+      health: "stale",
+      rank: 1,
+      line: "Reporting delayed. Discover has recorded no activity for over a day, so we cannot yet tell whether anyone saw this campaign. Nothing is charged without a recorded click.",
+    };
   if (c.seen === 0 && hours >= DELIVERY_CHECK_HOURS)
     return {
       text: `No impressions yet${leftText}`,
@@ -69,10 +79,20 @@ export function campaignState(c: CampaignFigures): CampaignState {
       rank: 0,
       line: "No impressions recorded yet. It is approved and inside its dates, but nobody has been shown it on Discover. Nothing is charged until someone clicks.",
     };
-  return { text: `Live${leftText}`, tone: "ok", health: "live", rank: 1, line: c.seen === 0 ? "Approved and starting. Impressions show here as people see it." : null };
+  return {
+    text: `Live${leftText}`,
+    tone: "ok",
+    health: "live",
+    rank: 1,
+    line: opts.stale
+      ? "Reporting delayed. Discover has recorded no activity for over a day, so these figures may be behind."
+      : c.seen === 0
+        ? "Approved and starting. Impressions show here as people see it."
+        : null,
+  };
 }
 
 /** Attention first, then running, then newest. */
-export function sortCampaigns<T extends CampaignFigures>(list: T[]): T[] {
-  return [...list].sort((a, b) => campaignState(a).rank - campaignState(b).rank || b.createdAt.localeCompare(a.createdAt));
+export function sortCampaigns<T extends CampaignFigures>(list: T[], opts: { stale?: boolean } = {}): T[] {
+  return [...list].sort((a, b) => campaignState(a, opts).rank - campaignState(b, opts).rank || b.createdAt.localeCompare(a.createdAt));
 }

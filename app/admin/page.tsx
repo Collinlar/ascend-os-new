@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { currentAdmin } from "@/lib/auth/admin";
 import { supabaseServer } from "@/lib/supabase";
 import { FigureRow, PageHeader, PageShell, Panel } from "@/components/shell/Page";
+import { undeliveredCampaigns } from "@/lib/growth/delivery";
 
 export const dynamic = "force-dynamic";
 
@@ -94,6 +95,7 @@ export default async function Admin() {
     .select("id", { count: "exact", head: true })
     .eq("status", "waiting")
     .then((x) => x.count ?? 0, () => 0);
+  const silent = await undeliveredCampaigns().then((x) => x.length, () => 0);
   const [f, d, m, r] = await Promise.all([
     figures().catch(() => null),
     counts().catch(() => ({ appeals: 0, suspended: 0, listed: 0 })),
@@ -108,6 +110,7 @@ export default async function Admin() {
     { n: r.reports, one: "customer report to review", many: "customer reports to review", href: "/admin/risk" },
     { n: m.deletions, one: "request to delete someone's data", many: "requests to delete people's data", href: "/admin/messaging" },
     { n: d.appeals, one: "Discover listing waiting for review", many: "Discover listings waiting for review", href: "/admin/discover" },
+    { n: silent, one: "paid campaign showing to nobody", many: "paid campaigns showing to nobody", href: "/admin/discover#not-delivering" },
     { n: waitingPayments, one: "order waiting for its payment", many: "orders waiting for their payment", href: "/admin/billing" },
     { n: r.signals, one: "risk signal to look at", many: "risk signals to look at", href: "/admin/risk" },
     { n: m.flags, one: "messaging flag", many: "messaging flags", href: "/admin/messaging" },

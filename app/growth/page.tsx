@@ -10,6 +10,7 @@ import { resolveAuthority } from "@/lib/authority/context";
 import { formatGHS } from "@/lib/money";
 import { growthRoutes, WHY } from "@/lib/growth/routes";
 import { campaignState, sortCampaigns } from "@/lib/growth/campaigns";
+import { discoverFreshness } from "@/lib/growth/delivery";
 import { campaignType, loadPromotionFigures } from "@/lib/promote/load";
 import { loadSuggestions } from "@/lib/promote/suggest";
 
@@ -40,15 +41,17 @@ export default async function GrowthOverview() {
   const onDiscover = workspace.capabilities.has("discover.listing");
   const canCampaign = onDiscover && permissions.has("campaigns.send");
 
-  const [routes, figures, suggestions] = await Promise.all([
+  const [routes, figures, suggestions, fresh0] = await Promise.all([
     growthRoutes(workspace.businessId, workspace.capabilities, permissions),
     canCampaign ? loadPromotionFigures(workspace.businessId) : Promise.resolve(null),
     canCampaign ? loadSuggestions(workspace.businessId).catch(() => []) : Promise.resolve([]),
+    canCampaign ? discoverFreshness() : Promise.resolve({ lastEventAt: null, stale: false }),
   ]);
+  const stale = fresh0.stale;
   const fresh = routes.find((r) => r.key === "new");
-  const campaigns = sortCampaigns(figures?.campaigns ?? []);
+  const campaigns = sortCampaigns(figures?.campaigns ?? [], { stale });
   const shown = campaigns.slice(0, 3);
-  const states = shown.map(campaignState);
+  const states = shown.map((c) => campaignState(c, { stale }));
   const t = figures?.totals;
   const measured = Boolean(t && (t.seen > 0 || t.spent > 0));
   const hasShop = workspace.capabilities.has("shop.storefront");
@@ -56,6 +59,8 @@ export default async function GrowthOverview() {
   // What the campaigns section says first (spec 5.2).
   const lead = states.some((s) => s.health === "no_delivery")
     ? "No impressions recorded yet."
+    : states.some((s) => s.health === "stale")
+      ? "Reporting delayed."
     : states.some((s) => s.health === "listing" || s.health === "balance")
       ? "A campaign needs your attention."
       : states.some((s) => s.health === "live")
@@ -175,7 +180,7 @@ export default async function GrowthOverview() {
           <section className="flex flex-col gap-3 rounded-[20px] border border-line-brand bg-white px-[18px] py-4 sm:px-6">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h2 className="font-heading text-[17px] font-bold text-ink-heading">Performance</h2>
-              <span className="text-xs text-neutral-600">All campaigns · last 30 days</span>
+              <span className="text-xs text-neutral-600">{stale ? "All campaigns · last 30 days · reporting delayed" : "All campaigns · last 30 days"}</span>
             </div>
             <dl className="grid grid-cols-3 gap-3">
               <Stat label="Spent" value={formatGHS(t.spent)} />
