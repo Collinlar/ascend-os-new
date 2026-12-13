@@ -177,12 +177,22 @@ export function DocumentButtons({
       {!issued && (
         <button
           type="button"
-          onClick={() => act("issue", { action: "issue" }, () => { toast.show("Sent out. Its number and contents are fixed now."); router.refresh(); })}
+          onClick={() =>
+            act("issue", { action: "issue" }, (d) => {
+              // Issued is not the same as delivered (Documents spec v1.0, 8.2).
+              toast.show(
+                d.delivery === "queued"
+                  ? "Issued, and Ascend is sending it to the customer. Its number and contents are fixed now."
+                  : "Issued. Its number and contents are fixed now. Share it from your WhatsApp or download the PDF."
+              );
+              router.refresh();
+            })
+          }
           disabled={busy !== null}
           className={`${primaryAction} min-h-[40px] justify-center disabled:opacity-60`}
         >
           <Icon name="send" size={15} />
-          {busy === "issue" ? "Sending it out..." : `Send this ${type === "purchase_order" ? "order" : type.replace("_", " ")} out`}
+          {busy === "issue" ? "Issuing it..." : `Issue this ${type === "purchase_order" ? "order" : type.replace("_", " ")}`}
         </button>
       )}
       {shown.map((c) => (

@@ -295,6 +295,8 @@ export const ROUTE_POLICY: Record<string, Partial<Record<Method, Policy>>> = {
   documents: { POST: member("body", { permission: ["documents.create"], capability: ["documents.issue", "documents.core", "documents.receipts"] }) },
   "documents/[id]": { POST: member({ table: "document", param: "id" }, { permission: ["documents.create"] }) },
   "documents/[id]/pdf": { GET: member({ table: "document", param: "id" }, { permission: ["documents.view"] }) },
+  // The free register export (Documents spec v1.0, 4.2); the handler checks data.export.
+  "documents/export": { GET: member("active", { permission: ["data.export"] }) },
   "payments/initiate": {
     // A signed-in member only ever tops up Ascend Balance here, which is
     // billing. Paying a document, booking or order is done by the customer

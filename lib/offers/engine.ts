@@ -286,7 +286,7 @@ const EVALUATORS: Record<string, Evaluator> = {
       price: ghs(plus.amount),
       priceNote: "for 12 months",
       action: { label: "Review Documents Plus", href: `/billing/get/${plus.sku}?from=A01` },
-      free: { label: "Keep the Classic look", href: "/documents/look" },
+      free: { label: "Keep the Classic look", href: "/documents/settings/appearance" },
       why: `your documents from the last 30 days. ${HIDE}`,
     };
   },

@@ -56,7 +56,7 @@ export const USE: Record<string, { label: string; href: string }> = {
   stock_watch: { label: "See your summaries", href: "/reports/summaries" },
   business_pulse: { label: "See your summaries", href: "/reports/summaries" },
   protect: { label: "See your summaries", href: "/reports/summaries" },
-  documents_plus: { label: "Open your document look", href: "/documents/look" },
+  documents_plus: { label: "Open your document look", href: "/documents/settings/appearance" },
   advanced_inventory: { label: "Open Inventory", href: "/inventory" },
   office: { label: "Open your team", href: "/team" },
   customer_return: { label: "Open Customer Return", href: "/billing/customer-return" },

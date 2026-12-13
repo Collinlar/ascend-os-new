@@ -72,7 +72,7 @@ export default function DocumentPreview({ look, doc, size = "md" }: { look: Prev
           </span>
           <span className="flex flex-none flex-col items-end gap-0.5">
             <span className="font-heading text-[15px] font-extrabold tracking-[0.05em] sm:text-[19px]">{doc.title}</span>
-            <strong className="text-[11px]">{doc.number ?? "Numbered when sent"}</strong>
+            <strong className="text-[11px]">{doc.number ?? "Numbered when issued"}</strong>
           </span>
         </div>
       )}
@@ -92,7 +92,7 @@ export default function DocumentPreview({ look, doc, size = "md" }: { look: Prev
               <span className="font-heading text-[15px] font-extrabold tracking-[0.05em] sm:text-[18px]" style={{ color: acc ?? "#121212" }}>
                 {doc.title}
               </span>
-              <span className="text-[11px] font-semibold text-neutral-700">{doc.number ?? "Numbered when sent"}</span>
+              <span className="text-[11px] font-semibold text-neutral-700">{doc.number ?? "Numbered when issued"}</span>
             </span>
           </div>
         )}
@@ -102,7 +102,7 @@ export default function DocumentPreview({ look, doc, size = "md" }: { look: Prev
               <span className="font-heading text-[14px] font-extrabold" style={{ color: acc ?? "#121212" }}>
                 {doc.title}
               </span>
-              <strong className="text-[11px]">{doc.number ?? "Numbered when sent"}</strong>
+              <strong className="text-[11px]">{doc.number ?? "Numbered when issued"}</strong>
             </span>
             <span className="flex min-w-0 items-center gap-2">
               {look.logoUrl && <Logo box={20} />}

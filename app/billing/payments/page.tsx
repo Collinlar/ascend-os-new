@@ -383,7 +383,7 @@ export default async function BalanceAndPaymentsPage({ searchParams }: { searchP
         {/* ----------------------------------------- Billing details, Money */}
         <div className="flex flex-col gap-2">
           <Link
-            href="/documents/look"
+            href="/documents/settings/appearance"
             className="tap flex min-h-[56px] items-center justify-between gap-3 rounded-[16px] border border-line-brand bg-white px-[18px] hover:border-teal-brand sm:px-5"
           >
             <span className="flex min-w-0 flex-col">

@@ -14,6 +14,8 @@ import { resolveAuthority } from "@/lib/authority/context";
 import { formatGHS } from "@/lib/money";
 import { DOCUMENT_CONVERSIONS, type DocumentType } from "@/lib/domains/types";
 import { loadDocumentDetail, methodLabel, typeLabel, type DocumentDetail } from "@/lib/documents/detail";
+import { commLabel } from "@/lib/documents/states";
+import { defaultTermsApply } from "@/lib/documents/terms";
 
 export const dynamic = "force-dynamic";
 
@@ -37,6 +39,7 @@ const SOURCE: Record<string, string> = {
   shop_order: "From a shop order",
   service_booking: "From a booking",
   project: "From a job",
+  stock_order: "From a stock order",
 };
 
 function state(d: DocumentDetail): { text: string; tone: Tone } {
@@ -63,8 +66,9 @@ function state(d: DocumentDetail): { text: string; tone: Tone } {
     const days = Math.round((new Date(`${today}T00:00:00Z`).getTime() - new Date(`${d.dueDate}T00:00:00Z`).getTime()) / 864e5);
     return { text: `${days} day${days === 1 ? "" : "s"} overdue`, tone: days > 30 ? "bad" : "warn" };
   }
-  if (d.status === "viewed" || d.views.first) return { text: "Seen by them", tone: "info" };
-  return { text: d.type === "receipt" || d.type === "credit_note" ? "Issued" : "Sent", tone: "info" };
+  if (d.lines.some((l) => l.toConfirm)) return { text: "Price to confirm", tone: "warn" };
+  if (d.status === "viewed" || d.views.first) return { text: "Opened by them", tone: "info" };
+  return { text: "Issued", tone: "mute" };
 }
 
 function dueText(d: DocumentDetail): { text: string; tone: Tone } | null {
@@ -76,7 +80,7 @@ function dueText(d: DocumentDetail): { text: string; tone: Tone } | null {
   return { text: `Due in ${days} day${days === 1 ? "" : "s"}`, tone: "warn" };
 }
 
-export default async function DocumentPage({ params }: { params: { id: string } }) {
+export default async function DocumentPage({ params, searchParams }: { params: { id: string }; searchParams: { back?: string } }) {
   await checkPageAccess("/documents");
   const workspace = await currentWorkspace().catch(() => null);
   const canAutomate = workspace ? ((await resolveAuthority(workspace.personId, workspace.businessId).catch(() => null))?.permissions.has("business.settings") ?? false) : false;
@@ -104,6 +108,18 @@ export default async function DocumentPage({ params }: { params: { id: string } 
   const creditable = isInvoice && Boolean(d.number) && d.amounts.paid + d.amounts.credited < d.total - 0.005 && !["cancelled", "refunded"].includes(d.status);
   const name = d.branding.tradingName ?? d.businessName;
   const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join("") || "A";
+  // Back to the list as it was left: its view, search and page (spec 4.2).
+  const back = searchParams.back && /^\/documents\/all(\?[\w=&%.+-]*)?$/.test(searchParams.back) ? searchParams.back : "/documents/all";
+  const reach = d.number && d.type !== "receipt" ? commLabel(d.comm) : null;
+  const toConfirm = d.lines.filter((l) => l.toConfirm).length;
+  const dateFact: { label: string; value: string } | null =
+    d.type === "quotation" || d.type === "proforma"
+      ? { label: "Good until", value: d.validUntil ? longDay(d.validUntil) : "No end date" }
+      : isInvoice
+        ? { label: "Due", value: d.dueDate ? longDay(d.dueDate) : "No date set" }
+        : d.type === "purchase_order"
+          ? { label: "Deliver by", value: d.dueDate ? longDay(d.dueDate) : "No date set" }
+          : null;
 
   return (
     <ModulePage identity={MODULES.documents} title={d.number ?? `${typeLabel(d.type)} draft`}>
@@ -111,7 +127,7 @@ export default async function DocumentPage({ params }: { params: { id: string } 
         <div className="flex min-w-0 flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="flex flex-wrap items-center gap-2">
-              <Link href="/documents" className={`${secondaryAction} min-h-[40px]`}>
+              <Link href={back} className={`${secondaryAction} min-h-[44px]`}>
                 <Icon name="back" size={15} />
                 All documents
               </Link>
@@ -150,17 +166,14 @@ export default async function DocumentPage({ params }: { params: { id: string } 
                 <span className="font-heading text-[22px] font-extrabold uppercase tracking-[0.04em]">{typeLabel(d.type)}</span>
                 <strong className="mono">{d.number ?? "Draft, no number yet"}</strong>
                 <StatusPill tone={st.tone}>{st.text}</StatusPill>
+                {reach && <span className={`text-xs ${reach.tone === "warn" ? "font-semibold text-gold-700" : "text-neutral-600"}`}>{reach.text}</span>}
               </span>
             </div>
 
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
               <Fact label={d.party.kind === "supplier" ? "Order to" : "Bill to"} value={d.party.name ?? "No name given"} sub={d.party.phone ? localPhone(d.party.phone) : d.party.email ?? undefined} />
               <Fact label="Issued" value={d.issuedAt ? longDay(d.issuedAt) : "Not yet"} />
-              {d.type === "quotation" ? (
-                <Fact label="Good until" value={d.validUntil ? longDay(d.validUntil) : "No end date"} />
-              ) : (
-                <Fact label="Due" value={d.dueDate ? longDay(d.dueDate) : isInvoice ? "No date set" : "Not applicable"} />
-              )}
+              {dateFact && <Fact label={dateFact.label} value={dateFact.value} />}
             </div>
 
             <div className="overflow-x-auto">
@@ -178,8 +191,8 @@ export default async function DocumentPage({ params }: { params: { id: string } 
                     <tr key={i}>
                       <td className="border-b border-neutral-100 py-2.5">{l.description}</td>
                       <td className="num border-b border-neutral-100 text-center">{l.quantity}</td>
-                      <td className="num border-b border-neutral-100 text-right">{amount(l.unitPrice)}</td>
-                      <td className="num border-b border-neutral-100 text-right">{amount(l.lineTotal)}</td>
+                      <td className="num border-b border-neutral-100 text-right">{l.toConfirm ? <span className="text-gold-700">To confirm</span> : l.free ? "Free" : amount(l.unitPrice)}</td>
+                      <td className="num border-b border-neutral-100 text-right">{l.toConfirm ? <span className="text-gold-700">To confirm</span> : amount(l.lineTotal)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -193,16 +206,38 @@ export default async function DocumentPage({ params }: { params: { id: string } 
                 {isInvoice && d.amounts.paid > 0 && <Row k="Paid" v={`− ${amount(d.amounts.paid)}`} />}
                 {isInvoice && d.amounts.credited > 0 && <Row k="Credited" v={`− ${amount(d.amounts.credited)}`} />}
                 <span className="mt-1 flex justify-between border-t-[1.5px] border-ink pt-2 font-heading text-[17px] font-extrabold">
-                  <span>{isInvoice && d.number ? "Balance due" : "Total"}</span>
+                  <span>{isInvoice && d.number ? "Balance due" : toConfirm > 0 ? "Priced so far" : "Total"}</span>
                   <span className="num">GHS {amount(isInvoice && d.number ? d.amounts.outstanding : d.total)}</span>
                 </span>
+                {toConfirm > 0 && (
+                  <span className="text-right text-xs font-semibold text-gold-700">
+                    Plus {toConfirm} line{toConfirm === 1 ? "" : "s"} with the price to be confirmed. This is not an agreed total.
+                  </span>
+                )}
               </div>
             </div>
-            {d.branding.footerNote && <p className="text-[11.5px] leading-relaxed text-neutral-600">{d.branding.footerNote}</p>}
+            {d.note && <p className="text-[12px] leading-relaxed text-ink">{d.note}</p>}
+            {d.branding.footerNote && defaultTermsApply(d.type) && <p className="text-[11.5px] leading-relaxed text-neutral-600">{d.branding.footerNote}</p>}
           </article>
         </div>
 
         <div className="flex flex-col gap-4">
+          {d.type === "purchase_order" && d.number && (
+            <Card title="This order" aside={toConfirm > 0 ? <StatusPill tone="warn">Price to confirm</StatusPill> : undefined}>
+              <span className="text-[13px] leading-relaxed text-ink">
+                {toConfirm > 0
+                  ? `${toConfirm} line${toConfirm === 1 ? " has" : "s have"} no agreed price. Nothing is owed to the supplier and no stock is added by this order itself. The cost is set when the goods are received and checked.`
+                  : "Issuing a purchase order adds no stock and pays nothing. Stock and cost are recorded when the goods are received."}
+              </span>
+              {d.sourceType === "stock_order" && (
+                <Link href="/inventory/arrivals" className={`${secondaryAction} min-h-[44px] self-start`}>
+                  Receive the stock in Inventory
+                </Link>
+              )}
+              <span className="text-xs text-neutral-600">{reach ? `${reach.text}.` : ""} The date on it is when it should be delivered, not when it is paid.</span>
+            </Card>
+          )}
+
           {isInvoice && d.number && (
             <Card title="Payment" aside={due ? <StatusPill tone={due.tone}>{due.text}</StatusPill> : d.status === "paid" ? <StatusPill tone="ok">Paid</StatusPill> : undefined}>
               <div className="grid grid-cols-3 gap-2">

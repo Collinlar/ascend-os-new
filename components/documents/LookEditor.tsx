@@ -1,12 +1,13 @@
 "use client";
 
-// How documents look (Modules R2), from the design's screen of the same
-// name: the template, logo and colour, the details on the letterhead,
-// numbering, default terms and signature areas, with the business's own
-// documents previewed in the look as it changes. Saving applies it to
-// documents sent from now on; anything already sent keeps its look.
+// Documents Settings (Documents spec v1.0, section 11): one focused section
+// at a time, Appearance, Business information, Numbering or Terms, with the
+// business's own documents previewed in the look as it changes. Each section
+// saves the whole look as it stands, so nothing outside the section moves.
+// Saving applies to future documents; anything already issued keeps the look
+// and details it was issued with.
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Icon } from "@/components/shell/icons";
@@ -14,6 +15,7 @@ import { primaryAction, secondaryAction } from "@/components/shell/Page";
 import { Toast, useToast } from "@/components/shell/Toast";
 import DocumentPreview, { lookAccent, type PreviewDocument, type Template } from "@/components/documents/DocumentPreview";
 import type { LookData } from "@/lib/documents/look";
+import { defaultTermsApply, paymentDaysInTerms } from "@/lib/documents/terms";
 
 const KINDS = [
   { type: "invoice", label: "Invoices", standard: "INV" },
@@ -55,7 +57,9 @@ const ACCRA = "Africa/Accra";
 const day = (offset = 0) =>
   new Date(Date.now() + offset * 864e5).toLocaleDateString("en-GB", { timeZone: ACCRA, day: "numeric", month: "short", year: "numeric" });
 
-export default function LookEditor({ data }: { data: LookData }) {
+export type LookSection = "appearance" | "business" | "numbering" | "terms";
+
+export default function LookEditor({ data, section }: { data: LookData; section: LookSection }) {
   const router = useRouter();
   const toast = useToast(4200);
   const L = data.look;
@@ -80,6 +84,17 @@ export default function LookEditor({ data }: { data: LookData }) {
     set(v);
     setDirty(true);
   };
+  // Leaving with unsaved changes asks first.
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+  const termDays = paymentDaysInTerms(footer);
 
   // Without Documents Plus the saved Plus settings stay saved but are not
   // used: documents are Classic, no logo or colour, standard numbering.
@@ -170,7 +185,7 @@ export default function LookEditor({ data }: { data: LookData }) {
       if (out.logoUrl) setLogoUrl(out.logoUrl);
       setNewLogo(null);
       setDirty(false);
-      toast.show("Saved. New documents use this look. Documents already sent keep the look they were sent with.");
+      toast.show("Saved. Future documents use this. Documents already issued keep what they were issued with.");
       router.refresh();
     } catch {
       setError("We could not reach Ascend just now. Check your connection and tap again.");
@@ -188,7 +203,7 @@ export default function LookEditor({ data }: { data: LookData }) {
     phone: phone.trim(),
     email: email.trim(),
     tin: tin.trim().toUpperCase(),
-    footer: footer.trim(),
+    footer: defaultTermsApply(sample) ? footer.trim() : "",
     signatures,
   };
   const doc = sampleDoc(sample, data.sample, numberOf(sample === "credit_note" ? "credit_note" : sample));
@@ -196,13 +211,13 @@ export default function LookEditor({ data }: { data: LookData }) {
   return (
     <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[372px_minmax(0,1fr)]">
       <div className="flex flex-col gap-3.5">
-        {!data.ready && (
+        {!data.ready && section !== "terms" && (
           <p className="rounded-panel bg-gold-100 px-4 py-3 text-[13px] font-semibold text-gold-700" role="status">
             Templates, logo, TIN and numbering switch on after this week&rsquo;s update. Name, address, colour and terms save now.
           </p>
         )}
 
-        {locked && (
+        {locked && (section === "appearance" || section === "numbering") && (
           <section className="flex flex-col gap-2 rounded-[18px] border border-gold bg-gold-tint px-4 py-3.5">
             <span className="text-[11px] font-bold uppercase tracking-eyebrow text-gold-ink">Documents Plus</span>
             <strong className="text-[14px] text-ink">Your logo and colour on every document</strong>
@@ -216,6 +231,8 @@ export default function LookEditor({ data }: { data: LookData }) {
           </section>
         )}
 
+        {section === "appearance" && (
+        <>
         <Card>
           <H2>Template</H2>
           <div className="grid grid-cols-3 gap-2">
@@ -289,6 +306,10 @@ export default function LookEditor({ data }: { data: LookData }) {
           </span>
         </Card>
 
+        </>
+        )}
+
+        {section === "business" && (
         <Card>
           <H2>Business details on documents</H2>
           <Field label="Name on documents" value={name} onChange={touch(setName)} placeholder={data.businessName} />
@@ -299,10 +320,15 @@ export default function LookEditor({ data }: { data: LookData }) {
           </div>
           <Field label="Email" value={email} onChange={touch(setEmail)} placeholder="hello@yourbusiness.com" inputMode="email" />
           <span className="text-xs leading-relaxed text-neutral-600">
-            Your TIN, or the Ghana Card number you use as one. Pay link and QR on invoices come with online payments.
+            The business&rsquo;s Taxpayer Identification Number, if it has one. It prints on every document a customer receives, so only add a number meant to be seen. Leave it empty if you are not sure what your documents must show.
+          </span>
+          <span className="text-xs leading-relaxed text-neutral-600">
+            Empty fields use your business profile: {data.businessName}{data.place ? `, ${data.place}` : ""}.
           </span>
         </Card>
+        )}
 
+        {section === "numbering" && (
         <Card>
           <H2>Numbering</H2>
           <div className="flex flex-col">
@@ -325,10 +351,15 @@ export default function LookEditor({ data }: { data: LookData }) {
             <Switch on={year || locked} onFlip={() => touch(setYear)(!year)} title="Add the year" detail={year || locked ? `INV-${new Date().getFullYear()}-0001, starting again each January` : "INV-0001, counting on across the years"} disabled={!data.ready || locked} />
           </div>
           <span className="text-xs leading-relaxed text-neutral-600">
-            Numbers never repeat or skip, so every document stays valid evidence. Changing a prefix keeps the count going.
+            Issued numbers are preserved. Changes to numbering apply only to future documents.
+          </span>
+          <span className="text-xs leading-relaxed text-neutral-600">
+            A number is given when a document is issued, never to a draft or a sample. A number can be missing from the run when a draft is deleted or an issue does not complete; the numbers that were issued never change and are never given twice.
           </span>
         </Card>
+        )}
 
+        {section === "terms" && (
         <Card>
           <H2>Terms and signature</H2>
           <label className="flex flex-col gap-1.5">
@@ -342,8 +373,17 @@ export default function LookEditor({ data }: { data: LookData }) {
               className="w-full resize-y rounded-control border border-neutral-200 px-3 py-2.5 text-base text-ink placeholder:text-neutral-500 focus:border-teal focus:outline-none sm:text-[13px]"
             />
           </label>
+          {termDays !== null && (
+            <p role="status" className="rounded-control bg-gold-100 px-3 py-2.5 text-[13px] leading-relaxed text-gold-700">
+              These terms name {termDays} day{termDays === 1 ? "" : "s"}. Every invoice has its own due date and every purchase order its own delivery date, so a fixed number of days will disagree with some of them. &ldquo;Payment due by the date above&rdquo; always matches.
+            </p>
+          )}
+          <span className="text-xs leading-relaxed text-neutral-600">
+            Printed at the foot of quotations, proformas, invoices, receipts and credit notes. Not on purchase orders or delivery notes, which go to suppliers and travel with goods. A document&rsquo;s own note is printed above it.
+          </span>
           <Switch on={signatures} onFlip={() => touch(setSignatures)(!signatures)} title="Signature areas" detail="On purchase orders and delivery notes, for both sides to sign" disabled={!data.ready} />
         </Card>
+        )}
 
         {error && (
           <p role="alert" className="rounded-control bg-danger-tint px-3 py-2.5 text-[13px] font-semibold text-danger-ink">
@@ -351,7 +391,7 @@ export default function LookEditor({ data }: { data: LookData }) {
           </p>
         )}
         <button type="button" onClick={save} disabled={busy || !dirty} className={`${primaryAction} min-h-[46px] justify-center disabled:opacity-60`}>
-          {busy ? "Saving the look..." : dirty ? "Save the look" : "Saved"}
+          {busy ? "Saving for future documents..." : dirty ? "Apply to future documents" : "Saved"}
         </button>
       </div>
 

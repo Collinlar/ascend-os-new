@@ -40,6 +40,10 @@ export interface PdfLine {
   quantity: number;
   unitPrice: number;
   lineTotal: number;
+  /** A purchase order line with no agreed price: printed "To confirm", never 0.00. */
+  toConfirm?: boolean;
+  /** Free of charge on purpose. */
+  free?: boolean;
 }
 
 export interface PdfDocument {
@@ -384,8 +388,8 @@ export function renderDocumentPdf(doc: PdfDocument): Uint8Array {
         c.right(totalRight, y, String(line.quantity), "F3", 9.5);
       } else {
         c.right(qtyRight, y, String(line.quantity), "F3", 9.5);
-        c.right(priceRight, y, amount(line.unitPrice), "F3", 9.5);
-        c.right(totalRight, y, amount(line.lineTotal), "F3", 9.5);
+        c.right(priceRight, y, line.toConfirm ? "To confirm" : line.free ? "Free" : amount(line.unitPrice), "F3", 9.5);
+        c.right(totalRight, y, line.toConfirm ? "To confirm" : amount(line.lineTotal), "F3", 9.5);
       }
       y -= 15;
     }
@@ -409,9 +413,15 @@ export function renderDocumentPdf(doc: PdfDocument): Uint8Array {
       };
 
       if (!hidePrices) {
+        const unpriced = doc.lines.filter((l) => l.toConfirm).length;
         totalRow("Subtotal", doc.subtotal);
         if ((doc.taxTotal ?? 0) !== 0) totalRow("Tax", doc.taxTotal);
-        totalRow("Total", doc.total, true);
+        totalRow(unpriced > 0 ? "Priced so far" : "Total", doc.total, true);
+        if (unpriced > 0) {
+          const said = `Plus ${unpriced} line${unpriced === 1 ? "" : "s"} with the price to be confirmed`;
+          rightText(c, totalRight, y, said, "F1", 8.5);
+          y -= 14;
+        }
       }
 
       if (doc.amountPaid !== null && doc.amountPaid !== undefined) {

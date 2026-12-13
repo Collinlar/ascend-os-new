@@ -44,6 +44,8 @@ export interface StartOption {
   lines: StartLine[];
   /** Documents only: the kind it is, for the copy list. */
   docType?: string;
+  /** Documents already issued from this sale, order or booking, so a second is not made by mistake. */
+  issued?: Array<{ id: string; type: string; number: string }>;
 }
 
 export interface NewDocumentData {
@@ -241,6 +243,25 @@ export async function loadNewDocument(businessId: string): Promise<NewDocumentDa
     docType: d.type as string,
     lines: ((d.lines ?? []) as Row[]).map(lineOf),
   });
+  // What has already been issued from each sale, order and booking.
+  const sourceIds = [...sale, ...shop_order, ...service_booking].map((o) => o.id);
+  if (sourceIds.length > 0) {
+    const { data: made } = await db
+      .from("document")
+      .select("id, type, number, source_entity_id")
+      .eq("business_id", businessId)
+      .in("source_entity_id", sourceIds)
+      .not("number", "is", null)
+      .neq("status", "cancelled");
+    const by = new Map<string, Array<{ id: string; type: string; number: string }>>();
+    for (const m of (made ?? []) as Row[]) {
+      const list = by.get(m.source_entity_id as string) ?? [];
+      list.push({ id: m.id as string, type: m.type as string, number: m.number as string });
+      by.set(m.source_entity_id as string, list);
+    }
+    for (const o of [...sale, ...shop_order, ...service_booking]) o.issued = by.get(o.id) ?? [];
+  }
+
   const allDocs = (docs.data ?? []) as Row[];
   const invoice = allDocs.filter((d) => d.type === "invoice" && d.number).map(docOption);
   const copy = allDocs.filter((d) => ((d.lines ?? []) as Row[]).length > 0).slice(0, 30).map(docOption);
