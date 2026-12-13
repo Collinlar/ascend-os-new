@@ -12,7 +12,7 @@ import { initials, type StorefrontProduct } from "./storefront-parts";
 import { DEFAULT_SETTINGS, deliveryPlaceFor, fulfilmentFacts, type ShopSettings } from "@/lib/shop/settings";
 import { basketShortages, cutToFit, sendingPlace } from "@/lib/shop/stock-by-place";
 import { discoverRef, takeDiscoverRef } from "@/lib/discover/ref";
-import { ACCENTS, DEFAULT_LOOK, type Look } from "@/lib/shop/appearance";
+import { ACCENTS, DEFAULT_LOOK, type Look } from "@/lib/shop/look";
 import { countVisit, visitSource } from "@/lib/shop/visit-client";
 
 export type { StorefrontProduct } from "./storefront-parts";

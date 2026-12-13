@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { primaryAction, secondaryAction } from "@/components/shell/Page";
-import type { Collection } from "@/lib/shop/appearance";
+import type { Collection } from "@/lib/shop/look";
 
 // Collections (Shop spec v1.0, 6.1): named groups of products already on the
 // Shop, like "Christmas gifts" or "New this week". One can be featured at

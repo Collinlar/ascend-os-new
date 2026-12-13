@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { primaryAction, secondaryAction } from "@/components/shell/Page";
-import { ACCENTS, type AccentKey, type Look } from "@/lib/shop/appearance";
+import { ACCENTS, type AccentKey, type Look } from "@/lib/shop/look";
 
 // The Shop's look as a draft (Shop spec v1.0, 6.1, SHX-08). Picking a logo
 // or a colour saves a draft straight away; nothing reaches customers until

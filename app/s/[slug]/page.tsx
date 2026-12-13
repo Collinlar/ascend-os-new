@@ -1,11 +1,11 @@
 import type { Metadata, Viewport } from "next";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase";
 import { openShop } from "@/lib/shop/openShop";
 import Storefront, { StorefrontProduct } from "@/components/shop/Storefront";
 import { SETTINGS_COLUMNS, deliveryPlaces, loadDeliveryPlace, settingsFromRow, type ShopSettings } from "@/lib/shop/settings";
 import { loadLeftByPlace, stockFields } from "@/lib/shop/stock-by-place";
-import { loadAppearance, loadCollections, movedShopSlug, type Look } from "@/lib/shop/appearance";
+import { loadAppearance, loadCollections, type Look } from "@/lib/shop/appearance";
 
 export const dynamic = "force-dynamic";
 
@@ -277,23 +277,11 @@ export async function generateMetadata({
 
 export default async function ShopPage({
   params,
-  searchParams,
 }: {
   params: { slug: string };
-  searchParams?: Record<string, string | string[] | undefined>;
 }) {
   const shop = await loadShop(params.slug);
-  if (!shop) {
-    // An address the business has since changed: send people on (0209).
-    const moved = await movedShopSlug(supabaseServer(), params.slug).catch(() => null);
-    if (moved) {
-      // Keep ?via= and ?dref= so the visit still counts where it came from.
-      const qs = new URLSearchParams();
-      for (const [k, v] of Object.entries(searchParams ?? {})) if (typeof v === "string") qs.set(k, v);
-      redirect(`/s/${moved}${qs.size ? `?${qs.toString()}` : ""}`);
-    }
-    notFound();
-  }
+  if (!shop) notFound();
 
   return (
     <Storefront

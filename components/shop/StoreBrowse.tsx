@@ -5,7 +5,7 @@ import { formatShelfGHS } from "@/lib/money";
 import { Photo, type StorefrontProduct } from "./storefront-parts";
 import ReportProblem from "@/components/risk/ReportProblem";
 import { DEFAULT_SETTINGS, fulfilmentFacts, promoLive, type ShopSettings } from "@/lib/shop/settings";
-import { ACCENTS, DEFAULT_LOOK, type Look } from "@/lib/shop/appearance";
+import { ACCENTS, DEFAULT_LOOK, type Look } from "@/lib/shop/look";
 
 // The store front page, on the v3 Discover design's shop front: a banner,
 // who this shop is and what it sells, and beside it who you are buying

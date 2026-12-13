@@ -1,7 +1,5 @@
 import type { Metadata } from "next";
-import { notFound, redirect } from "next/navigation";
-import { movedShopSlug } from "@/lib/shop/appearance";
-import { supabaseServer } from "@/lib/supabase";
+import { notFound } from "next/navigation";
 import { openShop } from "@/lib/shop/openShop";
 import TrackForm from "@/components/shop/TrackForm";
 
@@ -17,11 +15,7 @@ export async function generateMetadata({ params }: { params: { slug: string } })
 
 export default async function TrackPage({ params }: { params: { slug: string } }) {
   const shop = await openShop(params.slug);
-  if (!shop) {
-    const moved = await movedShopSlug(supabaseServer(), params.slug).catch(() => null);
-    if (moved) redirect(`/s/${moved}/track`);
-    notFound();
-  }
+  if (!shop) notFound();
   return (
     <main className="min-h-screen bg-white">
       <div className="mx-auto flex max-w-md flex-col gap-4 px-5 pb-16 pt-8">
