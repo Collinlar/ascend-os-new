@@ -83,7 +83,7 @@ async function handlePOST(
   if (body.action === "issue") {
     try {
       const result = await issueDocument(doc.id, membership.id);
-      return NextResponse.json({ number: result.number, duplicate: result.duplicate });
+      return NextResponse.json({ number: result.number, duplicate: result.duplicate, delivery: result.delivery ?? null });
     } catch (err) {
       const message = err instanceof Error ? err.message : "";
       if (/document_has_no_lines/.test(message)) {
@@ -329,7 +329,25 @@ async function handlePOST(
       })();
     const businessName = (full.business as unknown as { name: string } | null)?.name ?? "us";
     const kind = String(full.type).replace("_", " ");
-    const text = `Hello ${party?.name ?? "there"}, here is your ${kind} ${full.number} from ${businessName} for ${formatGHS(Number(full.total ?? 0))}. You can see it here: ${link}`;
+    // Opening the merchant's own WhatsApp is a share they started, not a
+    // send anyone confirmed (Documents spec v1.0, 8.2 and D23). It is
+    // recorded as that and nothing more.
+    await db
+      .from("audit_log")
+      .insert({
+        business_id: doc.business_id,
+        actor_membership_id: membership.id,
+        action: "document.share_opened",
+        entity_type: "document",
+        entity_id: doc.id,
+        detail: { channel: "merchant_whatsapp", number: full.number },
+      })
+      .then(() => null, () => null);
+    // A purchase order or delivery note names no amount in the message: a
+    // delivery note has none, and a purchase order may still have prices
+    // to confirm, which a total would hide.
+    const amountText = full.type === "purchase_order" || full.type === "delivery_note" ? "" : ` for ${formatGHS(Number(full.total ?? 0))}`;
+    const text = `Hello ${party?.name ?? "there"}, here is your ${kind} ${full.number} from ${businessName}${amountText}. You can see it here: ${link}`;
     return NextResponse.json({
       link,
       text,

@@ -2,6 +2,8 @@ import "server-only";
 
 import { supabaseServer, supabaseUrl } from "@/lib/supabase";
 import { renderDocumentPdf, type PdfDocument, type PdfLine } from "./pdf";
+import { unknownPriceLines } from "./states";
+import { defaultTermsApply } from "./terms";
 
 // Turns a stored document into the bytes a customer can keep.
 //
@@ -17,15 +19,18 @@ interface SnapshotLine {
   quantity?: number;
   unit_price?: number;
   line_total?: number;
+  free?: boolean;
 }
 
-function toLines(raw: unknown): PdfLine[] {
+function toLines(raw: unknown, toConfirm: Set<number> = new Set()): PdfLine[] {
   if (!Array.isArray(raw)) return [];
-  return (raw as SnapshotLine[]).map((l) => ({
+  return (raw as SnapshotLine[]).map((l, i) => ({
     description: l.description ?? "",
     quantity: Number(l.quantity ?? 0),
     unitPrice: Number(l.unit_price ?? 0),
     lineTotal: Number(l.line_total ?? 0),
+    toConfirm: toConfirm.has(i),
+    free: l.free === true,
   }));
 }
 
@@ -120,14 +125,21 @@ export async function buildDocumentPdf(
     customerName:
       supplier?.name ?? customer?.organisation_name ?? customer?.display_name ?? null,
     customerPhone: supplier?.phone_e164 ?? customer?.phone_e164 ?? null,
-    lines: toLines(snapshot?.lines ?? doc.lines),
+    // A purchase order's unknown prices read "To confirm" (Documents spec
+    // v1.0, 6.3), from the order itself; the snapshot is not changed.
+    lines: toLines(
+      snapshot?.lines ?? doc.lines,
+      (await unknownPriceLines([{ id: doc.id as string, type: doc.type as string, lines: snapshot?.lines ?? doc.lines }]).catch(() => new Map<string, Set<number>>())).get(doc.id as string)
+    ),
     subtotal: Number(snapshot?.subtotal ?? doc.subtotal ?? 0),
     taxTotal: Number(snapshot?.tax_total ?? doc.tax_total ?? 0),
     total: Number(snapshot?.total ?? doc.total ?? 0),
     amountPaid: showsPayment ? paid : null,
     status: doc.status,
     reason: doc.reason,
-    footerNote: (branding?.footer_note as string) ?? null,
+    // The customer's default terms are not printed on a purchase order or
+    // delivery note (Documents spec v1.0, 6.2); their own note still is.
+    footerNote: defaultTermsApply(doc.type as string) ? ((branding?.footer_note as string) ?? null) : null,
     note: (branding?.note as string) ?? null,
     accentColour: (branding?.accent_colour as string) ?? null,
     template: lookTemplate(branding?.template),

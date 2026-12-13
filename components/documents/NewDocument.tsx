@@ -1,9 +1,16 @@
 "use client";
 
-// New document (round 2, R1), from the design's "New document" screen: the
-// kind, where it starts from, who it is for, what is on it, dates and a
-// note, how it gets paid, and a live preview of what the customer receives.
-// Nothing goes out until the send button; a draft can be saved instead.
+// The document editor (Documents spec v1.0, section 6). The kind is chosen
+// before the editor opens and shows in its header with a way back; it is
+// no longer a row of seven buttons above the form. Then: where it starts
+// from, who it is for, what is on it, its own dates and terms, and a live
+// preview of what the other side receives. Nothing goes out until the issue
+// button; a draft can be saved instead.
+//
+// Prices are never invented. A quotation or invoice line needs a price, or
+// to be marked free of charge on purpose. A purchase order line may say
+// "Price to be confirmed", which is kept as unknown, not as zero. Terms that
+// name a number of days are checked against the document's own date.
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
@@ -13,6 +20,7 @@ import { Icon } from "@/components/shell/icons";
 import { primaryAction, secondaryAction } from "@/components/shell/Page";
 import type { NewDocumentData, StartOption } from "@/lib/documents/new";
 import DocumentPreview from "@/components/documents/DocumentPreview";
+import { defaultTermsApply, termsClash } from "@/lib/documents/terms";
 
 export type NewType =
   | "quotation"
@@ -50,7 +58,6 @@ const KINDS: Record<NewType, Kind> = {
   delivery_note: { label: "Delivery note", title: "DELIVERY NOTE", party: "Deliver to", d1: "Dispatched", d2: null, prices: false, sign: ["Delivered by", "Received by customer"], starts: ["invoice", "shop_order"], cta: "Make the delivery note", sends: false, noteHint: "Check items on arrival. Tell us within 24 hours if anything is missing." },
   credit_note: { label: "Credit note", title: "CREDIT NOTE", party: "Issued to", d1: "Date", d2: null, prices: true, starts: ["invoice"], cta: "", sends: false, noteHint: "" },
 };
-const ORDER: NewType[] = ["quotation", "invoice", "proforma", "receipt", "purchase_order", "delivery_note", "credit_note"];
 
 const START_LABEL: Record<StartKind, string> = {
   sale: "A POS sale",
@@ -73,6 +80,8 @@ interface Line {
   description: string;
   quantity: number;
   unitPrice: string;
+  /** Marked free of charge on purpose: a zero that is meant. */
+  free?: boolean;
 }
 
 type Party =
@@ -129,7 +138,7 @@ export default function NewDocument({
     return option ? { kind: initialFrom.kind as StartKind, option, ...fromOption(option) } : null;
   })();
 
-  const [type, setType] = useState<NewType>(initialType);
+  const type = initialType;
   const [start, setStart] = useState<{ kind: StartKind; option: StartOption } | null>(
     initial ? { kind: initial.kind, option: initial.option } : null
   );
@@ -153,16 +162,7 @@ export default function NewDocument({
   const kind = KINDS[type];
   const isPO = type === "purchase_order";
 
-  function pickType(t: NewType) {
-    setType(t);
-    setError(null);
-    setPicking(null);
-    // A start that does not apply to the new kind is let go, but what it
-    // filled in stays, so switching kinds never empties the form.
-    if (start && !KINDS[t].starts.includes(start.kind)) setStart(null);
-    // A purchase order is to a supplier; a customer does not carry over.
-    if ((t === "purchase_order") !== isPO) setParty(null);
-  }
+  const [termsOk, setTermsOk] = useState(false);
 
   function pickStart(kindKey: StartKind, option: StartOption) {
     const filled = fromOption(option);
@@ -175,7 +175,8 @@ export default function NewDocument({
   }
 
   // Lines
-  const total = lines.reduce((sum, l) => sum + l.quantity * (parseFloat(l.unitPrice) || 0), 0);
+  const total = lines.reduce((sum, l) => sum + l.quantity * (l.free ? 0 : parseFloat(l.unitPrice) || 0), 0);
+  const unpricedCount = lines.filter((l) => !l.free && l.unitPrice.trim() === "").length;
   const setLine = (key: number, patch: Partial<Line>) =>
     setLines((prev) => prev.map((l) => (l.key === key ? { ...l, ...patch } : l)));
   function addItem(id: string) {
@@ -233,10 +234,26 @@ export default function NewDocument({
   const needsStart = type === "delivery_note" && !start;
   const priced = lines.filter((l) => l.description.trim() && l.quantity > 0);
 
+  // A document of this kind already issued from the same sale, order or
+  // booking: open that one rather than make a second (spec 5).
+  const already = start ? (start.option.issued ?? []).find((d) => d.type === type) : undefined;
+
+  // Terms that name a number of days, against this document's own date.
+  const footer = defaultTermsApply(type) ? data.look.footer : "";
+  const terms = [note, footer].filter((t) => t && t.trim()).join(" ");
+  const clash = termsClash(type, terms, todayISO(), type === "invoice" ? due : isPO ? deliverBy : null);
   async function save(issueNow: boolean) {
     setError(null);
     if (needsStart) return setError("A delivery note is made from an invoice or a Shop order. Pick one above.");
     if (priced.length === 0) return setError("Add at least one item before you send it.");
+    if (kind.prices) {
+      const missing = priced.find((l) => !l.free && l.unitPrice.trim() === "");
+      if (missing && !isPO) return setError(`${missing.description || "A line"} has no price. Add one, or mark it free of charge.`);
+      if (!isPO && priced.every((l) => l.free || (parseFloat(l.unitPrice) || 0) === 0) && !priced.every((l) => l.free)) {
+        return setError("Every line is priced at zero. Add the prices, or mark the lines free of charge.");
+      }
+    }
+    if (issueNow && clash && !termsOk) return setError("Check the terms against the date first, below the note.");
     if (isPO && !partyName) return setError("Say who you are ordering from.");
     if (party?.mode === "new" && !partyName) return setError("Their name is missing. Add it, or pick someone from your list.");
     setBusy(issueNow ? "send" : "draft");
@@ -258,8 +275,13 @@ export default function NewDocument({
             itemId: l.itemId,
             description: l.description,
             quantity: l.quantity,
-            unitPrice: parseFloat(l.unitPrice) || 0,
+            ...(l.free
+              ? { unitPrice: 0, free: true }
+              : l.unitPrice.trim() === ""
+                ? { unitPrice: null }
+                : { unitPrice: parseFloat(l.unitPrice) || 0 }),
           })),
+          ...(clash && termsOk ? { termsConfirmed: true } : {}),
           note,
           ...(type === "invoice" ? { dueDate: due } : {}),
           ...(isPO ? { dueDate: deliverBy } : {}),
@@ -270,6 +292,10 @@ export default function NewDocument({
         }),
       });
       const out = await res.json().catch(() => ({}));
+      if (res.status === 409 && out.existingId) {
+        router.push(`/documents/${out.existingId}`);
+        return;
+      }
       if (!res.ok || !out.documentId) {
         setError(out.error ?? "That did not go through. Check the details and tap again.");
         setBusy(null);
@@ -293,28 +319,33 @@ export default function NewDocument({
 
   return (
     <div className="flex flex-col gap-4">
-      {/* The kind */}
-      <div className="flex flex-wrap items-center gap-1.5 rounded-panel border border-line-brand bg-white p-2" role="group" aria-label="What are you making?">
-        {ORDER.map((t) => (
-          <button
-            key={t}
-            type="button"
-            onClick={() => pickType(t)}
-            aria-pressed={t === type}
-            className={`tap min-h-[40px] rounded-[11px] px-3.5 text-[13.5px] font-bold ${t === type ? "bg-teal text-white" : "text-neutral-700 hover:bg-teal-50"}`}
-          >
-            {KINDS[t].label}
-          </button>
-        ))}
-        <span className="flex-1" />
-        <span className="hidden items-center gap-1.5 pr-2 text-[12.5px] text-neutral-600 sm:flex">
-          <Icon name="clock" size={14} />
-          Nothing goes out until you send it
+      {/* The kind, chosen before the editor opened */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-panel border border-line-brand bg-white px-4 py-3">
+        <span className="flex min-w-0 flex-col">
+          <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-neutral-600">{type === "receipt" ? "Receipts" : `New ${kind.label.toLowerCase()} · draft`}</span>
+          <span className="truncate font-heading text-[18px] font-bold text-ink-heading">
+            {type === "receipt" ? "Made from recorded payments" : start ? `From ${start.option.label}` : party?.name ? `For ${party.name}` : `Your ${kind.label.toLowerCase()}`}
+          </span>
         </span>
+        <span className="flex-1" />
+        {type !== "receipt" && (
+          <span className="hidden items-center gap-1.5 text-[13px] text-neutral-600 sm:flex">
+            <Icon name="clock" size={14} />
+            Nothing goes out until you issue it
+          </span>
+        )}
+        <Link
+          href={`/documents/new${initialFrom || initialCustomer ? `?${new URLSearchParams({ ...(initialFrom ? { from: `${initialFrom.kind}:${initialFrom.id}` } : {}), ...(initialCustomer ? { customer: initialCustomer } : {}) }).toString()}` : ""}`}
+          className="tap inline-flex min-h-[44px] items-center text-[13px] font-bold text-teal-700 hover:text-teal-800"
+        >
+          Change the kind
+        </Link>
       </div>
 
       {type === "credit_note" ? (
         <CreditNoteStart invoices={data.starts.invoice} />
+      ) : type === "receipt" ? (
+        <ReceiptStart invoices={data.starts.invoice} />
       ) : (
         <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_400px] xl:grid-cols-[minmax(0,1fr)_480px]">
           <div className="flex min-w-0 flex-col gap-3.5">
@@ -373,6 +404,17 @@ export default function NewDocument({
                 </div>
               )}
             </Card>
+
+            {already && (
+              <p role="status" className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-panel bg-teal-50 px-4 py-3 text-[13.5px] text-teal-800">
+                <span>
+                  {start?.option.label} already has {kind.label.toLowerCase()} <strong className="mono">{already.number}</strong>. Open it to share it again rather than make a second one.
+                </span>
+                <Link href={`/documents/${already.id}`} className="tap inline-flex min-h-[44px] items-center font-bold underline">
+                  Open {already.number}
+                </Link>
+              </p>
+            )}
 
             {/* Who it is for */}
             <Card>
@@ -457,7 +499,11 @@ export default function NewDocument({
               <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                 <H2>Items</H2>
                 <span className="text-xs text-neutral-600">
-                  {kind.prices ? "Prices come from your catalogue. Change any line for this document only." : "Quantities only. A delivery note never shows prices."}
+                  {!kind.prices
+                    ? "Quantities only. A delivery note never shows prices."
+                    : isPO
+                      ? "Leave a price empty if the supplier has not agreed one. It shows as Price to be confirmed, never as zero."
+                      : "Prices come from your catalogue. Changing one here changes this document only, never the catalogue."}
                 </span>
               </div>
               {lines.length > 0 && (
@@ -483,7 +529,14 @@ export default function NewDocument({
                             className="min-h-[40px] w-full rounded-[10px] border border-neutral-200 px-2.5 text-base text-ink placeholder:text-neutral-500 focus:border-teal focus:outline-none sm:text-[13.5px]"
                           />
                         )}
-                        <span className="text-xs text-neutral-600">{itemSub(l)}</span>
+                        <span className="flex flex-wrap items-center gap-x-2 text-xs text-neutral-600">
+                          {itemSub(l)}
+                          {kind.prices && !isPO && !l.free && (
+                            <button type="button" onClick={() => setLine(l.key, { free: true, unitPrice: "0" })} className="tap min-h-[32px] font-semibold text-teal-700 underline">
+                              Mark free of charge
+                            </button>
+                          )}
+                        </span>
                       </span>
                       <span className="flex h-10 w-[104px] flex-none items-center rounded-[10px] border border-neutral-200">
                         <button type="button" onClick={() => setLine(l.key, { quantity: Math.max(1, l.quantity - 1) })} aria-label={`Fewer ${l.description}`} className="tap h-full w-9 text-[18px] font-bold text-neutral-700">
@@ -494,19 +547,24 @@ export default function NewDocument({
                           +
                         </button>
                       </span>
-                      {kind.prices && (
-                        <input
-                          value={l.unitPrice}
-                          onChange={(e) => setLine(l.key, { unitPrice: e.target.value.replace(/[^\d.]/g, "") })}
-                          inputMode="decimal"
-                          placeholder="Price"
-                          aria-label={`Unit price for ${l.description || "this line"}`}
-                          className="num h-10 w-[92px] flex-none rounded-[10px] border border-neutral-200 px-2.5 text-right text-base text-ink placeholder:text-neutral-500 focus:border-teal focus:outline-none sm:text-[13.5px]"
-                        />
-                      )}
+                      {kind.prices &&
+                        (l.free ? (
+                          <button type="button" onClick={() => setLine(l.key, { free: false, unitPrice: "" })} className="tap h-10 w-[92px] flex-none rounded-[10px] bg-teal-50 px-2 text-[12.5px] font-bold text-teal-800" aria-label={`${l.description || "This line"} is free of charge. Tap to price it.`}>
+                            Free
+                          </button>
+                        ) : (
+                          <input
+                            value={l.unitPrice}
+                            onChange={(e) => setLine(l.key, { unitPrice: e.target.value.replace(/[^\d.]/g, "") })}
+                            inputMode="decimal"
+                            placeholder={isPO ? "To confirm" : "Price"}
+                            aria-label={`Unit price for ${l.description || "this line"}`}
+                            className="num h-10 w-[92px] flex-none rounded-[10px] border border-neutral-200 px-2.5 text-right text-base text-ink placeholder:text-neutral-500 focus:border-teal focus:outline-none sm:text-[13.5px]"
+                          />
+                        ))}
                       {kind.prices && (
                         <strong className="num ml-auto w-[96px] flex-none text-right text-[13.5px] text-ink sm:ml-0">
-                          {amount(l.quantity * (parseFloat(l.unitPrice) || 0))}
+                          {l.free ? "0.00" : l.unitPrice.trim() === "" ? <span className="text-[12px] font-semibold text-gold-700">{isPO ? "To confirm" : "No price"}</span> : amount(l.quantity * (parseFloat(l.unitPrice) || 0))}
                         </strong>
                       )}
                       <button
@@ -573,7 +631,14 @@ export default function NewDocument({
                   {lines.length} {lines.length === 1 ? "line" : "lines"}
                 </span>
                 {kind.prices ? (
-                  <strong className="num font-heading text-[20px] font-extrabold text-ink-heading">GHS {amount(total)}</strong>
+                  <span className="flex flex-col items-end">
+                    <strong className="num font-heading text-[20px] font-extrabold text-ink-heading">GHS {amount(total)}</strong>
+                    {unpricedCount > 0 && (
+                      <span className="text-xs font-semibold text-gold-700">
+                        {isPO ? `Plus ${unpricedCount} line${unpricedCount === 1 ? "" : "s"} with the price to be confirmed` : `${unpricedCount} line${unpricedCount === 1 ? "" : "s"} still need a price`}
+                      </span>
+                    )}
+                  </span>
                 ) : (
                   <strong className="num font-heading text-[20px] font-extrabold text-ink-heading">
                     {lines.reduce((s, l) => s + l.quantity, 0)} items
@@ -583,7 +648,7 @@ export default function NewDocument({
             </Card>
 
             {/* Dates, note, getting paid */}
-            <div className={`grid grid-cols-1 gap-3.5 ${["invoice", "quotation", "proforma"].includes(type) ? "sm:grid-cols-2" : ""}`}>
+            <div className={`grid grid-cols-1 gap-3.5 ${["invoice", "quotation", "proforma"].includes(type) ? "sm:grid-cols-2 lg:grid-cols-1 2xl:grid-cols-2" : ""}`}>
               <Card>
                 <H2>Dates and terms</H2>
                 <div className="grid grid-cols-2 gap-2.5">
@@ -621,16 +686,33 @@ export default function NewDocument({
                     className="w-full resize-y rounded-control border border-neutral-200 px-3 py-2.5 text-base text-ink placeholder:text-neutral-500 focus:border-teal focus:outline-none sm:text-[13.5px]"
                   />
                 </label>
+                {clash && (
+                  <div role="status" className="flex flex-col gap-2 rounded-control bg-gold-100 px-3 py-2.5 text-[13px] leading-relaxed text-gold-700">
+                    <span>
+                      {clash.dateIs === "due"
+                        ? `The terms say payment is due in ${clash.days} day${clash.days === 1 ? "" : "s"}, but this invoice is due ${clash.dateDays === 0 ? "today" : `in ${clash.dateDays} day${clash.dateDays === 1 ? "" : "s"}`}. Change the date or the note so they agree.`
+                        : `The terms say payment is due in ${clash.days} day${clash.days === 1 ? "" : "s"}. The date on a purchase order is when it should be delivered, not when it is paid. Check that the supplier reads the right one.`}
+                      {footer && termsClash(type, footer, todayISO(), type === "invoice" ? due : isPO ? deliverBy : null) ? " The days come from your default terms in Settings." : ""}
+                    </span>
+                    <label className="flex min-h-[44px] items-center gap-2 font-semibold">
+                      <input type="checkbox" checked={termsOk} onChange={(e) => setTermsOk(e.target.checked)} className="h-5 w-5 accent-teal-700" />
+                      Keep the terms as they are
+                    </label>
+                  </div>
+                )}
               </Card>
               {["invoice", "quotation", "proforma"].includes(type) && (
                 <Card>
                   <H2>Getting paid</H2>
-                  <Toggle on={false} title="Pay link and QR" detail="Comes when online payments switch on. Until then they pay you by MoMo or cash and you record it." />
-                  <Toggle on={false} title="Ask for a 30% deposit" detail="Comes with online payments too." />
-                  {type === "invoice" ? (
-                    <Toggle on title="Automatic reminders" detail="On every invoice: a reminder each week while it is overdue." />
-                  ) : (
-                    <Toggle on={false} title="Automatic reminders" detail="Reminders follow the invoice, not the quotation." />
+                  <span className="text-[13px] leading-relaxed text-ink">
+                    {type === "invoice"
+                      ? "The customer pays you by MoMo, bank transfer or cash, and you record it on the invoice. Each payment gets its own receipt."
+                      : type === "quotation"
+                        ? "A quotation asks for nothing yet. Once they accept, make the invoice from it, and any deposit is part of that invoice."
+                        : "A proforma is not a tax invoice and is not owed. Make the invoice once the order is confirmed."}
+                  </span>
+                  {type === "invoice" && (
+                    <span className="text-xs leading-relaxed text-neutral-600">While it is overdue, Ascend reminds the customer once a week. You can change that in Automation.</span>
                   )}
                 </Card>
               )}
@@ -641,13 +723,13 @@ export default function NewDocument({
           <div className="flex min-w-0 flex-col gap-3 lg:sticky lg:top-[88px]">
             <div className="flex items-center justify-between gap-2">
               <Label>Preview · what {first} receives</Label>
-              <Link href="/documents/look" className="tap inline-flex items-center gap-1 text-[12.5px] font-semibold text-teal-700">
+              <Link href="/documents/settings/appearance" className="tap inline-flex items-center gap-1 text-[12.5px] font-semibold text-teal-700">
                 Change the look
               </Link>
             </div>
             <div className="rounded-[20px] bg-[#e6ebea] p-3 sm:p-[18px]">
               <DocumentPreview
-                look={data.look}
+                look={{ ...data.look, footer }}
                 doc={{
                   title: kind.title,
                   number: null,
@@ -658,11 +740,10 @@ export default function NewDocument({
                     ...(kind.d2 ? [{ k: kind.d2, v: longDay(isPO ? deliverBy : due) }] : []),
                     ...(type === "delivery_note" && start ? [{ k: "Against", v: start.option.label }] : []),
                   ],
-                  lines: priced.map((l) => ({ d: l.description, sub: itemSub(l), q: l.quantity, u: parseFloat(l.unitPrice) || 0 })),
+                  lines: priced.map((l) => ({ d: l.description, sub: l.free ? "Free of charge" : isPO && l.unitPrice.trim() === "" ? "Price to be confirmed" : itemSub(l), q: l.quantity, u: l.free ? 0 : parseFloat(l.unitPrice) || 0 })),
                   prices: kind.prices,
                   sign: kind.sign,
                   note,
-                  totalLabel: type === "receipt" ? "Total paid" : undefined,
                 }}
               />
             </div>
@@ -703,9 +784,15 @@ export default function NewDocument({
                 </p>
               )}
               <div className="flex gap-2">
-                <button type="button" onClick={() => save(true)} disabled={busy !== null || needsStart} className={`${primaryAction} flex-1 justify-center disabled:opacity-60`}>
+                <button type="button" onClick={() => save(true)} disabled={busy !== null || needsStart || Boolean(already)} className={`${primaryAction} flex-1 justify-center disabled:opacity-60`}>
                   <Icon name="send" size={16} />
-                  {busy === "send" ? (kind.sends && (wa || em) ? `Sending to ${first}...` : "Making it...") : kind.sends && !(wa || em) ? `Make the ${kind.label.toLowerCase()}` : kind.cta}
+                  {busy === "send"
+                    ? kind.sends && (wa || em)
+                      ? `Issuing and sending to ${first}...`
+                      : `Issuing the ${kind.label.toLowerCase()}...`
+                    : kind.sends && (wa || em)
+                      ? `Issue and send to ${first}`
+                      : `Issue the ${kind.label.toLowerCase()}`}
                 </button>
                 <button type="button" onClick={() => save(false)} disabled={busy !== null || needsStart} className={`${secondaryAction} disabled:opacity-60`}>
                   {busy === "draft" ? "Saving..." : "Save draft"}
@@ -716,6 +803,39 @@ export default function NewDocument({
         </div>
       )}
     </div>
+  );
+}
+
+// A receipt confirms money already recorded (spec 5): a till sale makes its
+// own, and a payment recorded on an invoice makes one. A receipt typed up
+// with no payment behind it would claim money nobody recorded, so it is not
+// made here.
+function ReceiptStart({ invoices }: { invoices: StartOption[] }) {
+  return (
+    <Card>
+      <H2>A receipt is made when a payment is recorded</H2>
+      <span className="text-[13.5px] leading-relaxed text-neutral-600">
+        Every till sale already has its receipt. For money paid on an invoice, open the invoice and record the payment: Ascend makes the receipt for that payment, with its number, and links the two.
+      </span>
+      <Link href="/documents/all?view=receipts" className={`${secondaryAction} min-h-[44px] self-start`}>
+        Find a receipt you already have
+      </Link>
+      {invoices.length > 0 && (
+        <div className="flex flex-col">
+          <span className="pb-1 text-xs font-semibold text-neutral-600">Record a payment on an invoice</span>
+          {invoices.slice(0, 12).map((o) => (
+            <Link key={o.id} href={`/documents/${o.id}`} className="tap flex min-h-[48px] items-center gap-3 border-t border-neutral-100 px-1 py-2 hover:bg-teal-50">
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="mono truncate text-[13px] font-semibold text-ink">{o.label}</span>
+                <span className="truncate text-xs text-neutral-600">{o.sub}</span>
+              </span>
+              <span className="num flex-none text-[13.5px] font-bold text-ink">GHS {amount(o.total)}</span>
+              <Icon name="chev" size={16} />
+            </Link>
+          ))}
+        </div>
+      )}
+    </Card>
   );
 }
 

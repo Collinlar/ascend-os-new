@@ -18,6 +18,10 @@ export interface DocumentLine {
   quantity: number;
   unitPrice: number;
   lineTotal: number;
+  /** Free of charge on purpose (Documents spec v1.0, 6.4). */
+  free?: boolean;
+  /** A purchase order line whose price the supplier has not agreed yet. Its 0 is not a price. */
+  priceState?: "to_confirm";
 }
 
 export interface DraftInput {
@@ -81,6 +85,8 @@ export async function createDraft(input: DraftInput): Promise<UUID> {
         quantity: l.quantity,
         unit_price: l.unitPrice,
         line_total: l.lineTotal,
+        ...(l.free ? { free: true } : {}),
+        ...(l.priceState ? { price_state: l.priceState } : {}),
       })),
       due_date: input.dueDate ?? null,
       valid_until: input.validUntil ?? null,

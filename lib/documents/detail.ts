@@ -1,6 +1,7 @@
 import "server-only";
 
 import { supabaseServer } from "@/lib/supabase";
+import { communicationStates, failureWhy, unknownPriceLines, type CommState } from "./states";
 
 // One document, with everything that has happened to it (Modules M3): what
 // it says, what has been paid and credited against it, the documents it came
@@ -13,6 +14,9 @@ export interface DocLine {
   quantity: number;
   unitPrice: number;
   lineTotal: number;
+  /** A purchase order line with no agreed price: its zero is not a price. */
+  toConfirm: boolean;
+  free: boolean;
 }
 
 export interface DocPayment {
@@ -73,6 +77,10 @@ export interface DocumentDetail {
   trail: TrailEntry[];
   /** The invoice this receipt was paid against, for a receipt made by a payment. */
   paidInvoice: { id: string; number: string | null } | null;
+  /** How far it reached the other side, from messages and the merchant's own shares. */
+  comm: CommState;
+  /** The note and terms printed on it. */
+  note: string | null;
 }
 
 const METHOD: Record<string, string> = {
@@ -108,14 +116,14 @@ export async function loadDocumentDetail(businessId: string, id: string): Promis
   const { data: d } = await db
     .from("document")
     .select(
-      "id, business_id, type, status, number, currency_code, subtotal, tax_total, total, lines, created_at, issued_at, due_date, valid_until, source_entity_type, source_entity_id, converted_from, payment_id, customer_id, customer:customer_id(display_name, phone_e164, email), supplier:supplier_id(name, phone_e164)"
+      "id, business_id, type, status, number, currency_code, subtotal, tax_total, total, lines, branding, created_at, issued_at, due_date, valid_until, source_entity_type, source_entity_id, converted_from, payment_id, customer_id, customer:customer_id(display_name, phone_e164, email), supplier:supplier_id(name, phone_e164)"
     )
     .eq("id", id)
     .eq("business_id", businessId)
     .maybeSingle();
   if (!d) return null;
 
-  const [business, branding, amounts, payments, children, parent, reminders, tokens, sent] = await Promise.all([
+  const [business, branding, amounts, payments, children, parent, reminders, tokens, sent, comm, unpriced, shares] = await Promise.all([
     db.from("business").select("name").eq("id", businessId).maybeSingle(),
     db.from("document_branding").select("trading_name, address_line, phone, footer_note").eq("business_id", businessId).maybeSingle(),
     db.rpc("document_amounts", { p_document: id }),
@@ -140,6 +148,16 @@ export async function loadDocumentDetail(businessId: string, id: string): Promis
       .eq("source_entity_id", id)
       .in("template_key", ["document.issued", "document.issued.email", "receipt.sent", "receipt.sent.email"])
       .order("created_at", { ascending: true }),
+    communicationStates(businessId, [id]),
+    unknownPriceLines([{ id, type: d.type as string, lines: d.lines }]),
+    db
+      .from("audit_log")
+      .select("id, created_at")
+      .eq("business_id", businessId)
+      .eq("action", "document.share_opened")
+      .eq("entity_id", id)
+      .order("created_at", { ascending: true })
+      .limit(50),
   ]);
 
   // Receipts made for each payment (0052).
@@ -165,11 +183,14 @@ export async function loadDocumentDetail(businessId: string, id: string): Promis
   const customer = d.customer as unknown as { display_name: string | null; phone_e164: string | null; email: string | null } | null;
   const supplier = d.supplier as unknown as { name: string | null; phone_e164: string | null } | null;
   const am = ((amounts.data ?? []) as Array<{ paid: number | string; credited: number | string; outstanding: number | string }>)[0];
-  const lines: DocLine[] = (Array.isArray(d.lines) ? (d.lines as Array<Record<string, unknown>>) : []).map((l) => ({
+  const toConfirm = unpriced.get(id) ?? new Set<number>();
+  const lines: DocLine[] = (Array.isArray(d.lines) ? (d.lines as Array<Record<string, unknown>>) : []).map((l, i) => ({
     description: String(l.description ?? ""),
     quantity: Number(l.quantity ?? 0),
     unitPrice: Number(l.unit_price ?? 0),
     lineTotal: Number(l.line_total ?? Number(l.quantity ?? 0) * Number(l.unit_price ?? 0)),
+    toConfirm: toConfirm.has(i),
+    free: l.free === true,
   }));
 
   const docPayments: DocPayment[] = payRows.map((p) => ({
@@ -218,16 +239,24 @@ export async function loadDocumentDetail(businessId: string, id: string): Promis
   if (from) trail.push({ id: "from", at: d.created_at as string, title: `Made from ${typeLabel(from.type).toLowerCase()} ${from.number ?? ""}`.trim(), tone: "teal" });
   if (d.issued_at) trail.push({ id: "issued", at: d.issued_at as string, title: `Issued as ${d.number}`, detail: "Its number and contents are fixed from here", tone: "teal" });
   for (const m of sent.data ?? []) {
-    const ok = ["sent", "delivered", "read", "queued"].includes(m.status as string);
+    const status = m.status as string;
+    const on = m.channel === "email" ? "email" : "WhatsApp";
+    const ok = ["sent", "delivered", "read"].includes(status);
     trail.push({
       id: `msg:${m.created_at}:${m.template_key}`,
       at: (m.sent_at as string | null) ?? (m.created_at as string),
-      title: ok
-        ? `${m.status === "read" ? "Read" : m.status === "delivered" ? "Delivered" : "Sent"} on ${m.channel === "email" ? "email" : "WhatsApp"}`
-        : `Not sent on ${m.channel === "email" ? "email" : "WhatsApp"}`,
-      detail: ok ? undefined : m.status === "blocked_no_balance" ? "Ascend Balance ran out" : m.status === "blocked_no_consent" ? "No consent to message them" : "The message did not go",
-      tone: ok ? "info" : "warn",
+      title:
+        status === "queued"
+          ? `Waiting to send on ${on}`
+          : ok
+            ? `${status === "read" ? "Read" : status === "delivered" ? "Delivered" : "Sent"} on ${on}`
+            : `Not sent on ${on}`,
+      detail: status === "queued" ? "Not confirmed yet" : ok ? (status === "sent" ? "Delivery not confirmed yet" : undefined) : failureWhy(status),
+      tone: ok || status === "queued" ? "info" : "warn",
     });
+  }
+  for (const sh of shares.data ?? []) {
+    trail.push({ id: `share:${sh.id}`, at: sh.created_at as string, title: "Shared from your own WhatsApp", detail: "Opened by you. Ascend cannot see whether it arrived", tone: "info" });
   }
   if (views.first) trail.push({ id: "seen", at: views.first, title: "Opened by the customer", detail: views.count > 1 ? `${views.count} times in all` : undefined, tone: "info" });
   for (const r of reminderRows) trail.push({ id: `rem:${r.sequence}`, at: r.sentAt, title: `Reminder ${r.sequence} sent`, tone: "warn" });
@@ -306,5 +335,7 @@ export async function loadDocumentDetail(businessId: string, id: string): Promis
     views,
     trail,
     paidInvoice,
+    comm: comm.get(id) ?? { kind: "none" },
+    note: ((d.branding as Record<string, unknown> | null)?.note as string | undefined) ?? null,
   };
 }

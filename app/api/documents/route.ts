@@ -7,12 +7,15 @@ import { supabaseServer } from "@/lib/supabase";
 import { createDraft, issueDocument, type DocumentLine } from "@/lib/domains/documents";
 import type { DocumentType } from "@/lib/domains/types";
 import { withAuthority } from "@/lib/authority/with-authority";
+import { defaultTermsApply, termsClash } from "@/lib/documents/terms";
 
+// A receipt is not made here (Documents spec v1.0, 5): a till sale makes its
+// own, and recording a payment on an invoice makes one for that payment. A
+// receipt with no payment behind it would claim money nobody recorded.
 const CREATABLE: DocumentType[] = [
   "quotation",
   "proforma",
   "invoice",
-  "receipt",
   "purchase_order",
   // Made from an invoice or a Shop order, never from nothing (round 2,
   // decision 3): it says what left the shop against what was agreed.
@@ -41,8 +44,13 @@ interface Body {
     itemId?: string | null;
     description?: string;
     quantity?: number;
-    unitPrice?: number;
+    /** Null or missing: no price given. Allowed only on a purchase order, where it is "to be confirmed". */
+    unitPrice?: number | null;
+    /** Free of charge on purpose: the zero is meant. */
+    free?: boolean;
   }>;
+  /** The merchant saw that the terms name a different number of days than the date, and kept them. */
+  termsConfirmed?: boolean;
   dueDate?: string;
   /** Quotations: the date the price stops standing. */
   validUntil?: string;
@@ -74,6 +82,12 @@ async function handlePOST(request: NextRequest) {
   }
 
   const type = body.type ?? "invoice";
+  if (type === "receipt") {
+    return NextResponse.json(
+      { error: "A receipt is made when a payment is recorded. Open the invoice and record the payment, or find the till sale's receipt." },
+      { status: 422 }
+    );
+  }
   if (!body.businessId || !CREATABLE.includes(type)) {
     return NextResponse.json(
       { error: "Pick what kind of document you are creating." },
@@ -88,7 +102,14 @@ async function handlePOST(request: NextRequest) {
       itemId: typeof l.itemId === "string" && l.itemId ? l.itemId : null,
       description: (l.description ?? "").trim(),
       quantity: Number(l.quantity) || 0,
-      unitPrice: Number(l.unitPrice) || 0,
+      free: l.free === true,
+      // Unknown stays unknown: a missing price is never read as zero.
+      unitPrice:
+        l.free === true
+          ? 0
+          : l.unitPrice === null || l.unitPrice === undefined || !Number.isFinite(Number(l.unitPrice)) || Number(l.unitPrice) < 0
+            ? null
+            : Number(l.unitPrice),
     }))
     .filter((l) => l.quantity > 0 && (l.description.length > 0 || l.itemId));
 
@@ -141,10 +162,15 @@ async function handlePOST(request: NextRequest) {
     }
   }
 
+  // The price is the one the merchant gave. A line with none is refused,
+  // except on a purchase order, where it is kept as "to be confirmed"; and a
+  // zero is kept only when the line is marked free of charge (spec 6.4).
+  const priced = type !== "delivery_note";
   const lines: DocumentLine[] = rawLines.map((l) => {
     const item = l.itemId ? catalogue.get(l.itemId) : undefined;
     const description = item?.name ?? l.description;
-    const unitPrice = l.unitPrice || item?.basePrice || 0;
+    const toConfirm = priced && type === "purchase_order" && l.unitPrice === null;
+    const unitPrice = l.unitPrice ?? 0;
     return {
       // An id that did not resolve is dropped rather than stored. A link
       // that points nowhere is worse than no link, because everything
@@ -154,8 +180,25 @@ async function handlePOST(request: NextRequest) {
       quantity: l.quantity,
       unitPrice,
       lineTotal: Math.round(l.quantity * unitPrice * 100) / 100,
+      ...(l.free ? { free: true } : {}),
+      ...(toConfirm ? { priceState: "to_confirm" as const } : {}),
     };
   });
+  if (priced && type !== "purchase_order") {
+    const missing = rawLines.findIndex((l) => l.unitPrice === null);
+    if (missing >= 0) {
+      return NextResponse.json(
+        { error: `${lines[missing].description || "A line"} has no price. Add one, or mark it free of charge.` },
+        { status: 422 }
+      );
+    }
+    if (rawLines.every((l) => l.unitPrice === 0) && !rawLines.every((l) => l.free)) {
+      return NextResponse.json(
+        { error: "Every line is priced at zero. Add the prices, or mark the lines free of charge." },
+        { status: 422 }
+      );
+    }
+  }
 
   if (lines.some((l) => !l.description)) {
     return NextResponse.json(
@@ -203,6 +246,28 @@ async function handlePOST(request: NextRequest) {
       }
     }
   }
+  // A document of this kind already issued from the same sale, order or
+  // booking is opened, not made again (spec 5 and D29).
+  if (source && (type === "invoice" || type === "proforma")) {
+    const { data: existing } = await db
+      .from("document")
+      .select("id, number")
+      .eq("business_id", body.businessId)
+      .eq("type", type)
+      .eq("source_entity_type", source.type)
+      .eq("source_entity_id", source.id)
+      .not("number", "is", null)
+      .neq("status", "cancelled")
+      .limit(1)
+      .maybeSingle();
+    if (existing) {
+      return NextResponse.json(
+        { error: `This already has ${type} ${existing.number}. Open it rather than make a second one.`, existingId: existing.id },
+        { status: 409 }
+      );
+    }
+  }
+
   if (type === "delivery_note" && !convertedFrom && source?.type !== "shop_order") {
     return NextResponse.json(
       { error: "A delivery note is made from an invoice or a Shop order. Pick one to start from." },
@@ -212,6 +277,20 @@ async function handlePOST(request: NextRequest) {
 
   const validUntil = body.validUntil && DAY.test(body.validUntil) ? body.validUntil : undefined;
   const dueDate = body.dueDate && DAY.test(body.dueDate) ? body.dueDate : undefined;
+
+  // Terms that name a number of days must agree with the document's own
+  // date, or the merchant must have seen the difference and kept them (D13).
+  if (body.issueNow && (type === "invoice" || type === "purchase_order") && !body.termsConfirmed) {
+    const { data: look } = await db.from("document_branding").select("footer_note").eq("business_id", body.businessId).maybeSingle();
+    const terms = [body.note ?? "", defaultTermsApply(type) ? ((look?.footer_note as string | null) ?? "") : ""].join(" ");
+    const today = new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Accra" });
+    if (termsClash(type, terms, today, dueDate ?? null)) {
+      return NextResponse.json(
+        { error: "The terms name a different number of days than the date on this document. Change one, or confirm the terms are right." },
+        { status: 422 }
+      );
+    }
+  }
 
   // A purchase order faces the other way: it is addressed to a supplier
   // and never to a customer, which the schema enforces (0054).

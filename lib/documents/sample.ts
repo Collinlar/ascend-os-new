@@ -2,6 +2,7 @@
 // details and catalogue, a made-up customer, and nothing stored. Used by
 // the preview on "How documents look" and by the sample PDF.
 
+import { defaultTermsApply } from "./terms";
 import "server-only";
 
 import { supabaseServer } from "@/lib/supabase";
@@ -83,7 +84,7 @@ export async function samplePdfDocument(businessId: string, type: SampleType): P
     amountPaid: type === "invoice" ? 0 : null,
     status: type === "receipt" ? "issued" : "sent",
     reason: type === "credit_note" ? "Two jars damaged in delivery" : null,
-    footerNote: (look?.footer_note as string) ?? null,
+    footerNote: defaultTermsApply(type) ? ((look?.footer_note as string) ?? null) : null,
     note: "This is a sample. Nothing was sent.",
     accentColour: (look?.accent_colour as string) ?? null,
     template: lookTemplate(look?.template),
