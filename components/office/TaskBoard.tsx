@@ -55,6 +55,8 @@ const SOURCE: Record<string, { label: string; href?: (id: string) => string }> =
   shop_order: { label: "Shop order", href: (id) => `/orders/${id}` },
   service_booking: { label: "Booking", href: (id) => `/bookings/${id}` },
   document: { label: "Document", href: (id) => `/documents/${id}` },
+  // Customers spec v1.0, 8: a follow-up is a task pointing at the customer.
+  customer: { label: "Customer follow-up", href: (id) => `/customers/${id}?tab=notes` },
   sale: { label: "Sale" },
   pos_shift: { label: "Till shift" },
   routine_run: { label: "Routine" },

@@ -66,7 +66,7 @@ export const MODULES = {
     kicker: "Ascend CRM",
     title: "Customers",
     icon: "users",
-    tagline: "Know your customers. See everything they bought. Bring them back.",
+    tagline: "Know your customers. Build relationships. Keep them coming back.",
   },
   services: {
     kicker: "Ascend Services",
@@ -229,6 +229,16 @@ export function shopTabs(capabilities: Set<string>, current: "/shop" | "/orders"
     { label: "Settings", href: "/shop/settings", shown: earns(capabilities, "/shop") },
   ];
   return tabs.filter((t) => t.shown).map(({ label, href }) => ({ label, href, current: href === current }));
+}
+
+/** Customers (Customers spec v1.0, 4): the directory and Follow-ups.
+ *  Opportunities is the third destination once it is released; until then
+ *  it is not shown at all, rather than shown locked. */
+export function customersTabs(current: "/customers" | "/customers/follow-ups" | null, due = 0): ModuleTab[] {
+  return [
+    { label: "Customers", href: "/customers" },
+    { label: due ? `Follow-ups (${due})` : "Follow-ups", href: "/customers/follow-ups" },
+  ].map((t) => ({ ...t, current: t.href === current }));
 }
 
 /** Growth (Growth spec v1.0, 4.1): three tabs. Creating a campaign is the

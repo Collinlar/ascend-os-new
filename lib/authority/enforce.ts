@@ -66,6 +66,9 @@ const ROUTE_GROUP: Record<string, string> = {
   customers: "customers",
   "customers/[id]/consent": "customers",
   "customers/[id]/history": "customers",
+  "customers/[id]/notes": "customers",
+  "customers/follow-ups": "customers",
+  "customers/search": "customers",
 };
 
 /**

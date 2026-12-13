@@ -1,6 +1,7 @@
 import "server-only";
 
 import { supabaseServer } from "@/lib/supabase";
+import { marketingStatus, observedInterval, purchasesByCustomer, type CoreAdjustment, type CoreTransaction, type MarketingStatus } from "./metrics";
 
 // One customer (Modules M5): who they are, what they have spent and still
 // owe, how often they come, whether they agreed to offers and the record
@@ -31,10 +32,44 @@ export interface CustomerProfile {
   createdVia: string;
   createdAt: string;
   marketingConsent: boolean;
-  consent: { grantedAt: string | null; withdrawnAt: string | null; source: string | null } | null;
-  figures: { spent: number; owed: number; visits: number; averageGapDays: number | null; lastSeen: string | null };
+  marketing: MarketingStatus;
+  /** Every marketing preference recorded, newest first. */
+  consentHistory: ConsentEntry[];
+  figures: {
+    spent: number;
+    owed: number;
+    /** Qualifying completed purchases (lib/customers/metrics.ts). */
+    purchases: number;
+    lastPurchaseAt: string | null;
+    /** Days between purchases, only with three or more purchase days. */
+    intervalDays: number | null;
+    lastActivity: { at: string; kind: HistoryKind } | null;
+    firstInteraction: { at: string; kind: HistoryKind } | null;
+  };
   history: HistoryEntry[];
+  /** Null until 0210 has run. */
+  notes: CustomerNote[] | null;
   businessName: string;
+}
+
+export interface ConsentEntry {
+  id: string;
+  grantedAt: string;
+  withdrawnAt: string | null;
+  channel: string | null;
+  source: string | null;
+  method: string | null;
+  note: string | null;
+}
+
+export interface CustomerNote {
+  id: string;
+  body: string;
+  createdAt: string;
+  updatedAt: string;
+  createdBy: string | null;
+  authorName: string | null;
+  edited: boolean;
 }
 
 const METHOD: Record<string, string> = { cash: "cash", mobile_money: "Mobile Money", card: "card", bank_transfer: "bank transfer", payment_link: "pay link" };
@@ -62,15 +97,15 @@ export async function loadCustomerProfile(businessId: string, id: string): Promi
   const db = supabaseServer();
   const { data: c } = await db
     .from("customer")
-    .select("id, display_name, phone_e164, email, created_via, created_at, marketing_consent")
+    .select("id, display_name, phone_e164, email, created_via, created_at, marketing_consent, marketing_opt_out_at")
     .eq("id", id)
     .eq("business_id", businessId)
     .maybeSingle();
   if (!c) return null;
 
-  const [summary, consent, sales, orders, bookings, documents, payments, messages, business] = await Promise.all([
+  const [summary, consent, sales, orders, bookings, documents, payments, messages, business, core, notes] = await Promise.all([
     db.rpc("business_customers", { p_business: businessId, p_query: (c.phone_e164 as string | null) ?? (c.display_name as string) }),
-    db.from("consent_record").select("granted_at, withdrawn_at, source").eq("business_id", businessId).eq("customer_id", id).eq("purpose", "marketing").order("granted_at", { ascending: false }).limit(1),
+    db.from("consent_record").select("id, granted_at, withdrawn_at, source, channel, evidence").eq("business_id", businessId).eq("customer_id", id).eq("purpose", "marketing").order("granted_at", { ascending: false }).limit(50),
     db.from("sale").select("id, receipt_number, occurred_at, total, status, location:location_id(name)").eq("business_id", businessId).eq("customer_id", id).order("occurred_at", { ascending: false }).limit(60),
     db.from("shop_order").select("id, placed_at, total, status, fulfilment").eq("business_id", businessId).eq("customer_id", id).order("placed_at", { ascending: false }).limit(60),
     db.from("service_booking").select("id, scheduled_start, created_at, price_quoted, status, item:item_id(name), provider:assigned_membership_id(person:person_id(full_name))").eq("business_id", businessId).eq("customer_id", id).order("created_at", { ascending: false }).limit(60),
@@ -82,6 +117,16 @@ export async function loadCustomerProfile(businessId: string, id: string): Promi
       .limit(60),
     db.from("message").select("id, template_key, status, created_at, channel, source_entity_type, source_entity_id").eq("business_id", businessId).eq("customer_id", id).order("created_at", { ascending: false }).limit(60),
     db.from("business").select("name").eq("id", businessId).maybeSingle(),
+    // Purchases come from the commerce core, one per transaction (0210 rule).
+    Promise.all([
+      db.from("commercial_transaction").select("id, customer_id, total, status, earned_at").eq("business_id", businessId).eq("customer_id", id).not("earned_at", "is", null).limit(2000),
+      db.from("commercial_transaction").select("id").eq("business_id", businessId).eq("customer_id", id).limit(2000),
+    ]).then(async ([t, all]) => {
+      const ids = (all.data ?? []).map((x) => x.id as string);
+      const adj = ids.length ? await db.from("commerce_adjustment").select("transaction_id, kind, amount").in("transaction_id", ids) : { data: [] };
+      return purchasesByCustomer((t.data ?? []) as CoreTransaction[], (adj.data ?? []) as CoreAdjustment[]).get(id) ?? [];
+    }),
+    db.from("customer_note").select("id, body, created_at, updated_at, created_by, updated_by, author:created_by(person:person_id(full_name))").eq("business_id", businessId).eq("customer_id", id).is("removed_at", null).order("created_at", { ascending: false }).limit(100),
   ]);
 
   const me = ((summary.data ?? []) as Array<{ id: string; spent: number | string; owed: number | string; last_seen: string | null }>).find((x) => x.id === id);
@@ -109,7 +154,7 @@ export async function loadCustomerProfile(businessId: string, id: string): Promi
       title: `Shop order, ${String(o.status).replace(/_/g, " ")}`,
       detail: [`Order ${String(o.id).slice(0, 8).toUpperCase()}`, o.fulfilment ? String(o.fulfilment).replace(/_/g, " ") : null].filter(Boolean).join(" · "),
       amount: o.total === null ? null : Number(o.total),
-      href: "/orders",
+      href: `/orders/${o.id}`,
       from: "Shop",
       tone: "teal",
     });
@@ -161,13 +206,16 @@ export async function loadCustomerProfile(businessId: string, id: string): Promi
     });
   }
   for (const m of messages.data ?? []) {
-    const went = ["queued", "sent", "delivered", "read"].includes(m.status as string);
+    // What the provider told us, and nothing more (7.2): queued is not sent,
+    // sent is not delivered, and only some channels report reading.
+    const STATE: Record<string, string> = { queued: "Waiting to send", sent: "Sent", delivered: "Delivered", read: "Read", failed: "Did not send", cancelled: "Not sent", suppressed: "Not sent, they opted out" };
+    const went = ["sent", "delivered", "read"].includes(m.status as string);
     history.push({
       id: `msg:${m.id}`,
       kind: "message",
       at: m.created_at as string,
       title: `${MESSAGE[m.template_key as string] ?? "Message"} ${m.channel === "email" ? "by email" : "on WhatsApp"}`,
-      detail: went ? (m.status === "read" ? "Read" : m.status === "delivered" ? "Delivered" : "Sent") : "Did not go",
+      detail: STATE[m.status as string] ?? String(m.status ?? "").replace(/_/g, " "),
       amount: null,
       href: m.source_entity_type === "document" ? `/documents/${m.source_entity_id}` : null,
       from: "Messages",
@@ -176,18 +224,13 @@ export async function loadCustomerProfile(businessId: string, id: string): Promi
   }
   history.sort((a, b) => (a.at < b.at ? 1 : -1));
 
-  // Visits are the times they came: till sales, shop orders, and bookings
-  // that happened. The gap is the average time between them.
-  const visitDays = [
-    ...(sales.data ?? []).filter((s) => s.status !== "voided").map((s) => s.occurred_at as string),
-    ...(orders.data ?? []).filter((o) => !["cancelled", "rejected"].includes(o.status as string)).map((o) => o.placed_at as string),
-    ...(bookings.data ?? []).filter((b) => ["completed", "in_progress", "confirmed"].includes(b.status as string)).map((b) => ((b.scheduled_start as string | null) ?? (b.created_at as string)) as string),
-  ]
-    .map((iso) => new Date(iso).getTime())
-    .filter((t) => t <= Date.now())
-    .sort((a, b) => a - b);
-  const gaps = visitDays.slice(1).map((t, i) => (t - visitDays[i]) / 864e5);
-  const consentRow = (consent.data ?? [])[0] as { granted_at: string | null; withdrawn_at: string | null; source: string | null } | undefined;
+  // Activity is something the customer did with the business: bought,
+  // ordered, booked, was sent a document, paid. Messages are not: a send
+  // says nothing about the customer, and a failed one even less (6).
+  const activity = history.filter((h) => h.kind !== "message" && new Date(h.at).getTime() <= Date.now() && new Date(h.at).getUTCFullYear() > 2000);
+  const purchaseDates = core as string[];
+  const consentRows = (consent.data ?? []) as Array<{ id: string; granted_at: string; withdrawn_at: string | null; source: string | null; channel: string | null; evidence: Record<string, unknown> | null }>;
+  const standing = consentRows.find((r) => !r.withdrawn_at) ?? consentRows[0] ?? null;
 
   return {
     id: c.id as string,
@@ -197,15 +240,37 @@ export async function loadCustomerProfile(businessId: string, id: string): Promi
     createdVia: (c.created_via as string) ?? "manual",
     createdAt: c.created_at as string,
     marketingConsent: Boolean(c.marketing_consent),
-    consent: consentRow ? { grantedAt: consentRow.granted_at, withdrawnAt: consentRow.withdrawn_at, source: consentRow.source } : null,
+    marketing: marketingStatus(Boolean(c.marketing_consent), (c.marketing_opt_out_at as string | null) ?? null, standing),
+    consentHistory: consentRows.map((r) => ({
+      id: r.id,
+      grantedAt: r.granted_at,
+      withdrawnAt: r.withdrawn_at,
+      channel: r.channel,
+      source: r.source,
+      method: typeof r.evidence?.method === "string" ? (r.evidence.method as string) : null,
+      note: typeof r.evidence?.note === "string" ? (r.evidence.note as string) : null,
+    })),
     figures: {
       spent: Number(me?.spent ?? 0),
       owed: Number(me?.owed ?? 0),
-      visits: visitDays.length,
-      averageGapDays: gaps.length ? Math.round(gaps.reduce((a, b) => a + b, 0) / gaps.length) : null,
-      lastSeen: me?.last_seen && new Date(me.last_seen).getUTCFullYear() > 2000 ? me.last_seen : null,
+      purchases: purchaseDates.length,
+      lastPurchaseAt: purchaseDates[purchaseDates.length - 1] ?? null,
+      intervalDays: observedInterval(purchaseDates),
+      lastActivity: activity[0] ? { at: activity[0].at, kind: activity[0].kind } : null,
+      firstInteraction: activity.length ? { at: activity[activity.length - 1].at, kind: activity[activity.length - 1].kind } : null,
     },
     history,
+    notes: notes.error
+      ? null
+      : (notes.data ?? []).map((n) => ({
+          id: n.id as string,
+          body: n.body as string,
+          createdAt: n.created_at as string,
+          updatedAt: n.updated_at as string,
+          createdBy: (n.created_by as string | null) ?? null,
+          authorName: (n.author as unknown as { person: { full_name: string | null } | null } | null)?.person?.full_name ?? null,
+          edited: n.updated_by !== null && new Date(n.updated_at as string).getTime() - new Date(n.created_at as string).getTime() > 1000,
+        })),
     businessName: (business.data?.name as string | undefined) ?? "us",
   };
 }
