@@ -38,7 +38,7 @@ export function dueLabel(f: Pick<FollowUp, "dueAt" | "status">): { text: string;
   const today = accraDay(new Date());
   const day = accraDay(new Date(f.dueAt));
   const time = new Date(f.dueAt).toLocaleTimeString("en-GB", { timeZone: ACCRA, hour: "2-digit", minute: "2-digit" });
-  const hasTime = time !== "00:00" && time !== "17:00";
+  const hasTime = time !== "00:00" && time !== "23:59";
   if (new Date(f.dueAt).getTime() < Date.now() && f.status !== "done") {
     return { text: day === today ? `Overdue, was due ${time}` : `Overdue since ${shortDay(f.dueAt)}`, tone: "bad" };
   }
@@ -47,10 +47,10 @@ export function dueLabel(f: Pick<FollowUp, "dueAt" | "status">): { text: string;
 }
 const shortDay = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { timeZone: ACCRA, weekday: "short", day: "numeric", month: "short" });
 
-/** A date in Accra as the date field gives it. With no time, the end of the working day (17:00), so a follow-up for today is not overdue at breakfast. */
+/** A date in Accra as the date field gives it. With no time, the end of that day (23:59), so a follow-up for today is never overdue the moment it is written. */
 function dueAt(day: string, time: string): string | null {
   if (!day) return null;
-  return new Date(`${day}T${time || "17:00"}:00+00:00`).toISOString();
+  return new Date(`${day}T${time || "23:59"}:00+00:00`).toISOString();
 }
 
 export function FollowUpList({
@@ -116,7 +116,7 @@ function FollowUpRow({ f, canFinish, showCustomer }: { f: FollowUp; canFinish: b
 
   return (
     <div className="flex flex-col gap-2 px-4 py-3">
-      <div className="flex flex-col gap-1.5 sm:flex-row sm:items-start sm:justify-between">
+      <div className="flex flex-col gap-1.5">
         <div className="flex min-w-0 flex-col gap-0.5">
           <strong className="text-[14px] text-ink">{f.title}</strong>
           <span className="text-xs text-neutral-600">
@@ -138,7 +138,7 @@ function FollowUpRow({ f, canFinish, showCustomer }: { f: FollowUp; canFinish: b
             </span>
           )}
         </div>
-        <div className="flex flex-none items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {done ? (
             <StatusPill tone="ok">Completed {f.doneAt ? shortDay(f.doneAt) : ""}</StatusPill>
           ) : (

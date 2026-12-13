@@ -105,7 +105,7 @@ export default async function Customers({ searchParams }: { searchParams: { q?: 
               Your customers
             </h2>
             <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
-              <nav aria-label="Show" className="-mx-4 flex gap-1.5 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden">
+              <nav aria-label="Show" className="-mx-4 flex min-w-0 gap-1.5 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden">
                 {(["everyone", "returning", "outstanding", ...(dir.current ? (["followups"] as const) : []), "prospects"] as DirectoryFilter[]).map((f) => (
                   <Link
                     key={f}
@@ -119,7 +119,7 @@ export default async function Customers({ searchParams }: { searchParams: { q?: 
                   </Link>
                 ))}
               </nav>
-              <p className="text-[13px] text-neutral-600">
+              <p className="flex-none whitespace-nowrap text-[13px] text-neutral-600">
                 {dir.total.toLocaleString("en-GH")} {dir.total === 1 ? "customer" : "customers"}
                 {query ? ` matching "${query}"` : ""}
                 {ctx.placeCount > 1 ? " · across all your places" : ""}
