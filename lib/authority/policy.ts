@@ -282,6 +282,14 @@ export const ROUTE_POLICY: Record<string, Partial<Record<Method, Policy>>> = {
   "customers/[id]/history": {
     GET: member({ table: "customer", param: "id" }, { permission: ["customers.view"] }),
   },
+  // Customers spec v1.0 (0210): anyone who sees a customer may write a note
+  // or a follow-up about them; the database decides who edits, assigns and
+  // finishes which (writer, owner or manager).
+  "customers/[id]/notes": {
+    POST: member({ table: "customer", param: "id" }, { permission: ["customers.view"] }),
+  },
+  "customers/follow-ups": { POST: member("active", { permission: ["customers.view"] }) },
+  "customers/search": { GET: member("active", { permission: ["customers.view"] }) },
 
   // ----- documents and payments -----
   documents: { POST: member("body", { permission: ["documents.create"], capability: ["documents.issue", "documents.core", "documents.receipts"] }) },

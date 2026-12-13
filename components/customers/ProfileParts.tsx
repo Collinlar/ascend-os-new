@@ -2,22 +2,22 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { formatGHS } from "@/lib/money";
 import type { HistoryEntry, HistoryKind } from "@/lib/customers/profile";
-import { secondaryAction } from "@/components/shell/Page";
 import { Tag } from "@/components/shell/Parts";
 import { Icon, type IconName } from "@/components/shell/icons";
 
-// The customer profile's moving parts (Modules M5): the history with its
-// filters, and the switch that records whether they agreed to offers.
+// The customer's activity (Customers spec v1.0, 7.2): every source in one
+// timeline, each entry keeping its own status and amount meaning. An order
+// value, a payment, a credit note and a refund are different things, and a
+// pending order stays pending.
 
 const FILTERS: Array<{ key: string; label: string; kinds: HistoryKind[] }> = [
-  { key: "all", label: "Everything", kinds: ["sale", "order", "booking", "document", "payment", "message"] },
-  { key: "money", label: "Money", kinds: ["sale", "payment"] },
+  { key: "all", label: "All", kinds: ["sale", "order", "booking", "document", "payment", "message"] },
+  { key: "purchases", label: "Purchases and orders", kinds: ["sale", "order"] },
+  { key: "money", label: "Money", kinds: ["payment"] },
   { key: "bookings", label: "Bookings", kinds: ["booking"] },
   { key: "documents", label: "Documents", kinds: ["document"] },
-  { key: "shop", label: "Shop", kinds: ["order"] },
   { key: "messages", label: "Messages", kinds: ["message"] },
 ];
 
@@ -42,17 +42,18 @@ const DOT: Record<HistoryEntry["tone"], string> = {
 const day = (iso: string) =>
   new Date(iso).toLocaleDateString("en-GB", { timeZone: "Africa/Accra", day: "numeric", month: "short", year: new Date(iso).getFullYear() === new Date().getFullYear() ? undefined : "numeric" });
 
-export function History({ entries }: { entries: HistoryEntry[] }) {
+export function History({ entries, limit, allHref, title = "Activity" }: { entries: HistoryEntry[]; limit?: number; allHref?: string; title?: string }) {
   const [filter, setFilter] = useState("all");
   const kinds = FILTERS.find((f) => f.key === filter)?.kinds ?? [];
-  const shown = entries.filter((e) => kinds.includes(e.kind));
-  const present = FILTERS.filter((f) => f.key === "all" || entries.some((e) => f.kinds.includes(e.kind)));
+  const filtered = entries.filter((e) => kinds.includes(e.kind));
+  const shown = limit ? filtered.slice(0, limit) : filtered;
+  const present = limit ? [] : FILTERS.filter((f) => f.key === "all" || entries.some((e) => f.kinds.includes(e.kind)));
 
   return (
     <section aria-labelledby="history" className="flex flex-col gap-3 rounded-[20px] border border-line-brand bg-white px-[18px] py-4">
       <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
         <h2 id="history" className="font-heading text-base font-bold text-ink-heading">
-          History
+          {title}
         </h2>
         <div className="flex gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {present.map((f) => (
@@ -71,7 +72,7 @@ export function History({ entries }: { entries: HistoryEntry[] }) {
         </div>
       </div>
       {shown.length === 0 ? (
-        <p className="text-sm text-neutral-600">Nothing here yet.</p>
+        <p className="text-sm text-neutral-600">Nothing recorded yet.</p>
       ) : (
         <ol className="flex flex-col">
           {shown.map((e, i) => {
@@ -107,43 +108,11 @@ export function History({ entries }: { entries: HistoryEntry[] }) {
           })}
         </ol>
       )}
-    </section>
-  );
-}
-
-export function ConsentSwitch({ customerId, agreed, canChange }: { customerId: string; agreed: boolean; canChange: boolean }) {
-  const router = useRouter();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  if (!canChange) return null;
-  async function flip() {
-    setBusy(true);
-    setError(null);
-    try {
-      const res = await fetch(`/api/customers/${customerId}/consent`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ granted: !agreed }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) setError(data.error ?? "That did not go through. Tap again.");
-      else router.refresh();
-    } catch {
-      setError("We could not reach Ascend just now. Check your connection and tap again.");
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <span className="flex flex-col gap-1.5">
-      <button type="button" onClick={flip} disabled={busy} aria-pressed={agreed} className={`${secondaryAction} min-h-[40px] justify-center disabled:opacity-60`}>
-        {busy ? "Saving their choice..." : agreed ? "They have opted out" : "They agreed to offers"}
-      </button>
-      {error && (
-        <span role="alert" className="text-xs font-semibold text-danger-ink">
-          {error}
-        </span>
+      {allHref && filtered.length > shown.length && (
+        <Link href={allHref} className="tap flex min-h-[40px] items-center self-start text-[13px] font-bold text-teal-800">
+          View all activity ({filtered.length})
+        </Link>
       )}
-    </span>
+    </section>
   );
 }
