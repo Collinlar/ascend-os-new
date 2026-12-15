@@ -37,6 +37,7 @@ export function MoneyFrame({
   periodPicker,
   today,
   keep,
+  asOfLabel,
   children,
 }: {
   workspace: Workspace;
@@ -46,6 +47,8 @@ export function MoneyFrame({
   periodPicker: boolean;
   today: string;
   keep?: Record<string, string>;
+  /** For amounts owed: "As of today" unless a past day is shown. */
+  asOfLabel?: string;
   children: ReactNode;
 }) {
   const pq = periodQuery(period);
@@ -83,7 +86,7 @@ export function MoneyFrame({
         {periodPicker ? (
           <MoneyPeriodPicker path={TABS.find((t) => t.key === tab)!.path} current={period.key} from={period.from} to={period.to} today={today} keep={keep} />
         ) : (
-          <span className="text-[13px] font-semibold text-neutral-600">As of today</span>
+          <span className="text-[13px] font-semibold text-neutral-600">{asOfLabel ?? "As of today"}</span>
         )}
       </div>
       {children}

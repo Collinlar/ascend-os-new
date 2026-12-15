@@ -30,7 +30,7 @@ const BUCKET: Record<string, { text: string; cls: string }> = {
 
 const ORIGIN: Record<string, string> = { sale: "Till sale on credit", shop_order: "Shop order", service_booking: "Booking", document: "Invoice" };
 
-export default async function MoneyOwed({ searchParams }: { searchParams: { period?: string; from?: string; to?: string } }) {
+export default async function MoneyOwed({ searchParams }: { searchParams: { period?: string; from?: string; to?: string; asof?: string } }) {
   await checkPageAccess("/money");
   const workspace = await currentWorkspace().catch(() => null);
   if (!workspace) redirect("/signin");
@@ -41,6 +41,7 @@ export default async function MoneyOwed({ searchParams }: { searchParams: { peri
   const allowed = perms.has("payments.view") || perms.has("*");
   const rows = allowed ? await loadOwed(workspace.businessId, workspace.placeFilter).catch(() => null) : null;
   const owner = perms.has("business.settings") || perms.has("*");
+  const canExport = perms.has("data.export") || perms.has("*");
 
   return (
     <MoneyFrame workspace={workspace} tab="owed" period={period} canRecord={canRecordExpense(perms)} periodPicker={false} today={today}>
@@ -52,6 +53,19 @@ export default async function MoneyOwed({ searchParams }: { searchParams: { peri
         <EmptyState title="Nobody owes you money." detail="Invoices, sales on credit and bookings that are still unpaid show here, with when each is due." />
       ) : (
         <OwedList rows={rows} owner={owner} />
+      )}
+      {allowed && (
+        <div className="mt-4 flex flex-col gap-1 text-[12.5px] text-neutral-600">
+          {canExport && rows && rows.length > 0 && (
+            <a href="/api/money/export?what=owed" className="tap inline-flex min-h-[44px] items-center self-start font-semibold text-teal-800 hover:underline">
+              Download as a spreadsheet
+            </a>
+          )}
+          <p id="as-of">
+            {searchParams.asof ? "What customers owed on an earlier day cannot be shown. " : ""}
+            Owed to you is shown as of today only. Ascend does not keep when an invoice was cancelled or written off, so an earlier day could not be worked out exactly.
+          </p>
+        </div>
       )}
     </MoneyFrame>
   );

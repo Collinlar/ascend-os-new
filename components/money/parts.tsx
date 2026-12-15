@@ -22,7 +22,11 @@ export function movementLabel(r: MoneyMovement, categories: Map<string, string>)
       what = (r.method && METHOD_IN[r.method]) || "Money received";
       break;
     case "expense":
-      what = r.sourceType === "stock_receipt" ? "Paid a supplier for stock" : cat ?? "Expense";
+      what = r.sourceType === "stock_receipt" ? "Paid a supplier for stock" : r.sourceType === "bill_payment" ? `Paid a bill${cat ? `, ${cat.toLowerCase()}` : ""}` : cat ?? "Expense";
+      break;
+    case "other_money_in":
+      // Money the owner put in, a loan, other income: never a sale (0216).
+      what = cat ?? "Money in, not a sale";
       break;
     case "till_expense":
       what = cat && r.category !== "uncategorised" ? `Paid out from the till, ${cat.toLowerCase()}` : "Paid out from the till";
