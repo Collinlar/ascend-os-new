@@ -13,7 +13,16 @@ export const dynamic = "force-dynamic";
 async function handlePOST(request: NextRequest) {
   const personId = await currentPersonId();
   if (!personId) return NextResponse.json({ error: "Your session timed out. Verify your WhatsApp number to continue." }, { status: 401 });
-  let body: { businessId?: string; action?: string; hours?: number; wishId?: string; status?: string };
+  let body: {
+    businessId?: string;
+    action?: string;
+    hours?: number;
+    wishId?: string;
+    status?: string;
+    lateCancel?: string;
+    noShow?: string;
+    termsNote?: string;
+  };
   try {
     body = await request.json();
   } catch {
@@ -39,6 +48,35 @@ async function handlePOST(request: NextRequest) {
       return NextResponse.json({ error: "That did not save. Tap again in a moment." }, { status: 500 });
     }
     return NextResponse.json({ saved: true });
+  }
+
+  // The terms customers book under (0213). Each change becomes a new
+  // version; bookings already made keep the version they were made under.
+  if (body.action === "set_terms") {
+    const rules = ["return", "keep", "decide"];
+    if (!rules.includes(body.lateCancel ?? "") || !rules.includes(body.noShow ?? "")) {
+      return NextResponse.json({ error: "Choose what happens to the money in each case." }, { status: 422 });
+    }
+    const note = (body.termsNote ?? "").trim();
+    if (note.length > 600) return NextResponse.json({ error: "Keep the terms under 600 characters." }, { status: 422 });
+    const { data, error } = await db.rpc("set_booking_settings", {
+      p: {
+        business_id: body.businessId,
+        actor_membership_id: membership.id,
+        change_window_hours: Number(body.hours),
+        late_cancel_deposit: body.lateCancel,
+        no_show_deposit: body.noShow,
+        terms_note: note,
+      },
+    });
+    if (error) {
+      const denied = deniedByDatabase(error);
+      if (denied) return denied;
+      if (/window_out_of_range/.test(error.message)) return NextResponse.json({ error: "Pick between 0 hours and 7 days." }, { status: 422 });
+      if (/money_rule_unknown|late_cancel_deposit|policy_version/.test(error.message)) return NextResponse.json({ error: "This switches on after this week's update." }, { status: 503 });
+      return NextResponse.json({ error: "That did not save. Tap again in a moment." }, { status: 500 });
+    }
+    return NextResponse.json({ saved: true, terms: data });
   }
 
   if (body.action === "answer_wish") {

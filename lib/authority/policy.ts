@@ -371,6 +371,16 @@ export const ROUTE_POLICY: Record<string, Partial<Record<Method, Policy>>> = {
       assigned: { permission: "bookings.manage_assigned", column: "assigned_membership_id" },
     }),
   },
+  // Cancel, decide the money, move, plan payments (0213). cancel_booking and
+  // reschedule_booking allow bookings.manage_assigned on your own booking;
+  // decide_booking_money and set_booking_payment_plan need bookings.manage.
+  "services/bookings/[id]/manage": {
+    POST: member({ table: "service_booking", param: "id" }, {
+      permission: ["bookings.manage", "bookings.manage_assigned"],
+      capability: ["services.bookings"],
+      assigned: { permission: "bookings.manage_assigned", column: "assigned_membership_id" },
+    }),
+  },
   "services/classes": {
     POST: member("body", { permission: ["bookings.manage"], capability: ["services.bookings"] }),
   },

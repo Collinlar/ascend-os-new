@@ -18,9 +18,9 @@ export const dynamic = "force-dynamic";
 // It lived at /services until the Overview took that address; the setup
 // path and the Overview link here.
 
-async function load(businessId: string): Promise<{ slug: string | null; services: ServiceRow[] }> {
+async function load(businessId: string): Promise<{ slug: string | null; services: ServiceRow[]; team: Array<{ membershipId: string; name: string }> }> {
   const db = supabaseServer();
-  const [slugRow, items] = await Promise.all([
+  const [slugRow, items, members] = await Promise.all([
     db.from("business").select("shop_slug").eq("id", businessId).maybeSingle(),
     db
       .from("catalogue_item")
@@ -28,8 +28,12 @@ async function load(businessId: string): Promise<{ slug: string | null; services
       .eq("business_id", businessId)
       .eq("kind", "service")
       .order("name"),
+    db.from("business_membership").select("id, person:person_id(full_name)").eq("business_id", businessId).eq("status", "active"),
   ]);
   return {
+    team: ((members.data ?? []) as unknown as Array<{ id: string; person: { full_name: string } | null }>)
+      .map((m) => ({ membershipId: m.id, name: m.person?.full_name ?? "Team member" }))
+      .sort((a, b) => a.name.localeCompare(b.name)),
     slug: (slugRow.data?.shop_slug as string | null) ?? null,
     services: ((items.data ?? []) as Array<Parameters<typeof toServiceRow>[0]>).map(toServiceRow),
   };
@@ -42,7 +46,7 @@ export default async function ServiceCatalogue({ searchParams }: { searchParams:
   const { workspace } = access;
   if (!workspace.capabilities.has("services.bookings")) redirect("/grow");
 
-  const state = await load(workspace.businessId).catch(() => ({ slug: null, services: [] as ServiceRow[] }));
+  const state = await load(workspace.businessId).catch(() => ({ slug: null, services: [] as ServiceRow[], team: [] }));
   const url = state.slug ? `${originFromRequest()}/b/${state.slug}` : null;
   const show = ["live", "draft", "paused", "archived"].includes(searchParams.show ?? "") ? (searchParams.show as "live" | "draft" | "paused" | "archived") : "all";
 
@@ -62,6 +66,7 @@ export default async function ServiceCatalogue({ searchParams }: { searchParams:
           initialShow={show}
           initialQuery={searchParams.q ?? ""}
           startNew={searchParams.new === "1"}
+          team={state.team}
         />
         {/* Round 4, S3: classes for the services booked as a class. */}
         {state.services.some((s) => s.bookingModel === "class_session" && s.publication === "live") &&

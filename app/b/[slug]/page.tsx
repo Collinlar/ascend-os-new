@@ -1,3 +1,4 @@
+import { loadBookingTerms, termsLines } from "@/lib/services/terms";
 import type { Metadata, Viewport } from "next";
 import { notFound } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase";
@@ -157,11 +158,15 @@ async function load(slug: string) {
       .filter(Boolean)
       .join(". ");
 
-    // The free-change window (round 4, S2); null before 0151.
+    // The free-change window (round 4, S2); null before 0151. The full
+    // terms (0213), in the customer's words, when they exist.
     const windowHours = await db.rpc("booking_change_window", { p_business: business.id }).then((r) => (r.error ? null : Number(r.data)), () => null);
+    const bt = await loadBookingTerms(business.id).catch(() => null);
+    const terms = bt?.ready ? termsLines(bt, services.some((s) => (s.depositAmount ?? 0) > 0)) : null;
 
     return {
       windowHours,
+      terms,
       businessName: business.name,
       city: location?.city ?? null,
       slug: business.shop_slug as string,
@@ -227,6 +232,7 @@ export default async function BookingPage({
         services={data.services}
         providers={data.providers}
         windowHours={data.windowHours}
+        terms={data.terms}
         initialServiceId={searchParams.service ?? null}
       />
       {/* Clear of the booking button, which is fixed to the foot of the page. */}

@@ -56,6 +56,13 @@ export default async function BookingLinkPage({ params }: { params: { token: str
 
   // Round 4, S3: a class's seats, a home visit, a quotation request and
   // its quotation. Before 0152 these are not there.
+  // The window this booking was made under (0213); before 0213, today's.
+  const snapshotWindow = await db
+    .from("service_booking")
+    .select("policy_snapshot")
+    .eq("id", link.bookingId)
+    .maybeSingle()
+    .then((r) => (r.error ? null : ((r.data?.policy_snapshot as Record<string, unknown> | null)?.change_window_hours ?? null)), () => null);
   const extra = await db
     .from("service_booking")
     .select("model, seats, service_address, travel_fee, request_detail, quotation_document_id, item:item_id(service_attributes)")
@@ -91,7 +98,7 @@ export default async function BookingLinkPage({ params }: { params: { token: str
     cancellationReason: (b.cancellation_reason as string) ?? null,
     depositToReturn: b.deposit_to_return === null ? null : Number(b.deposit_to_return),
     depositReturned: Boolean(b.deposit_returned_at),
-    windowHours: Number(windowHours.data ?? 24),
+    windowHours: Number(snapshotWindow ?? windowHours.data ?? 24),
     rated: Boolean(rating.data),
     businessName,
     slug: (biz.data?.shop_slug as string) ?? null,

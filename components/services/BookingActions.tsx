@@ -23,7 +23,10 @@ export default function BookingActions({
   status,
   providerId,
   team,
+  hideCancel = false,
 }: {
+  /** Cancelling has moved to BookingManage, which asks about the money (0213). */
+  hideCancel?: boolean;
   bookingId: string;
   status: string;
   providerId: string | null;
@@ -84,7 +87,7 @@ export default function BookingActions({
           {busy === n.to ? "Saving..." : n.label}
         </button>
       ))}
-      {!cancelling ? (
+      {hideCancel ? null : !cancelling ? (
         <button type="button" onClick={() => setCancelling(true)} className={`${secondaryAction} min-h-[40px] justify-center`}>
           Cancel this booking
         </button>
