@@ -2,11 +2,11 @@ import "server-only";
 
 import { supabaseServer } from "@/lib/supabase";
 
-// What wave 2 adds to one booking's page (0212): the terms it was made
+// What wave 2 adds to one booking's page (0213): the terms it was made
 // under, the money decision after a cancellation or no-show, the payment
 // plan and where each part stands, and refunds sent through the payment
 // provider with their own state. Every read tolerates a database without
-// 0212: the page then shows what it showed before.
+// 0213: the page then shows what it showed before.
 
 export interface BookingTermsSnapshot {
   version: number;

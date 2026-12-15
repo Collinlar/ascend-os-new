@@ -26,7 +26,7 @@ export interface ServiceRow {
   publication: Publication;
   /** How the deposit is worked out (spec 10.1). */
   depositMode: "none" | "fixed" | "percent" | "full";
-  /** Who can do it; empty means everyone (0212). */
+  /** Who can do it; empty means everyone (0213). */
   providerIds: string[];
 }
 

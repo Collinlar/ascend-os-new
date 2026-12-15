@@ -159,7 +159,7 @@ async function load(slug: string) {
       .join(". ");
 
     // The free-change window (round 4, S2); null before 0151. The full
-    // terms (0212), in the customer's words, when they exist.
+    // terms (0213), in the customer's words, when they exist.
     const windowHours = await db.rpc("booking_change_window", { p_business: business.id }).then((r) => (r.error ? null : Number(r.data)), () => null);
     const bt = await loadBookingTerms(business.id).catch(() => null);
     const terms = bt?.ready ? termsLines(bt, services.some((s) => (s.depositAmount ?? 0) > 0)) : null;

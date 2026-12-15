@@ -66,7 +66,7 @@ export async function loadServicesDay(
   const [dayRows, members, away, requests, owing, business, hours] = await Promise.all([
     scoped(db.from("service_booking").select(cols)).gte("scheduled_start", from).lt("scheduled_start", to).order("scheduled_start"),
     db.from("business_membership").select("id, person:person_id(full_name), role:role_id(key)").eq("business_id", businessId).eq("status", "active"),
-    // Blocked time as available_slots counts it (0212): approved leave and
+    // Blocked time as available_slots counts it (0213): approved leave and
     // a provider's own blocks, not leave only asked for.
     db.from("staff_time_off").select("membership_id, starts_at, ends_at").eq("business_id", businessId).or("status.eq.approved,and(status.eq.requested,approval_id.is.null)").lt("starts_at", to).gt("ends_at", from),
     scoped(db.from("service_booking").select(cols)).in("status", ["requested", "quoted"]).order("scheduled_start", { ascending: true, nullsFirst: false }).limit(20),

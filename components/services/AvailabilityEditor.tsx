@@ -17,7 +17,7 @@ export interface TimeOffRow {
   reason: string | null;
   /** Leave asked for through Office; removed there, not here. */
   fromLeave?: boolean;
-  /** Asked for and not yet decided: flagged, not absence (0212). */
+  /** Asked for and not yet decided: flagged, not absence (0213). */
   pending?: boolean;
 }
 

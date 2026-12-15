@@ -1,5 +1,5 @@
 -- ---------------------------------------------------------------------------
--- 0212  Booking terms, money on cancellation, moving a booking, payment
+-- 0213  Booking terms, money on cancellation, moving a booking, payment
 --       plans, who does which service, and leave that is only asked for
 --
 -- Services spec v1.0, wave 2 (sections 8.3, 8.4, 10.1, 10.2, 7.4).
@@ -11,7 +11,7 @@
 --    short terms note shown to customers, and a version that goes up on
 --    every change. service_booking.policy_snapshot copies the terms in force
 --    when the booking is made. A later edit changes future bookings only.
---    Bookings made before 0212 keep a null snapshot: we do not invent the
+--    Bookings made before 0213 keep a null snapshot: we do not invent the
 --    terms a customer accepted. customer_change_booking now reads the
 --    window from the snapshot when there is one.
 --

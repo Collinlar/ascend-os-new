@@ -56,7 +56,7 @@ export default async function BookingLinkPage({ params }: { params: { token: str
 
   // Round 4, S3: a class's seats, a home visit, a quotation request and
   // its quotation. Before 0152 these are not there.
-  // The window this booking was made under (0212); before 0212, today's.
+  // The window this booking was made under (0213); before 0213, today's.
   const snapshotWindow = await db
     .from("service_booking")
     .select("policy_snapshot")

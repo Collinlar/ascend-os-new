@@ -1,6 +1,6 @@
 "use client";
 
-// The terms customers book under (Services spec v1.0, 10.2; 0212): how long
+// The terms customers book under (Services spec v1.0, 10.2; 0213): how long
 // they can change or cancel themselves, what happens to money paid when they
 // cancel late or do not come, and a short note in your own words. Each save
 // is a new version; bookings already made keep the version they were made

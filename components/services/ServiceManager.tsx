@@ -100,7 +100,7 @@ export default function ServiceManager({
   startNew = false,
   team = [],
 }: {
-  /** The team, to say who can do each service (0212). */
+  /** The team, to say who can do each service (0213). */
   team?: Array<{ membershipId: string; name: string }>;
   businessId: string;
   services: ServiceRow[];

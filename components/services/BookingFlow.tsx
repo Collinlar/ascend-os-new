@@ -147,7 +147,7 @@ export default function BookingFlow({
   terms = null,
   initialServiceId = null,
 }: {
-  /** The booking terms in the customer's words (0212); null before it. */
+  /** The booking terms in the customer's words (0213); null before it. */
   terms?: string[] | null;
   /** Free changes until this many hours before (round 4, S2). */
   windowHours?: number | null;

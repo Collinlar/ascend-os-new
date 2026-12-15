@@ -25,7 +25,7 @@ export default function BookingActions({
   team,
   hideCancel = false,
 }: {
-  /** Cancelling has moved to BookingManage, which asks about the money (0212). */
+  /** Cancelling has moved to BookingManage, which asks about the money (0213). */
   hideCancel?: boolean;
   bookingId: string;
   status: string;

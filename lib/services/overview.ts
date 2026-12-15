@@ -161,7 +161,7 @@ export async function loadServicesOverview(scope: OverviewScope, period: Period,
   // It stays booked until someone decides what to do with it.
   // Blocked time is approved leave or time a person blocked themselves;
   // leave only asked for through Office is flagged, not treated as absence
-  // (spec 8.4, 0212).
+  // (spec 8.4, 0213).
   type Off = { membership_id: string; starts_at: string; ends_at: string; status: string; approval_id: string | null };
   const offs = (timeOff.data ?? []) as Off[];
   const overlaps = (list: Off[]) => (r: Row) =>

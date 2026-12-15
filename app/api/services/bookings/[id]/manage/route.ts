@@ -1,4 +1,4 @@
-// The business changing one booking (Services spec v1.0, wave 2; 0212):
+// The business changing one booking (Services spec v1.0, wave 2; 0213):
 // cancel it with the money decided, decide the money later, move it, or
 // set a payment plan. Each database function checks the permission again.
 

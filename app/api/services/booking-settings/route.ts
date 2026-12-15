@@ -50,7 +50,7 @@ async function handlePOST(request: NextRequest) {
     return NextResponse.json({ saved: true });
   }
 
-  // The terms customers book under (0212). Each change becomes a new
+  // The terms customers book under (0213). Each change becomes a new
   // version; bookings already made keep the version they were made under.
   if (body.action === "set_terms") {
     const rules = ["return", "keep", "decide"];

@@ -1,7 +1,7 @@
 "use client";
 
 // Changing one booking from the business side (Services spec v1.0, wave 2;
-// 0212): move it, cancel it with the money decided, decide the money after a
+// 0213): move it, cancel it with the money decided, decide the money after a
 // cancellation or no-show, and plan payments for agreed work. The database
 // checks every rule again; this only asks the questions in order.
 

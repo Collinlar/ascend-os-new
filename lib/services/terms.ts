@@ -2,8 +2,8 @@ import "server-only";
 
 import { supabaseServer } from "@/lib/supabase";
 
-// The booking terms in force (0212), or the change window alone before
-// 0212 runs. `ready` says whether the deposit rules and note exist yet.
+// The booking terms in force (0213), or the change window alone before
+// 0213 runs. `ready` says whether the deposit rules and note exist yet.
 
 export interface BookingTermsView {
   ready: boolean;
