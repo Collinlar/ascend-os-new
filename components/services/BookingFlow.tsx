@@ -144,8 +144,11 @@ export default function BookingFlow({
   services,
   providers,
   windowHours = null,
+  terms = null,
   initialServiceId = null,
 }: {
+  /** The booking terms in the customer's words (0212); null before it. */
+  terms?: string[] | null;
   /** Free changes until this many hours before (round 4, S2). */
   windowHours?: number | null;
   /** "Book your next visit" opens on the service (round 4, S2). */
@@ -494,7 +497,9 @@ export default function BookingFlow({
         <div className="mx-4 flex flex-col gap-2 rounded-[16px] bg-neutral-50 px-3.5 py-3.5 text-[12.5px] text-neutral-700">
           <span>Book in a minute. No account needed.</span>
           <span>A deposit, where there is one, holds your time. The rest is paid after.</span>
-          {windowHours !== null && (
+          {terms && terms.length > 0 ? (
+            terms.map((t) => <span key={t}>{t}</span>)
+          ) : windowHours !== null && (
             <span>Free changes up to {windowHours === 0 ? "the start" : windowHours % 24 === 0 ? `${windowHours / 24 === 1 ? "24 hours" : `${windowHours / 24} days`} before` : `${windowHours} hours before`}, from your booking link.</span>
           )}
           <span>{businessName} confirms your booking on WhatsApp.</span>
@@ -838,6 +843,14 @@ export default function BookingFlow({
             {home && <Line k="Travel to you" v={formatGHS(home.travelFee)} bare />}
             {total !== null && <Line k={service.priceFrom ? "Starting price" : isClass || home ? "Total" : "Price"} v={formatGHS(total)} bare />}
             {deposit ? <Line k="Deposit, paid to the business" v={formatGHS(deposit)} bare /> : null}
+            {step === "details" && terms && terms.length > 0 && (
+              <span className="mt-1 flex flex-col gap-1 border-t border-neutral-100 pt-2.5 text-[12.5px] leading-snug text-neutral-700">
+                <span className="font-semibold text-ink">The terms you book under</span>
+                {terms.map((t) => (
+                  <span key={t}>{t}</span>
+                ))}
+              </span>
+            )}
           </aside>
         )}
       </div>

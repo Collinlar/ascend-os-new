@@ -25,7 +25,7 @@ export interface OverviewScope {
 }
 
 export interface AttentionItem {
-  key: "requests" | "deposits" | "conflicts" | "unassigned" | "drafts";
+  key: "requests" | "deposits" | "conflicts" | "leave" | "left" | "unassigned" | "drafts";
   count: number;
   text: string;
   action: string;
@@ -89,7 +89,7 @@ export async function loadServicesOverview(scope: OverviewScope, period: Period,
     return out;
   };
 
-  const [business, items, hours, inPeriod, requests, future, timeOff, paid] = await Promise.all([
+  const [business, items, hours, inPeriod, requests, future, timeOff, paid, team] = await Promise.all([
     db.from("business").select("shop_slug").eq("id", scope.businessId).maybeSingle(),
     db
       .from("catalogue_item")
@@ -113,10 +113,10 @@ export async function loadServicesOverview(scope: OverviewScope, period: Period,
       .limit(200),
     db
       .from("staff_time_off")
-      .select("membership_id, starts_at, ends_at, status")
+      .select("membership_id, starts_at, ends_at, status, approval_id")
       .eq("business_id", scope.businessId)
       .gt("ends_at", nowIso)
-      .not("status", "in", "(declined,cancelled)"),
+      .in("status", ["requested", "approved"]),
     scope.seeMoney
       ? db
           .from("payment")
@@ -128,6 +128,7 @@ export async function loadServicesOverview(scope: OverviewScope, period: Period,
           .gte("occurred_at", range.from)
           .lt("occurred_at", range.to)
       : Promise.resolve({ data: [] as Array<{ amount: number; location_id: string | null }> }),
+    db.from("business_membership").select("id").eq("business_id", scope.businessId).eq("status", "active"),
   ]);
 
   const services = ((items.data ?? []) as Array<Parameters<typeof toServiceRow>[0]>).map(toServiceRow);
@@ -158,14 +159,24 @@ export async function loadServicesOverview(scope: OverviewScope, period: Period,
 
   // A booking that sits in time the provider has since blocked (spec 8.4).
   // It stays booked until someone decides what to do with it.
-  const blocks = (timeOff.data ?? []) as Array<{ membership_id: string; starts_at: string; ends_at: string }>;
-  const conflicts = upcoming.filter((r) =>
-    blocks.some(
+  // Blocked time is approved leave or time a person blocked themselves;
+  // leave only asked for through Office is flagged, not treated as absence
+  // (spec 8.4, 0212).
+  type Off = { membership_id: string; starts_at: string; ends_at: string; status: string; approval_id: string | null };
+  const offs = (timeOff.data ?? []) as Off[];
+  const overlaps = (list: Off[]) => (r: Row) =>
+    list.some(
       (t) =>
         t.membership_id === r.assigned_membership_id &&
         new Date(t.starts_at) < new Date((r.scheduled_end as string) ?? (r.scheduled_start as string)) &&
         new Date(t.ends_at) > new Date(r.scheduled_start as string)
-    )
+    );
+  const conflicts = upcoming.filter(overlaps(offs.filter((t) => t.status === "approved" || !t.approval_id)));
+  const leaveAsked = upcoming.filter(overlaps(offs.filter((t) => t.status === "requested" && t.approval_id)));
+  // Work still with someone who has left the team (spec 8.4, SX-054).
+  const active = new Set(((team.data ?? []) as Array<{ id: string }>).map((m) => m.id));
+  const leftTeam = [...upcoming, ...((requests.data ?? []) as Row[])].filter(
+    (r) => r.assigned_membership_id && !active.has(r.assigned_membership_id as string)
   );
 
   // A request for a time that nobody has been given yet.
@@ -197,6 +208,22 @@ export async function loadServicesOverview(scope: OverviewScope, period: Period,
       action: "Resolve conflicts",
       href: "/availability#clashes",
     });
+  if (leaveAsked.length && !scope.ownMembershipId)
+    attention.push({
+      key: "leave",
+      count: leaveAsked.length,
+      text: `${leaveAsked.length} ${plural(leaveAsked.length, "booking falls", "bookings fall")} in leave someone has asked for. Decide the leave, then the bookings.`,
+      action: "Review leave clashes",
+      href: "/availability#clashes",
+    });
+  if (leftTeam.length && !scope.ownMembershipId)
+    attention.push({
+      key: "left",
+      count: leftTeam.length,
+      text: `${leftTeam.length} ${plural(leftTeam.length, "booking is", "bookings are")} with someone no longer on your team.`,
+      action: "Give them to someone",
+      href: leftTeam.length === 1 ? `/bookings/${leftTeam[0].id}` : "/availability#clashes",
+    });
   if (unassigned.length)
     attention.push({
       key: "unassigned",
@@ -225,7 +252,7 @@ export async function loadServicesOverview(scope: OverviewScope, period: Period,
   }
   const dowOf = (d: string) => new Date(`${d}T12:00:00Z`).getUTCDay();
   const blockedAllDay = (member: string, d: string) =>
-    blocks.some((t) => t.membership_id === member && new Date(t.starts_at) <= new Date(`${d}T00:00:00Z`) && new Date(t.ends_at) >= new Date(`${d}T23:59:00Z`));
+    offs.filter((t) => t.status === "approved" || !t.approval_id).some((t) => t.membership_id === member && new Date(t.starts_at) <= new Date(`${d}T00:00:00Z`) && new Date(t.ends_at) >= new Date(`${d}T23:59:00Z`));
   const worksOn = (d: string) => Array.from(workers.entries()).filter(([m, days]) => days.has(dowOf(d)) && !blockedAllDay(m, d)).map(([m]) => m);
   const open = worksOn(today).length > 0;
 

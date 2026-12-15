@@ -24,6 +24,10 @@ export interface ServiceRow {
   priceMode: PriceMode;
   /** Draft, live, paused or archived (spec 5.4). Only live takes bookings. */
   publication: Publication;
+  /** How the deposit is worked out (spec 10.1). */
+  depositMode: "none" | "fixed" | "percent" | "full";
+  /** Who can do it; empty means everyone (0212). */
+  providerIds: string[];
 }
 
 const MODELS = ["fixed_slot", "class_session", "quote_first"];
@@ -54,6 +58,12 @@ export function toServiceRow(item: {
     depositPercent: attrs.deposit_percent === undefined ? null : Number(attrs.deposit_percent),
     priceMode: priceModeOf(attrs, item.base_price === null ? null : Number(item.base_price), String(attrs.booking_model ?? "")),
     publication: publicationOf(item.active, attrs),
+    depositMode: (["none", "fixed", "percent", "full"].includes(String(attrs.deposit_mode))
+      ? attrs.deposit_mode
+      : attrs.deposit_amount
+        ? "fixed"
+        : "none") as ServiceRow["depositMode"],
+    providerIds: Array.isArray(attrs.provider_ids) ? (attrs.provider_ids as string[]) : [],
   };
 }
 

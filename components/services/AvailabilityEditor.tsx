@@ -15,6 +15,10 @@ export interface TimeOffRow {
   startsAt: string;
   endsAt: string;
   reason: string | null;
+  /** Leave asked for through Office; removed there, not here. */
+  fromLeave?: boolean;
+  /** Asked for and not yet decided: flagged, not absence (0212). */
+  pending?: boolean;
 }
 
 interface Clash {
@@ -37,7 +41,13 @@ export default function AvailabilityEditor({
   businessId,
   initialDays,
   initialTimeOff,
+  membershipId,
+  whose = null,
 }: {
+  /** Someone else's week, opened by a manager; omit for your own. */
+  membershipId?: string;
+  /** Their first name, for the headings. */
+  whose?: string | null;
   businessId: string;
   initialDays: DaySchedule[];
   initialTimeOff: TimeOffRow[];
@@ -72,6 +82,7 @@ export default function AvailabilityEditor({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           businessId,
+          ...(membershipId ? { membershipId } : {}),
           days: days.map((d) => ({
             dayOfWeek: d.dayOfWeek,
             closed: d.closed,
@@ -117,6 +128,7 @@ export default function AvailabilityEditor({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           businessId,
+          ...(membershipId ? { membershipId } : {}),
           timeOff: {
             // Accra keeps UTC all year, so the day written is the day meant.
             startsAt: `${offStart}T${partDay ? offFrom : "00:00"}:00Z`,
@@ -168,7 +180,7 @@ export default function AvailabilityEditor({
 
       <section className="rounded-[18px] border border-line-soft bg-white p-6 shadow-lift">
         <h2 className="text-lg font-extrabold tracking-[-0.02em] text-ink">
-          Your normal week
+          {whose ? `${whose}'s normal week` : "Your normal week"}
         </h2>
         <p className="mt-1 text-sm font-medium text-slate-grey">
           {openCount === 0
@@ -232,7 +244,7 @@ export default function AvailabilityEditor({
           disabled={busy}
           className="tap mt-5 flex items-center justify-center rounded-control bg-teal px-4 text-[13.5px] font-bold text-white hover:bg-teal-hover disabled:opacity-60 sm:w-auto"
         >
-          {busy ? "Saving..." : saved ? "Saved" : "Save my hours"}
+          {busy ? "Saving..." : saved ? "Saved" : whose ? `Save ${whose}'s hours` : "Save my hours"}
         </button>
       </section>
 
@@ -353,14 +365,25 @@ export default function AvailabilityEditor({
                     {formatRange(t.startsAt, t.endsAt)}
                   </p>
                   {t.reason && <p className="text-xs text-ink-muted">{t.reason}</p>}
+                  {t.fromLeave && (
+                    <p className="text-xs font-semibold text-neutral-600">
+                      {t.pending ? "Leave asked for, waiting for a decision. Customers can still book this time." : "Approved leave"}
+                    </p>
+                  )}
                 </div>
-                <button
-                  onClick={() => removeTimeOff(t.id)}
-                  disabled={busy}
-                  className="tap px-2 text-sm font-semibold text-teal-800 disabled:opacity-60"
-                >
-                  Unblock
-                </button>
+                {t.fromLeave ? (
+                  <a href="/work/approvals" className="tap flex items-center px-2 text-sm font-semibold text-teal-800">
+                    Open in Office
+                  </a>
+                ) : (
+                  <button
+                    onClick={() => removeTimeOff(t.id)}
+                    disabled={busy}
+                    className="tap px-2 text-sm font-semibold text-teal-800 disabled:opacity-60"
+                  >
+                    Unblock
+                  </button>
+                )}
               </div>
             ))}
           </div>

@@ -37,8 +37,17 @@ const BLANK = {
   travelFee: "",
   areas: "",
   depositPercent: "30",
+  depositMode: "none" as ServiceRow["depositMode"],
+  providerIds: [] as string[],
 };
 type Form = typeof BLANK;
+
+const DEPOSIT_MODES: Array<[ServiceRow["depositMode"], string]> = [
+  ["none", "No deposit"],
+  ["fixed", "Fixed amount"],
+  ["percent", "Share of the price"],
+  ["full", "Full price up front"],
+];
 
 const CHOICES: Array<{ action: CustomerAction; detail: string }> = [
   { action: "appointment", detail: "They pick a free time with you, or a seat in a class." },
@@ -89,7 +98,10 @@ export default function ServiceManager({
   initialShow = "all",
   initialQuery = "",
   startNew = false,
+  team = [],
 }: {
+  /** The team, to say who can do each service (0212). */
+  team?: Array<{ membershipId: string; name: string }>;
   businessId: string;
   services: ServiceRow[];
   businessName?: string;
@@ -159,6 +171,8 @@ export default function ServiceManager({
       travelFee: row.home.enabled ? String(row.home.travelFee) : "",
       areas: row.home.areas ?? "",
       depositPercent: row.depositPercent === null ? "30" : String(row.depositPercent),
+      depositMode: row.depositMode,
+      providerIds: row.providerIds,
     });
     setEditing(row.id);
     setError(null);
@@ -198,10 +212,12 @@ export default function ServiceManager({
       price: form.priceMode === "quote" || form.priceMode === "free" || form.price.trim() === "" ? null : Number(form.price),
       durationMinutes: quotation ? 60 : Number(form.durationMinutes),
       bufferMinutes: quotation ? 0 : Number(form.bufferMinutes || 0),
-      depositAmount: quotation || form.depositAmount.trim() === "" ? null : Number(form.depositAmount),
+      depositAmount: quotation || form.depositMode !== "fixed" || form.depositAmount.trim() === "" ? null : Number(form.depositAmount),
+      depositMode: quotation || form.priceMode === "free" ? "none" : form.depositMode,
+      providerIds: form.providerIds,
       bookingModel: form.model,
       home: { enabled: form.action === "request", travelFee: Number(form.travelFee || 0), areas: form.areas },
-      depositPercent: quotation ? Number(form.depositPercent || 0) : null,
+      depositPercent: quotation || form.depositMode === "percent" ? Number(form.depositPercent || 0) : null,
       ...(editing === "new" ? { draft } : {}),
     };
     const data = await send(editing === "new" ? "POST" : "PATCH", payload);
@@ -369,15 +385,76 @@ export default function ServiceManager({
               />
             ) : (
               form.priceMode !== "free" && (
-                <Field
-                  id="svc-deposit"
-                  label="Deposit to hold the time, in GHS, if you take one"
-                  value={form.depositAmount}
-                  onChange={(v) => set("depositAmount", v)}
-                  placeholder="Leave empty to take nothing up front"
-                  numeric
-                />
+                <fieldset className="flex flex-col gap-2">
+                  <legend className="mb-1.5 text-[13px] font-semibold text-neutral-700">Deposit to hold the time</legend>
+                  <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Deposit">
+                    {DEPOSIT_MODES.filter(([m]) => form.priceMode === "fixed" || m === "none" || m === "fixed").map(([m, label]) => (
+                      <button
+                        key={m}
+                        type="button"
+                        role="radio"
+                        aria-checked={form.depositMode === m}
+                        onClick={() => set("depositMode", m)}
+                        className={`tap min-h-[44px] rounded-full border-[1.5px] px-3.5 text-[13px] font-semibold ${
+                          form.depositMode === m ? "border-teal bg-teal-50 text-teal-800" : "border-neutral-200 bg-white text-neutral-700"
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  {form.depositMode === "fixed" && (
+                    <Field id="svc-deposit" label="Deposit, in GHS" value={form.depositAmount} onChange={(v) => set("depositAmount", v)} placeholder="200" numeric />
+                  )}
+                  {form.depositMode === "percent" && (
+                    <>
+                      <Field id="svc-deposit-share" label="Share of the price, in percent" value={form.depositPercent} onChange={(v) => set("depositPercent", v)} placeholder="30" numeric />
+                      {Number(form.price) > 0 && Number(form.depositPercent) > 0 && (
+                        <p className="text-[12.5px] text-neutral-600">
+                          {formatGHS(Math.round(Number(form.price) * Number(form.depositPercent)) / 100)} deposit, {formatGHS(Number(form.price) - Math.round(Number(form.price) * Number(form.depositPercent)) / 100)} paid after.
+                        </p>
+                      )}
+                    </>
+                  )}
+                  {form.depositMode === "full" && <p className="text-[12.5px] text-neutral-600">Customers pay the whole price to hold the time.</p>}
+                  {form.priceMode === "from" && <p className="text-[12.5px] text-neutral-600">With a starting price, a deposit can only be a fixed amount, because the final price is agreed later.</p>}
+                </fieldset>
               )
+            )}
+
+            {team.length > 1 && form.model !== "class_session" && (
+              <fieldset className="flex flex-col gap-2">
+                <legend className="mb-1.5 text-[13px] font-semibold text-neutral-700">Who can do it</legend>
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    aria-pressed={form.providerIds.length === 0}
+                    onClick={() => set("providerIds", [])}
+                    className={`tap min-h-[44px] rounded-full border-[1.5px] px-3.5 text-[13px] font-semibold ${
+                      form.providerIds.length === 0 ? "border-teal bg-teal-50 text-teal-800" : "border-neutral-200 bg-white text-neutral-700"
+                    }`}
+                  >
+                    Everyone
+                  </button>
+                  {team.map((m) => {
+                    const on = form.providerIds.includes(m.membershipId);
+                    return (
+                      <button
+                        key={m.membershipId}
+                        type="button"
+                        aria-pressed={on}
+                        onClick={() => set("providerIds", on ? form.providerIds.filter((x) => x !== m.membershipId) : [...form.providerIds, m.membershipId])}
+                        className={`tap min-h-[44px] rounded-full border-[1.5px] px-3.5 text-[13px] font-semibold ${
+                          on ? "border-teal bg-teal-50 text-teal-800" : "border-neutral-200 bg-white text-neutral-700"
+                        }`}
+                      >
+                        {m.name.split(/\s+/)[0]}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-[12.5px] text-neutral-600">Customers only see free times for the people you pick. Bookings already made stay with whoever has them.</p>
+              </fieldset>
             )}
             {form.model === "class_session" && <p className="text-[12.5px] text-neutral-600">Schedule each class below once it is published.</p>}
 
@@ -491,7 +568,15 @@ function Field({ id, label, value, onChange, placeholder, numeric = false }: { i
 function Preview({ form, businessName, placeNames }: { form: Form; businessName: string; placeNames: string[] }) {
   const mins = Number(form.durationMinutes) || 0;
   const price = form.price.trim() === "" ? null : Number(form.price);
-  const deposit = form.depositAmount.trim() === "" ? null : Number(form.depositAmount);
+  const priceN = price ?? 0;
+  const deposit =
+    form.depositMode === "fixed" && form.depositAmount.trim() !== ""
+      ? Number(form.depositAmount)
+      : form.depositMode === "percent" && priceN > 0
+        ? Math.round(priceN * Number(form.depositPercent || 0)) / 100
+        : form.depositMode === "full" && priceN > 0
+          ? priceN
+          : null;
   const quotation = form.action === "quotation";
   const button = quotation
     ? "Request a quote"

@@ -36,6 +36,11 @@ interface Body {
   bookingModel?: string;
   home?: { enabled?: boolean; travelFee?: number | null; areas?: string | null };
   depositPercent?: number | null;
+  /** How the deposit is worked out (spec 10.1): none, a fixed amount, a
+   *  share of the price, or the full price up front. */
+  depositMode?: "none" | "fixed" | "percent" | "full";
+  /** Who can do it (spec 8.1); empty means everyone on the team. */
+  providerIds?: string[];
   priceMode?: string;
   /** Save without publishing (spec 5.2: autosaved, resumable setup). */
   draft?: boolean;
@@ -47,7 +52,8 @@ interface Body {
 const PRICE_MODES = ["fixed", "free", "from", "quote"];
 // The keys this form owns. Anything else already in service_attributes
 // (the slot step, the hold time, a draft or archived flag) survives an edit.
-const FORM_KEYS = ["duration_minutes", "buffer_minutes", "booking_model", "deposit_amount", "home", "deposit_percent", "price_mode"];
+const FORM_KEYS = ["duration_minutes", "buffer_minutes", "booking_model", "deposit_amount", "home", "deposit_percent", "price_mode", "deposit_mode", "provider_ids"];
+const DEPOSIT_MODES = ["none", "fixed", "percent", "full"];
 
 const MODELS = ["fixed_slot", "class_session", "quote_first"];
 
@@ -109,6 +115,25 @@ function validate(body: Body): string | null {
   if (body.depositPercent !== null && body.depositPercent !== undefined && !(body.depositPercent >= 0 && body.depositPercent <= 100)) {
     return "A deposit share is between 0 and 100 percent.";
   }
+  if (body.depositMode !== undefined && !DEPOSIT_MODES.includes(body.depositMode)) {
+    return "Pick how the deposit works: none, a fixed amount, a share of the price, or the full price.";
+  }
+  if (body.bookingModel !== "quote_first" && (body.depositMode === "percent" || body.depositMode === "full")) {
+    // A share of a starting price is a guess; the deposit must come from the
+    // price the customer actually sees (spec 10.1).
+    if (body.priceMode !== "fixed" || !(typeof body.price === "number" && body.price > 0)) {
+      return "A share of the price, or the full price, needs a fixed price. For a starting price, take a fixed deposit.";
+    }
+    if (body.depositMode === "percent" && !(Number(body.depositPercent) > 0 && Number(body.depositPercent) <= 100)) {
+      return "What share of the price is the deposit? Between 1 and 100 percent.";
+    }
+  }
+  if (body.depositMode === "fixed" && !(Number(body.depositAmount) > 0)) {
+    return "How much is the deposit, in GHS?";
+  }
+  if (body.providerIds !== undefined && (!Array.isArray(body.providerIds) || body.providerIds.length > 50)) {
+    return "Pick who can do this service from your team.";
+  }
   return null;
 }
 
@@ -127,14 +152,43 @@ function attributes(body: Body) {
     // How it is booked (round 4, S3): a real slot, a class with seats, or
     // a quotation first. Home service is only for a slot.
     booking_model: MODELS.includes(body.bookingModel ?? "") ? body.bookingModel : "fixed_slot",
-    ...(body.depositAmount ? { deposit_amount: body.depositAmount } : {}),
+    ...depositAttributes(body),
+    ...(body.providerIds && body.providerIds.length > 0 ? { provider_ids: Array.from(new Set(body.providerIds)) } : {}),
     ...((body.bookingModel ?? "fixed_slot") === "fixed_slot" && body.home?.enabled
       ? { home: { enabled: true, travel_fee: Number(body.home.travelFee ?? 0), areas: (body.home.areas ?? "").trim().slice(0, 120) } }
       : {}),
-    ...(body.bookingModel === "quote_first" && body.depositPercent !== null && body.depositPercent !== undefined
-      ? { deposit_percent: Number(body.depositPercent) }
-      : {}),
   };
+}
+
+/** The deposit, worked out here from the price, never by the browser. A
+ *  form that sends no mode keeps the old behaviour: an amount if given. */
+function depositAttributes(body: Body): Record<string, unknown> {
+  if (body.bookingModel === "quote_first") {
+    // Charged on the accepted quotation's total (0152).
+    return body.depositPercent !== null && body.depositPercent !== undefined ? { deposit_percent: Number(body.depositPercent) } : {};
+  }
+  const price = Number(body.price ?? 0);
+  switch (body.depositMode) {
+    case "none":
+      return { deposit_mode: "none" };
+    case "fixed":
+      return { deposit_mode: "fixed", deposit_amount: Math.round(Number(body.depositAmount) * 100) / 100 };
+    case "percent": {
+      const pct = Number(body.depositPercent);
+      return { deposit_mode: "percent", deposit_percent: pct, deposit_amount: Math.round(price * pct) / 100 };
+    }
+    case "full":
+      return { deposit_mode: "full", deposit_amount: price };
+    default:
+      return body.depositAmount ? { deposit_amount: body.depositAmount } : {};
+  }
+}
+
+/** Only people on this business's team can be named as providers. */
+async function teamOnly(businessId: string, ids: string[] | undefined): Promise<boolean> {
+  if (!ids || ids.length === 0) return true;
+  const { data } = await supabaseServer().from("business_membership").select("id").eq("business_id", businessId).eq("status", "active").in("id", ids);
+  return (data ?? []).length === new Set(ids).size;
 }
 
 async function handleGET() {
@@ -178,6 +232,9 @@ async function handlePOST(request: NextRequest) {
     );
   }
   const problem = validate(body);
+  if (!problem && !(await teamOnly(body.businessId as string, body.providerIds))) {
+    return NextResponse.json({ error: "Someone you picked is no longer on your team. Refresh and pick again." }, { status: 422 });
+  }
   if (problem) return NextResponse.json({ error: problem }, { status: 422 });
 
   const acting = await scope(personId, body.businessId);
@@ -310,6 +367,9 @@ async function handlePATCH(request: NextRequest) {
     patch = { active: body.active, service_attributes: body.active ? without(attrsNow, "draft", "archived") : attrsNow };
   } else {
     const problem = validate(body);
+    if (!problem && !(await teamOnly(body.businessId as string, body.providerIds))) {
+      return NextResponse.json({ error: "Someone you picked is no longer on your team. Refresh and pick again." }, { status: 422 });
+    }
     if (problem) return NextResponse.json({ error: problem }, { status: 422 });
     patch = {
       name: (body.name ?? "").trim(),
