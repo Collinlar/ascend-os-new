@@ -132,7 +132,7 @@ export default async function Sales({ searchParams }: { searchParams: Search }) 
   const period = resolveSalesPeriod(queue && !searchParams.period ? { period: "all" } : searchParams);
 
   const [summary, attention, unsent] = await Promise.all([
-    period.key === "all" ? Promise.resolve(null) : loadSummary(workspace.businessId, period, placeId),
+    period.key === "all" || device ? Promise.resolve(null) : loadSummary(workspace.businessId, period, placeId),
     loadAttention(workspace.businessId, placeId),
     loadUnsent(workspace.businessId, placeId).catch(() => []),
   ]);
@@ -188,7 +188,9 @@ export default async function Sales({ searchParams }: { searchParams: Search }) 
 
         {unsent.length > 0 && <UnsentNote unsent={unsent} tail="Includes synchronized sales only. Some device records may still be missing." />}
 
-        {period.key === "all" ? null : summary ? (
+        {/* The figures and the attention list count every till, so they stay
+            out of view while one till is shown. */}
+        {period.key === "all" || device ? null : summary ? (
           <Figures summary={summary} period={period} sp={searchParams} />
         ) : (
           <p role="status" className="rounded-[12px] bg-neutral-100 px-3.5 py-2.5 text-[13px] text-neutral-700">
@@ -196,7 +198,7 @@ export default async function Sales({ searchParams }: { searchParams: Search }) 
           </p>
         )}
 
-        <NeedsAttention attention={attention} placeName={placeName} />
+        {!device && <NeedsAttention attention={attention} placeName={placeName} />}
 
         <section aria-labelledby="register-title" className="flex flex-col gap-3">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
