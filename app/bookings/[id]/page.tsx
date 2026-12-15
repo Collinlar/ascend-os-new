@@ -14,27 +14,24 @@ import { currentWorkspace } from "@/lib/nav/workspace";
 import { formatGHS } from "@/lib/money";
 import { whatsappLink } from "@/lib/inventory/order-message";
 import { loadBooking } from "@/lib/services/booking";
+import { bookingRef } from "@/lib/services/booking-link";
+import { bookingState, deliveryState, moneyFacts, nextAction, paymentState, SOURCE_LABEL } from "@/lib/services/states";
+import { servicesAccess } from "@/lib/services/access";
+import { supabaseServer } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
 
-// One booking (Modules M4): who, when, with whom, where and for how much,
-// how it has gone, the money, and the customer behind it.
+// One booking (Services spec v1.0, 6.3): the request or reservation, the
+// money and the delivery as three separate facts; the agreed total, what
+// has been received and what is outstanding; one next step; then the
+// customer, the brief and the history. A pending or failed payment is not
+// money received.
 
 const when = (iso: string) =>
   new Date(iso).toLocaleString("en-GB", { timeZone: "Africa/Accra", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const localPhone = (e164: string) =>
   e164.startsWith("+233") && e164.length === 13 ? `0${e164.slice(4, 6)} ${e164.slice(6, 9)} ${e164.slice(9)}` : e164;
 const clock = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { timeZone: "Africa/Accra", hour: "2-digit", minute: "2-digit" });
-
-const STATE: Record<string, { text: string; tone: Tone }> = {
-  requested: { text: "Wants to book", tone: "warn" },
-  quoted: { text: "Price sent", tone: "info" },
-  confirmed: { text: "Confirmed", tone: "teal" },
-  in_progress: { text: "Happening now", tone: "info" },
-  completed: { text: "Done", tone: "ok" },
-  cancelled: { text: "Cancelled", tone: "mute" },
-  no_show: { text: "Did not come", tone: "bad" },
-};
 
 export default async function BookingPage({ params }: { params: { id: string } }) {
   await checkPageAccess("/bookings");
@@ -47,15 +44,37 @@ export default async function BookingPage({ params }: { params: { id: string } }
     );
   }
   if (!/^[0-9a-f-]{36}$/i.test(params.id)) notFound();
-  const b = await loadBooking(workspace.businessId, params.id).catch(() => null);
+  const [b, access, sourceRow] = await Promise.all([
+    loadBooking(workspace.businessId, params.id).catch(() => null),
+    servicesAccess(),
+    // Where it came from (0211). Before 0211 there is no column; say nothing.
+    supabaseServer()
+      .from("service_booking")
+      .select("source")
+      .eq("id", params.id)
+      .eq("business_id", workspace.businessId)
+      .maybeSingle()
+      .then((r) => (r.error ? null : ((r.data?.source as string | null) ?? null)), () => null),
+  ]);
   if (!b) notFound();
+  // Someone who handles only their own bookings opens only those.
+  if (access?.ownOnly && b.providerId !== access.ownOnly) notFound();
+  const seeMoney = access?.seeMoney ?? false;
 
-  const st = STATE[b.status] ?? { text: b.status, tone: "mute" as Tone };
-  // A deposit taken by a pay link is also a payment row; one recorded on the
-  // booking alone is not. Count whichever is more, never both.
-  const paid = Math.max(b.payments.reduce((n, p) => n + p.amount, 0), b.depositPaid);
-  const depositOwed = Math.max(0, b.depositRequired - b.depositPaid);
-  const balance = b.price !== null ? Math.max(0, b.price - paid) : null;
+  // Only confirmed money counts as received (spec SX-033). A deposit taken
+  // by a pay link is also a payment row; one recorded on the booking alone
+  // is not. Count whichever is more, never both.
+  const confirmedPaid = b.payments.filter((p) => p.status === "confirmed").reduce((n, p) => n + p.amount, 0);
+  const facts = { status: b.status, start: b.start, price: b.price, depositRequired: b.depositRequired, depositPaid: b.depositPaid, received: confirmedPaid };
+  const money = moneyFacts(facts);
+  const paid = money.received;
+  const depositOwed = money.depositOwed;
+  const balance = money.outstanding;
+  const bState = bookingState(b);
+  const dState = deliveryState(b);
+  const pState = paymentState(facts);
+  const next = nextAction(facts);
+  const ref = bookingRef(b.id);
   const first = b.customer.name.split(/\s+/)[0];
   const ask =
     depositOwed > 0.005 && b.customer.phone && ["requested", "quoted", "confirmed"].includes(b.status)
@@ -73,19 +92,66 @@ export default async function BookingPage({ params }: { params: { id: string } }
             <Icon name="back" size={15} />
             Back to the day
           </Link>
-          <Card>
+          {/* The booking, its three separate states, and the money (spec 6.3). */}
+          <section className="flex flex-col gap-4 rounded-[20px] border border-line-brand bg-white px-5 py-5 sm:px-6">
+            <span className="flex flex-col gap-1">
+              <span className="num text-[11px] font-semibold uppercase tracking-[0.18em] text-neutral-600">
+                Booking {ref}
+                {sourceRow ? ` · ${SOURCE_LABEL[sourceRow] ?? sourceRow}` : ""}
+              </span>
+              <h2 className="font-heading text-[22px] font-extrabold leading-[1.2] text-ink-heading">{b.service.name}</h2>
+              <span className="text-[13.5px] text-neutral-700">
+                {b.customer.name} · {b.start ? when(b.start) : "No time yet"} · {b.serviceAddress ?? b.placeName ?? "Place not set"}
+              </span>
+            </span>
+            <dl className="grid grid-cols-3 gap-2 rounded-[14px] bg-neutral-100 px-3.5 py-3">
+              <State label="Booking" text={bState.text} tone={bState.tone} />
+              <State label="Payment" text={seeMoney ? pState.text : "Not shown"} tone={seeMoney ? pState.tone : "mute"} />
+              <State label="Delivery" text={dState?.text ?? (b.status === "cancelled" ? "Not happening" : "Not booked yet")} tone={dState?.tone ?? "mute"} />
+            </dl>
+            {seeMoney && (
+              <dl className="grid grid-cols-3 gap-2">
+                <Amount label="Agreed total" value={money.agreed === null ? "Not agreed" : formatGHS(money.agreed)} />
+                <Amount label="Received" value={formatGHS(paid)} />
+                <Amount label="Outstanding" value={balance === null ? (b.status === "cancelled" ? "None" : "Not agreed") : formatGHS(balance)} strong={balance !== null && balance > 0.005} />
+              </dl>
+            )}
+            {next && (
+              <div className="flex flex-col gap-2 rounded-[14px] border border-teal-200 bg-teal-50 px-4 py-3">
+                <strong className="text-[14px] text-teal-800">Next: {next.label}</strong>
+                <span className="text-[13px] leading-relaxed text-teal-800">
+                  {next.kind === "review"
+                    ? b.start
+                      ? "Accept it to confirm the time, or cancel it with a reason. Nothing is booked until you do."
+                      : "Agree a time and price with them, then give it a time. A request holds no time and nothing is owed yet."
+                    : next.kind === "deposit"
+                      ? `The time is held for ${first}. The ${formatGHS(depositOwed)} deposit is not in yet. Ask for it, then record it when it arrives.`
+                      : next.kind === "start"
+                        ? "Start it when the customer arrives or the work begins."
+                        : next.kind === "complete"
+                          ? "Mark it done when the work is finished. Any balance stays owed until it is paid."
+                          : `The service is done and ${balance !== null ? formatGHS(balance) : "a balance"} is still owed. Record it when it is paid.`}
+                </span>
+              </div>
+            )}
+          </section>
+          <Card title="Customer and details">
             <div className="flex items-start justify-between gap-3">
               <span className="flex min-w-0 items-center gap-3">
                 <Avatar name={b.customer.name} size={42} />
                 <span className="flex min-w-0 flex-col gap-0.5">
-                  <strong className="truncate font-heading text-[18px] text-ink-heading">{b.customer.name}</strong>
+                  <strong className="truncate font-heading text-[17px] text-ink-heading">{b.customer.name}</strong>
                   <span className="text-xs text-neutral-600">
                     {b.visitNumber === 1 ? "First visit" : `Visit ${b.visitNumber}`}
                     {b.customer.phone ? ` · ${localPhone(b.customer.phone)}` : ""}
                   </span>
                 </span>
               </span>
-              <StatusPill tone={st.tone}>{st.text}</StatusPill>
+              {b.customer.phone && (
+                <a href={`https://wa.me/${b.customer.phone.replace("+", "")}`} target="_blank" rel="noopener noreferrer" className={`${secondaryAction} min-h-[44px]`}>
+                  Message {first}
+                </a>
+              )}
             </div>
             <div className="grid grid-cols-2 gap-3 rounded-panel bg-neutral-100 px-4 py-3 sm:grid-cols-4">
               <Fact label="When" value={b.start ? when(b.start) : "Not set"} sub={b.end ? `Until about ${clock(b.end)}` : undefined} />
@@ -93,11 +159,11 @@ export default async function BookingPage({ params }: { params: { id: string } }
               <Fact label="Where" value={b.serviceAddress ?? b.placeName ?? "Not set"} sub={b.serviceAddress ? "At their place" : undefined} />
               <Fact
                 label="Price"
-                value={b.price !== null ? formatGHS(b.price) : "Not set"}
+                value={!seeMoney ? "Not shown" : b.price !== null ? formatGHS(b.price) : "Not agreed"}
                 sub={b.kind?.model === "class_session" ? `${b.kind.seats} seat${b.kind.seats === 1 ? "" : "s"}` : b.kind?.travelFee ? `with ${formatGHS(b.kind.travelFee)} travel` : undefined}
               />
             </div>
-            <span className="text-xs font-semibold text-neutral-600">How this booking is going</span>
+            <span className="text-xs font-semibold text-neutral-600">History</span>
             <Timeline entries={b.flow.map((f) => ({ id: f.id, title: f.title, detail: [when(f.at), f.detail].filter(Boolean).join(", "), tone: f.tone }))} />
           </Card>
           {b.kind?.request && (
@@ -137,30 +203,46 @@ export default async function BookingPage({ params }: { params: { id: string } }
           {b.notes && (
             <Card title={`Notes for ${b.providerName?.split(/\s+/)[0] ?? "whoever does it"}`}>
               <p className="text-[13.5px] text-ink">{b.notes}</p>
+              <span className="text-[12px] text-neutral-600">For your team. The customer never sees these.</span>
             </Card>
           )}
         </div>
 
         <div className="flex flex-col gap-4">
-          <Card title="Money">
-            {b.depositRequired > 0 && (
-              <Row k="Deposit" v={`${formatGHS(b.depositPaid)} of ${formatGHS(b.depositRequired)}`} />
-            )}
-            {b.payments.map((p) => (
-              <Row key={p.id} k={`${p.method}, ${when(p.at)}`} v={formatGHS(p.amount)} />
-            ))}
-            {balance !== null && <Row k="Still to pay" v={formatGHS(balance)} strong />}
-            {balance !== null && balance > 0.005 && ["confirmed", "in_progress", "completed"].includes(b.status) && (
-              <RecordPayment source="service_booking" sourceId={b.id} left={balance} customerFirst={first} />
-            )}
-            {ask && (
-              <a href={ask} target="_blank" rel="noopener noreferrer" className={`${secondaryAction} min-h-[40px] justify-center`}>
-                <Icon name="send" size={15} />
-                Ask {first} for the deposit on WhatsApp
-              </a>
-            )}
-          </Card>
-          <Card title="Change this booking">
+          {seeMoney && (
+            <Card title="Payment">
+              {b.depositRequired > 0 && <Row k="Deposit asked for" v={`${formatGHS(Math.min(b.depositPaid, b.depositRequired))} of ${formatGHS(b.depositRequired)}`} />}
+              {b.payments.length === 0 && <span className="text-[13px] text-neutral-600">No money recorded yet.</span>}
+              {b.payments.map((p) => (
+                <span key={p.id} className="flex flex-col gap-0.5 border-t border-neutral-100 pt-2 first:border-t-0 first:pt-0">
+                  <Row k={`${p.method}, ${when(p.at)}`} v={formatGHS(p.amount)} />
+                  <span className="text-[11.5px] text-neutral-600">
+                    {p.status !== "confirmed"
+                      ? p.status === "pending" || p.status === "initiated"
+                        ? "Being checked. Not counted as received yet."
+                        : "Did not go through. Not counted."
+                      : p.verification === "provider_confirmed"
+                        ? "Confirmed by the payment provider"
+                        : p.verification === "customer_confirmed"
+                          ? "Confirmed by the customer"
+                          : "Recorded by your team"}
+                  </span>
+                </span>
+              ))}
+              {balance !== null && <Row k="Outstanding" v={formatGHS(balance)} strong />}
+              {balance !== null && balance > 0.005 && ["confirmed", "in_progress", "completed"].includes(b.status) && (
+                <RecordPayment source="service_booking" sourceId={b.id} left={depositOwed > 0.005 ? depositOwed : balance} customerFirst={first} />
+              )}
+              {ask && (
+                <a href={ask} target="_blank" rel="noopener noreferrer" className={`${secondaryAction} min-h-[44px] justify-center`}>
+                  <Icon name="send" size={15} />
+                  Request deposit on WhatsApp
+                </a>
+              )}
+              {ask && <span className="text-[11.5px] text-neutral-600">Opens WhatsApp with the message ready. Sending it is up to you; Ascend does not count it as sent.</span>}
+            </Card>
+          )}
+          <Card title={next && ["review", "start", "complete"].includes(next.kind) ? next.label : "More actions"}>
             <BookingActions bookingId={b.id} status={b.status} providerId={b.providerId} team={b.team} />
             {!["requested", "quoted", "confirmed", "in_progress"].includes(b.status) && (
               <span className="text-[13px] text-neutral-600">
@@ -197,6 +279,26 @@ export default async function BookingPage({ params }: { params: { id: string } }
         </div>
       </div>
     </ModulePage>
+  );
+}
+
+function State({ label, text, tone }: { label: string; text: string; tone: Tone }) {
+  return (
+    <span className="flex min-w-0 flex-col gap-1">
+      <dt className="text-[11.5px] font-semibold text-neutral-600">{label}</dt>
+      <dd>
+        <StatusPill tone={tone}>{text}</StatusPill>
+      </dd>
+    </span>
+  );
+}
+
+function Amount({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
+  return (
+    <span className="flex min-w-0 flex-col gap-0.5">
+      <dt className="text-[12px] text-neutral-600">{label}</dt>
+      <dd className={`num truncate font-heading text-[19px] font-bold ${strong ? "text-ink-heading" : "text-ink"}`}>{value}</dd>
+    </span>
   );
 }
 

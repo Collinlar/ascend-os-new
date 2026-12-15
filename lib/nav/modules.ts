@@ -68,11 +68,12 @@ export const MODULES = {
     icon: "users",
     tagline: "Know your customers. Build relationships. Keep them coming back.",
   },
+  // Services spec v1.0, 19: the merchant-facing promise.
   services: {
     kicker: "Ascend Services",
-    title: "Bookings",
+    title: "Services",
     icon: "calendar",
-    tagline: "Customers book you and pay deposits. Ascend keeps your schedule, customers and earnings together.",
+    tagline: "Let customers book you. Manage your work. Get paid.",
   },
   inventory: {
     kicker: "Ascend Inventory",
@@ -153,16 +154,24 @@ export function officeTabs(
   return tabs.filter((t) => t.shown).map(({ label, href }) => ({ label, href, current: href === current }));
 }
 
-/** Services: the schedule, what is offered, and when. */
+/** Services (Services spec v1.0, 3.1): four destinations. Overview is
+ *  /services; Bookings and Availability keep the addresses they always had,
+ *  so bookmarks and shared links still land; the catalogue moved to
+ *  /services/catalogue. Settings is an action, not a tab. `waiting` is the
+ *  requests this person can answer. A page that is not a tab passes null. */
 export function servicesTabs(
   capabilities: Set<string>,
-  current: "/bookings" | "/services" | "/availability"
+  current: "/services" | "/bookings" | "/services/catalogue" | "/availability" | null,
+  opts: { waiting?: number; catalogue?: boolean } = {}
 ): ModuleTab[] {
-  return routeTabs(capabilities, current, [
-    { label: "Bookings", href: "/bookings" },
-    { label: "Services", href: "/services" },
-    { label: "Availability", href: "/availability" },
-  ]);
+  if (!capabilities.has("services.bookings")) return [];
+  const tabs: Array<{ label: string; href: string; shown: boolean }> = [
+    { label: "Overview", href: "/services", shown: true },
+    { label: opts.waiting ? `Bookings (${opts.waiting})` : "Bookings", href: "/bookings", shown: true },
+    { label: "Services", href: "/services/catalogue", shown: opts.catalogue !== false },
+    { label: "Availability", href: "/availability", shown: capabilities.has("services.basic_availability") },
+  ];
+  return tabs.filter((t) => t.shown).map(({ label, href }) => ({ label, href, current: href === current }));
 }
 
 /** What the business may do, for a page that only needs its tabs. */

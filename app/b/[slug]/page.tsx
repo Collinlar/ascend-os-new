@@ -98,6 +98,7 @@ async function load(slug: string) {
         depositAmount: attrs.deposit_amount ? Number(attrs.deposit_amount) : null,
         category: (item.category as string) || null,
         photo: (item.photo_url as string) || null,
+        priceFrom: attrs.price_mode === "from",
         // How it is booked, and home service (round 4, S3).
         model: (["class_session", "quote_first"].includes(String(attrs.booking_model)) ? attrs.booking_model : "fixed_slot") as BookableService["model"],
         home: (() => {

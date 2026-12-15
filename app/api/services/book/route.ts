@@ -211,6 +211,12 @@ async function handlePOST(request: NextRequest) {
     );
   }
 
+  // Where it came from (0211): the booking page. Never in the way of the
+  // booking itself, and harmless before 0211 adds the column.
+  if (data.booking_id) {
+    await db.from("service_booking").update({ source: "booking_page" }).eq("id", data.booking_id).is("source", null).then(() => null, () => null);
+  }
+
   // What they told us, and the offers opt-in with the booking as its
   // evidence. Neither is ever in the way of the booking itself.
   const note = typeof body.note === "string" ? body.note.trim().slice(0, 300) : "";

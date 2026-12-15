@@ -23,17 +23,7 @@ export interface DayBooking {
   serviceAddress: string | null;
 }
 
-/** Where a booking stands, as the schedule colours it. */
-export type DayTone = "paid" | "awaiting" | "done" | "no_show" | "cancelled" | "booked" | "requested";
-
-export function toneOf(b: Pick<DayBooking, "status" | "depositRequired" | "depositPaid">): DayTone {
-  if (b.status === "completed") return "done";
-  if (b.status === "no_show") return "no_show";
-  if (b.status === "cancelled") return "cancelled";
-  if (b.status === "requested" || b.status === "quoted") return "requested";
-  if (b.depositRequired > 0.005) return b.depositPaid + 0.005 >= b.depositRequired ? "paid" : "awaiting";
-  return "booked";
-}
+// Where a booking stands is read in lib/services/states.ts (spec 7.1).
 
 export interface DayColumn {
   membershipId: string | null;
@@ -49,9 +39,15 @@ export interface ServicesDay {
   requests: Array<{ id: string; start: string | null; customer: string; service: string; status: string; price: number | null; address: string | null }>;
   deposits: Array<{ id: string; start: string; customer: string; phone: string | null; owed: number; service: string }>;
   businessName: string;
+  /** Nobody works this day, or all of it is blocked (spec 4.1, SX-007). */
+  closed: boolean;
 }
 
-export async function loadServicesDay(businessId: string, day: string): Promise<ServicesDay> {
+export async function loadServicesDay(
+  businessId: string,
+  day: string,
+  scope: { placeFilter?: string | null; ownMembershipId?: string | null } = {}
+): Promise<ServicesDay> {
   const db = supabaseServer();
   const from = `${day}T00:00:00Z`;
   const to = new Date(new Date(from).getTime() + 864e5).toISOString();
@@ -59,21 +55,29 @@ export async function loadServicesDay(businessId: string, day: string): Promise<
   const cols =
     "id, status, scheduled_start, scheduled_end, price_quoted, deposit_required, deposit_paid, assigned_membership_id, service_address, customer:customer_id(display_name, phone_e164), item:item_id(name), location:location_id(name)";
 
-  const [dayRows, members, away, requests, owing, business] = await Promise.all([
-    db.from("service_booking").select(cols).eq("business_id", businessId).gte("scheduled_start", from).lt("scheduled_start", to).order("scheduled_start"),
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const scoped = (q: any): any => {
+    let out = q.eq("business_id", businessId);
+    if (scope.placeFilter) out = out.eq("location_id", scope.placeFilter);
+    if (scope.ownMembershipId) out = out.eq("assigned_membership_id", scope.ownMembershipId);
+    return out;
+  };
+
+  const [dayRows, members, away, requests, owing, business, hours] = await Promise.all([
+    scoped(db.from("service_booking").select(cols)).gte("scheduled_start", from).lt("scheduled_start", to).order("scheduled_start"),
     db.from("business_membership").select("id, person:person_id(full_name), role:role_id(key)").eq("business_id", businessId).eq("status", "active"),
-    db.from("staff_time_off").select("membership_id, starts_at, ends_at").eq("business_id", businessId).eq("status", "approved").lt("starts_at", to).gt("ends_at", from),
-    db.from("service_booking").select(cols).eq("business_id", businessId).in("status", ["requested", "quoted"]).order("scheduled_start", { ascending: true, nullsFirst: false }).limit(20),
-    db
-      .from("service_booking")
-      .select(cols)
-      .eq("business_id", businessId)
+    // Blocked time as available_slots counts it (0073): anything not
+    // declined or cancelled, including a provider's own blocks.
+    db.from("staff_time_off").select("membership_id, starts_at, ends_at").eq("business_id", businessId).not("status", "in", "(declined,cancelled)").lt("starts_at", to).gt("ends_at", from),
+    scoped(db.from("service_booking").select(cols)).in("status", ["requested", "quoted"]).order("scheduled_start", { ascending: true, nullsFirst: false }).limit(20),
+    scoped(db.from("service_booking").select(cols))
       .in("status", ["requested", "quoted", "confirmed"])
       .gt("deposit_required", 0)
       .gte("scheduled_start", nowIso)
       .order("scheduled_start")
       .limit(40),
     db.from("business").select("name").eq("id", businessId).maybeSingle(),
+    db.from("staff_availability").select("membership_id").eq("business_id", businessId).eq("day_of_week", new Date(`${day}T12:00:00Z`).getUTCDay()),
   ]);
 
   const toBooking = (b: Record<string, unknown>): DayBooking => {
@@ -94,7 +98,20 @@ export async function loadServicesDay(businessId: string, day: string): Promise<
       serviceAddress: (b.service_address as string | null) ?? null,
     };
   };
-  const bookings = (dayRows.data ?? []).map((b) => toBooking(b as Record<string, unknown>));
+  const bookings = ((dayRows.data ?? []) as Array<Record<string, unknown>>).map(toBooking);
+
+  // Closed: nobody in scope works this weekday, or each who does is
+  // blocked for the whole working day.
+  const working = Array.from(new Set(((hours.data ?? []) as Array<{ membership_id: string }>).map((h) => h.membership_id))).filter(
+    (m) => !scope.ownMembershipId || m === scope.ownMembershipId
+  );
+  const closed =
+    working.length === 0 ||
+    working.every((m) =>
+      ((away.data ?? []) as Array<{ membership_id: string; starts_at: string; ends_at: string }>).some(
+        (a) => a.membership_id === m && a.starts_at <= from && new Date(a.ends_at) >= new Date(to)
+      )
+    );
 
   // A column for everyone with something that day, then anyone who is away,
   // and one for work nobody has been given yet.
@@ -104,6 +121,7 @@ export async function loadServicesDay(businessId: string, day: string): Promise<
   for (const b of bookings) if (b.providerId) ids.add(b.providerId);
   for (const a of away.data ?? []) ids.add(a.membership_id as string);
   // A business with one person gets their column even on an empty day.
+  if (ids.size === 0 && scope.ownMembershipId) ids.add(scope.ownMembershipId);
   if (ids.size === 0 && (members.data ?? []).length === 1) ids.add(members.data![0].id as string);
   const columns: DayColumn[] = Array.from(ids)
     .map((id) => ({
@@ -126,14 +144,15 @@ export async function loadServicesDay(businessId: string, day: string): Promise<
       bookedValue: live.filter((b) => b.status !== "no_show").reduce((n, b) => n + (b.price ?? 0), 0),
       noShows: bookings.filter((b) => b.status === "no_show").length,
     },
-    requests: (requests.data ?? []).map((r) => {
+    requests: ((requests.data ?? []) as Array<Record<string, unknown>>).map((r) => {
       const b = toBooking(r as Record<string, unknown>);
       return { id: b.id, start: (r.scheduled_start as string | null) ?? null, customer: b.customer, service: b.service, status: b.status, price: b.price, address: b.serviceAddress };
     }),
-    deposits: (owing.data ?? [])
+    deposits: ((owing.data ?? []) as Array<Record<string, unknown>>)
       .map((r) => toBooking(r as Record<string, unknown>))
       .filter((b) => b.depositRequired - b.depositPaid > 0.005)
       .map((b) => ({ id: b.id, start: b.start, customer: b.customer, phone: b.customerPhone, owed: b.depositRequired - b.depositPaid, service: b.service })),
     businessName: (business.data?.name as string | undefined) ?? "us",
+    closed,
   };
 }

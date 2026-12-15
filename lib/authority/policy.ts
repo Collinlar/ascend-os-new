@@ -344,6 +344,13 @@ export const ROUTE_POLICY: Record<string, Partial<Record<Method, Policy>>> = {
     POST: member("body", { permission: ["bookings.manage", "bookings.manage_assigned"], capability: ["services.basic_availability"] }),
     DELETE: member({ table: "staff_time_off", bodyField: "timeOffId" }, { permission: ["bookings.manage", "bookings.manage_assigned"], capability: ["services.basic_availability"] }),
   },
+  // A booking the business enters itself (Services spec v1.0, 6.2; 0211).
+  // record_manual_booking checks bookings.manage again, or
+  // bookings.manage_assigned for work given to the person entering it.
+  "services/bookings": {
+    GET: member("query", { permission: ["bookings.manage", "bookings.manage_assigned"], capability: ["services.bookings"] }),
+    POST: member("body", { permission: ["bookings.manage", "bookings.manage_assigned"], capability: ["services.bookings"] }),
+  },
   "services/bookings/[id]": {
     POST: member({ table: "service_booking", param: "id" }, {
       permission: ["bookings.manage", "bookings.manage_assigned"],
@@ -437,7 +444,12 @@ export const PAGE_POLICY: Record<string, MemberRule> = {
   "/sales": { permission: ["sales.view"] },
   "/money": { permission: ["payments.view"] },
   "/bookings": { permission: ["bookings.manage", "bookings.manage_assigned"], capability: ["services.bookings"] },
-  "/services": { permission: ["catalogue.manage"], capability: ["services.bookings"] },
+  // Services spec v1.0, 3: the Overview is for whoever handles bookings or
+  // what is offered; the catalogue is for whoever manages what is offered.
+  "/services": { permission: ["bookings.manage", "bookings.manage_assigned", "catalogue.manage"], capability: ["services.bookings"] },
+  "/services/catalogue": { permission: ["catalogue.manage"], capability: ["services.bookings"] },
+  "/services/settings": { permission: ["bookings.manage", "business.settings"], capability: ["services.bookings"] },
+  "/bookings/new": { permission: ["bookings.manage", "bookings.manage_assigned"], capability: ["services.bookings"] },
   "/documents": { permission: ["documents.view"], capability: ["documents.issue"] },
   "/customers": { permission: ["customers.view"], capability: ["customers.core", "customers.basic"] },
   "/products": { permission: ["catalogue.manage"], capability: ["catalogue.core"] },
