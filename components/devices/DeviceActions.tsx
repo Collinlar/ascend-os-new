@@ -19,7 +19,7 @@ export function StoppedShift(props: Omit<Parameters<typeof LeftOpenShift>[0], "o
   return <LeftOpenShift {...props} onClosed={() => router.refresh()} />;
 }
 
-/** Records Mobile, Smart or Counter on a till that was never asked (0212). */
+/** Records Mobile, Smart or Counter on a till that was never asked (0213). */
 export function KindPicker({ deviceId, current, fallback }: { deviceId: string; current: DeploymentMode | null; fallback: string | null }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);

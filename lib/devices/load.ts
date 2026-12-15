@@ -13,8 +13,8 @@ import type { DeploymentMode, DeviceFacts } from "./states";
 const ACCRA = "Africa/Accra";
 
 const BASE = "id, label, status, mode, model, serial_number, device_number, last_sync_at, pending_transaction_count, receipt_seq_reported_at, unaccounted_sales, offline_lease_expires_at, paired_at, revoked_at, location_id";
-// Added by 0212. Read when present, so the page still opens before it is run.
-const WITH_0212 = `${BASE}, deployment_mode, revoke_reached_at`;
+// Added by 0213. Read when present, so the page still opens before it is run.
+const WITH_0213 = `${BASE}, deployment_mode, revoke_reached_at`;
 
 type Row = Record<string, unknown>;
 
@@ -28,7 +28,7 @@ export interface DeviceScope {
 
 export interface LoadedDevices {
   devices: DeviceFacts[];
-  /** False until migration 0212 is run: the experience is not yet recorded. */
+  /** False until migration 0213 is run: the experience is not yet recorded. */
   hasDeploymentMode: boolean;
 }
 
@@ -44,7 +44,7 @@ export async function loadDevices(scope: DeviceScope, onlyId?: string): Promise<
   };
 
   let hasDeploymentMode = true;
-  let res = await query(WITH_0212);
+  let res = await query(WITH_0213);
   if (res.error) {
     hasDeploymentMode = false;
     res = await query(BASE);

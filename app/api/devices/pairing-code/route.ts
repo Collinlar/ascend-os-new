@@ -83,7 +83,7 @@ async function handlePOST(request: NextRequest) {
   const label = typed || (await nextTillName(db, body.businessId, body.locationId));
 
   // Mobile, Smart or Counter, as chosen on Connect device (spec 8.1). It
-  // rides on the code and lands on the till when the code is spent (0212).
+  // rides on the code and lands on the till when the code is spent (0213).
   // A phone is still paired as a terminal here: device_mode business_mobile
   // belongs to "Sell from this phone", which signs the phone in as itself.
   const deploymentMode = ["mobile", "smart", "counter"].includes(body.deploymentMode ?? "") ? body.deploymentMode! : null;
@@ -99,7 +99,7 @@ async function handlePOST(request: NextRequest) {
     expires_at: new Date(Date.now() + CODE_TTL_MINUTES * 60_000).toISOString(),
   };
   let { error } = await db.from("device_pairing_code").insert(deploymentMode ? { ...row, deployment_mode: deploymentMode } : row);
-  // Before 0212 is run the column is not there. The till still pairs; only
+  // Before 0213 is run the column is not there. The till still pairs; only
   // the kind goes unrecorded.
   if (error && deploymentMode && /deployment_mode/.test(error.message)) {
     ({ error } = await db.from("device_pairing_code").insert(row));

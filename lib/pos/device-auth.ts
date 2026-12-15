@@ -74,8 +74,8 @@ export async function authenticateDevice(
     // A stopped till calling in is the moment it learns it is stopped: the
     // refusal it is about to get makes it lock (noteTillAnswer). Devices
     // shows "server revoked" and "reached the device" as different things
-    // (spec 11.1), so the first refusal is stamped (0212). Never a condition
-    // of answering; before 0212 is run this simply does nothing.
+    // (spec 11.1), so the first refusal is stamped (0213). Never a condition
+    // of answering; before 0213 is run this simply does nothing.
     await db
       .from("device_registration")
       .update({ revoke_reached_at: new Date().toISOString() })

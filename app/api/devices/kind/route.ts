@@ -1,7 +1,7 @@
 // Recording what kind of selling device a till is: Mobile POS, Smart POS or
 // Counter POS (Devices spec v1.0, 6.3 and 8.1).
 //
-// Tills set up before 0212 were never asked, and the spec forbids guessing
+// Tills set up before 0213 were never asked, and the spec forbids guessing
 // Smart POS from "Android" or Counter POS from "Windows". So the owner says,
 // once, from the device's page. It is a label for the owner's own clarity:
 // it grants nothing, changes no permission and touches no sale.

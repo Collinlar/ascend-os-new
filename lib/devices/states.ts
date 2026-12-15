@@ -43,7 +43,7 @@ export interface DeviceFacts {
   status: string;
   /** device_registration.mode: terminal or business_mobile. */
   mode: string;
-  /** Recorded on the Connect device journey (0212); null when not recorded. */
+  /** Recorded on the Connect device journey (0213); null when not recorded. */
   deploymentMode: DeploymentMode | null;
   model: string | null;
   serial: string | null;
@@ -55,9 +55,9 @@ export interface DeviceFacts {
   queueReportedAt: string | null;
   unaccounted: number;
   revokedAt: string | null;
-  /** When a stopped device first called in and was refused (0212). */
+  /** When a stopped device first called in and was refused (0213). */
   revokeReachedAt: string | null;
-  /** Whether revokeReachedAt is recorded at all (false before 0212 is run). */
+  /** Whether revokeReachedAt is recorded at all (false before 0213 is run). */
   reachKnown: boolean;
   session: { id: string; openedAt: string; cashier: string | null } | null;
   /** Synced sales recorded today on this device, by the business day. */
