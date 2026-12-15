@@ -284,6 +284,10 @@ export const ROUTE_POLICY: Record<string, Partial<Record<Method, Policy>>> = {
   "customers/[id]/consent": {
     POST: member({ table: "customer", param: "id" }, { permission: ["customers.manage"] }),
   },
+  // Correcting a name, phone or email: the same people who add customers (0212).
+  "customers/[id]/details": {
+    POST: member({ table: "customer", param: "id" }, { permission: ["customers.manage"] }),
+  },
   "customers/[id]/history": {
     GET: member({ table: "customer", param: "id" }, { permission: ["customers.view"] }),
   },
@@ -372,6 +376,16 @@ export const ROUTE_POLICY: Record<string, Partial<Record<Method, Policy>>> = {
       assigned: { permission: "bookings.manage_assigned", column: "assigned_membership_id" },
     }),
   },
+  // Cancel, decide the money, move, plan payments (0213). cancel_booking and
+  // reschedule_booking allow bookings.manage_assigned on your own booking;
+  // decide_booking_money and set_booking_payment_plan need bookings.manage.
+  "services/bookings/[id]/manage": {
+    POST: member({ table: "service_booking", param: "id" }, {
+      permission: ["bookings.manage", "bookings.manage_assigned"],
+      capability: ["services.bookings"],
+      assigned: { permission: "bookings.manage_assigned", column: "assigned_membership_id" },
+    }),
+  },
   "services/classes": {
     POST: member("body", { permission: ["bookings.manage"], capability: ["services.bookings"] }),
   },
@@ -425,6 +439,8 @@ export const ROUTE_POLICY: Record<string, Partial<Record<Method, Policy>>> = {
   // The free raw export of a period's sales; the handler checks data.export
   // and the place scope itself, whatever the group setting.
   "reports/export": { GET: member("active", { permission: ["data.export"] }) },
+  // Sales spec v1.0, 6.2: the register as CSV, free, for whoever may export.
+  "sales/export": { GET: member("active", { permission: ["data.export"] }) },
   // R2: making an advanced report (reports.view) and marking products do not
   // reorder (inventory.manage); the handler checks which by action, and the
   // database checks again. A report's own rows as a CSV, free.

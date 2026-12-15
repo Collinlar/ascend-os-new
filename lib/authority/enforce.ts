@@ -70,6 +70,7 @@ const ROUTE_GROUP: Record<string, string> = {
   // Adding a customer by hand: owners and managers (customers.manage, 0088).
   customers: "customers",
   "customers/[id]/consent": "customers",
+  "customers/[id]/details": "customers",
   "customers/[id]/history": "customers",
   "customers/[id]/notes": "customers",
   "customers/follow-ups": "customers",
@@ -98,9 +99,11 @@ export const CHECKED_ELSEWHERE: Record<string, string> = {
   "money/expense": "record_money_expense checks payments.view and the member's places (0205)",
   "payments/refund": "the route allows only the owner or a manager; request_refund checks again",
   "services/bookings/[id]/customer": "return_booking_deposit checks bookings.manage or bookings.manage_assigned (0151)",
+  "services/bookings/[id]/manage": "cancel_booking, reschedule_booking, decide_booking_money and set_booking_payment_plan check bookings.manage, or bookings.manage_assigned on your own booking where allowed (0213)",
   "services/classes": "schedule_class and cancel_class check bookings.manage (0152)",
-  "services/booking-settings": "set_booking_settings and answer_booking_wish check bookings.manage (0151)",
+  "services/booking-settings": "set_booking_settings and answer_booking_wish check bookings.manage (0151, 0213)",
   "reports/export": "the route checks data.export",
+  "sales/export": "the route checks data.export",
   "reports/advanced": "the route checks reports.view, and inventory.manage for do-not-reorder",
   "reports/advanced/raw": "the route checks reports.view",
 };

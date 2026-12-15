@@ -6,6 +6,8 @@ import { EmptyState, secondaryAction } from "@/components/shell/Page";
 import { Avatar, StatusPill, Timeline, type Tone } from "@/components/shell/Parts";
 import { Icon } from "@/components/shell/icons";
 import BookingActions from "@/components/services/BookingActions";
+import BookingChanges from "@/components/services/BookingChanges";
+import { loadBookingMoney } from "@/lib/services/booking-money";
 import BookingCustomerCare from "@/components/services/BookingCustomerCare";
 import RecordPayment from "@/components/payments/RecordPayment";
 import { MODULES } from "@/lib/nav/modules";
@@ -57,6 +59,7 @@ export default async function BookingPage({ params }: { params: { id: string } }
       .then((r) => (r.error ? null : ((r.data?.source as string | null) ?? null)), () => null),
   ]);
   if (!b) notFound();
+  const extras = await loadBookingMoney(workspace.businessId, b.id, b.payments.map((p) => p.id)).catch(() => null);
   // Someone who handles only their own bookings opens only those.
   if (access?.ownOnly && b.providerId !== access.ownOnly) notFound();
   const seeMoney = access?.seeMoney ?? false;
@@ -200,6 +203,24 @@ export default async function BookingPage({ params }: { params: { id: string } }
               )}
             </Card>
           )}
+          {extras?.ready && (
+            <Card title="Terms they booked under">
+              {extras.terms ? (
+                <>
+                  <Row k="Change or cancel themselves" v={extras.terms.changeWindowHours === 0 ? "Up to the start" : `Up to ${extras.terms.changeWindowHours} hours before`} />
+                  <Row k="Late cancellation" v={extras.terms.lateCancel === "keep" ? "Deposit kept" : extras.terms.lateCancel === "return" ? "Deposit returned" : "You decide"} />
+                  <Row k="Did not come" v={extras.terms.noShow === "keep" ? "Deposit kept" : extras.terms.noShow === "return" ? "Deposit returned" : "You decide"} />
+                  {extras.terms.note && <span className="text-[13px] text-neutral-700">{extras.terms.note}</span>}
+                  <span className="text-[11.5px] text-neutral-600">
+                    Version {extras.terms.version || "default"}
+                    {extras.terms.takenAt ? `, as at ${new Date(extras.terms.takenAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}` : ""}. Changing your terms later does not change these.
+                  </span>
+                </>
+              ) : (
+                <span className="text-[13px] text-neutral-600">This booking was made before terms were recorded, so none are on file. Decide any money question fairly and note why.</span>
+              )}
+            </Card>
+          )}
           {b.notes && (
             <Card title={`Notes for ${b.providerName?.split(/\s+/)[0] ?? "whoever does it"}`}>
               <p className="text-[13.5px] text-ink">{b.notes}</p>
@@ -229,6 +250,38 @@ export default async function BookingPage({ params }: { params: { id: string } }
                   </span>
                 </span>
               ))}
+              {extras && extras.parts.some((x) => x.kind === "instalment") && (
+                <span className="flex flex-col gap-1.5 border-t border-neutral-100 pt-2">
+                  <span className="text-xs font-semibold text-neutral-600">Payment plan</span>
+                  {extras.parts.map((x) => (
+                    <span key={x.id} className="flex items-center justify-between gap-2 text-[13px]">
+                      <span className="text-neutral-700">
+                        {x.kind === "deposit" ? "Deposit" : x.kind === "instalment" ? `Part due ${x.dueDate ? new Date(`${x.dueDate}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : ""}` : "Balance at completion"}
+                      </span>
+                      <span className="num font-semibold text-ink">
+                        {x.outstanding <= 0.005 ? `${formatGHS(x.amountDue)} paid` : x.paid > 0.005 ? `${formatGHS(x.paid)} of ${formatGHS(x.amountDue)}` : formatGHS(x.amountDue)}
+                      </span>
+                    </span>
+                  ))}
+                </span>
+              )}
+              {extras && extras.refunds.length > 0 && (
+                <span className="flex flex-col gap-1.5 border-t border-neutral-100 pt-2">
+                  <span className="text-xs font-semibold text-neutral-600">Refunds through the payment provider</span>
+                  {extras.refunds.map((r) => (
+                    <span key={r.id} className="flex items-center justify-between gap-2 text-[13px]">
+                      <span className="text-neutral-700">{formatGHS(r.amount)}</span>
+                      <StatusPill tone={r.status === "completed" ? "ok" : r.status === "failed" ? "bad" : "info"}>
+                        {r.status === "completed" ? "Back with the customer" : r.status === "failed" ? "Did not go through" : r.status === "pending" ? "Sent, waiting for the provider" : "Asked for"}
+                      </StatusPill>
+                    </span>
+                  ))}
+                  {extras.refunds.some((r) => r.status === "failed") && <span className="text-[12px] text-danger-ink">A refund that did not go through is still owed. The booking stays cancelled.</span>}
+                </span>
+              )}
+              {extras?.moneyDecision === "keep" && (
+                <span className="text-[12.5px] text-neutral-700">Deposit kept{extras.moneyNote ? `: ${extras.moneyNote}` : ""}.</span>
+              )}
               {balance !== null && <Row k="Outstanding" v={formatGHS(balance)} strong />}
               {balance !== null && balance > 0.005 && ["confirmed", "in_progress", "completed"].includes(b.status) && (
                 <RecordPayment source="service_booking" sourceId={b.id} left={depositOwed > 0.005 ? depositOwed : balance} customerFirst={first} />
@@ -243,7 +296,29 @@ export default async function BookingPage({ params }: { params: { id: string } }
             </Card>
           )}
           <Card title={next && ["review", "start", "complete"].includes(next.kind) ? next.label : "More actions"}>
-            <BookingActions bookingId={b.id} status={b.status} providerId={b.providerId} team={b.team} />
+            <BookingActions bookingId={b.id} status={b.status} providerId={b.providerId} team={b.team} hideCancel={Boolean(extras?.ready)} />
+            <BookingChanges
+              bookingId={b.id}
+              businessId={workspace.businessId}
+              itemId={b.itemId}
+              status={b.status}
+              start={b.start}
+              providerId={b.providerId}
+              team={b.team}
+              manageAll={access?.manageAll ?? false}
+              ownMembershipId={access?.ownOnly ?? access?.membershipId ?? null}
+              seeMoney={seeMoney}
+              paid={paid}
+              price={b.price}
+              depositRequired={b.depositRequired}
+              cancelledBy={b.care?.cancelledBy ?? null}
+              moneySettled={Boolean(extras?.moneyDecision) || (b.care?.depositToReturn ?? null) !== null}
+              updatedAt={extras?.updatedAt ?? null}
+              terms={extras?.terms ?? null}
+              parts={extras?.parts ?? []}
+              ready={Boolean(extras?.ready)}
+              customerFirst={first}
+            />
             {!["requested", "quoted", "confirmed", "in_progress"].includes(b.status) && (
               <span className="text-[13px] text-neutral-600">
                 {b.status === "cancelled" && b.cancellationReason ? `Cancelled: "${b.cancellationReason}".` : "This booking is finished."}

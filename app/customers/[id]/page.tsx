@@ -7,14 +7,16 @@ import { Avatar } from "@/components/shell/Parts";
 import { Icon } from "@/components/shell/icons";
 import { History } from "@/components/customers/ProfileParts";
 import Preferences from "@/components/customers/Preferences";
+import EditDetails from "@/components/customers/EditDetails";
 import Notes from "@/components/customers/Notes";
-import { FollowUpList, NewFollowUp } from "@/components/customers/FollowUps";
+import { FollowUpList, NewFollowUp, SuggestedFollowUps } from "@/components/customers/FollowUps";
 import { MODULES, customersTabs } from "@/lib/nav/modules";
 import { checkPageAccess } from "@/lib/authority/page";
 import { formatGHS } from "@/lib/money";
 import { loadCustomerProfile, type HistoryKind } from "@/lib/customers/profile";
 import { customersContext } from "@/lib/customers/context";
 import { loadFollowups, loadTeam } from "@/lib/customers/followups";
+import { loadSuggestions } from "@/lib/customers/suggestions";
 
 export const dynamic = "force-dynamic";
 
@@ -67,10 +69,13 @@ export default async function CustomerProfilePage({ params, searchParams }: { pa
   }
   if (!/^[0-9a-f-]{36}$/i.test(params.id)) notFound();
   const tab: Tab = searchParams.tab === "activity" ? "activity" : searchParams.tab === "notes" || searchParams.follow === "1" ? "notes" : "overview";
-  const [c, followups, team] = await Promise.all([
+  const [c, followups, team, suggested] = await Promise.all([
     loadCustomerProfile(ctx.businessId, params.id).catch(() => null),
     loadFollowups(ctx.businessId, { customerId: params.id }).catch(() => ({ available: false, items: [] })),
     ctx.runsThePlace ? loadTeam(ctx.businessId).catch(() => []) : Promise.resolve([]),
+    ctx.runsThePlace && (searchParams.tab === "notes" || searchParams.follow === "1")
+      ? loadSuggestions(ctx.businessId, { customerId: params.id }).catch(() => [])
+      : Promise.resolve([]),
   ]);
   if (!c) notFound();
 
@@ -189,6 +194,7 @@ export default async function CustomerProfilePage({ params, searchParams }: { pa
                   <Row k="Phone" v={c.phone ? localPhone(c.phone) : "None given"} />
                   <Row k="Email" v={c.email ?? "None given"} />
                 </div>
+                {ctx.canManage && <EditDetails customerId={c.id} name={c.name} phone={c.phone} email={c.email} updatedAt={c.updatedAt} />}
                 <Preferences customerId={c.id} status={c.marketing} history={c.consentHistory} canRecord={ctx.canManage} hasPhone={Boolean(c.phone)} />
               </Card>
             </div>
@@ -210,6 +216,7 @@ export default async function CustomerProfilePage({ params, searchParams }: { pa
                     showCustomer={false}
                     emptyText={`Nothing planned for ${first}. Add a follow-up whenever they need your attention.`}
                   />
+                  <SuggestedFollowUps items={suggested} showCustomer={false} />
                 </>
               ) : (
                 <p className="text-sm text-neutral-600">Follow-ups arrive with this week&apos;s update to Ascend.</p>

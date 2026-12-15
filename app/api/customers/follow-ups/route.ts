@@ -13,7 +13,10 @@ import { deniedByDatabase } from "@/lib/authority/denied";
 export const dynamic = "force-dynamic";
 
 interface Body {
-  action?: "create" | "complete" | "update";
+  action?: "create" | "complete" | "update" | "move";
+  /** create: what the follow-up is about (a suggestion), so it is never added twice. */
+  aboutType?: string;
+  aboutId?: string;
   customerId?: string;
   title?: string;
   detail?: string;
@@ -39,6 +42,7 @@ const SAID: Record<string, [string, number]> = {
   outcome_needed: ["Say how it went before finishing it.", 422],
   task_cancelled: ["That follow-up was called off, so it stays closed.", 409],
   task_closed: ["That follow-up is finished already.", 409],
+  about_not_found: ["That invoice or quotation is not this customer's.", 422],
   task_changed: ["Someone changed this follow-up a moment ago. We have loaded the latest. Check it and try again.", 409],
 };
 
@@ -60,11 +64,26 @@ async function handlePOST(request: NextRequest) {
   if (body.action === "create") {
     const p: Record<string, unknown> = { ...base, customer_id: body.customerId ?? "", title: body.title ?? "", detail: body.detail ?? "", due_at: body.dueAt ?? "" };
     if (body.assignTo !== undefined) p.assigned_membership_id = body.assignTo ?? "";
+    if (body.aboutId) {
+      p.about_type = body.aboutType ?? "document";
+      p.about_id = body.aboutId;
+    }
     call = await db.rpc("create_followup", { p });
   } else if (body.action === "complete") {
     call = await db.rpc("complete_followup", {
       p: { ...base, task_id: body.taskId ?? "", outcome: body.outcome ?? "", outcome_note: body.outcomeNote ?? "", next_title: body.nextTitle ?? "", next_due_at: body.nextDueAt ?? "" },
     });
+  } else if (body.action === "move") {
+    // The person it belongs to moves its day (0212); owners and managers move any.
+    call = await db.rpc("move_followup", {
+      p: { ...base, task_id: body.taskId ?? "", due_at: body.dueAt ?? "", expected_updated_at: body.expectedUpdatedAt ?? "" },
+    });
+    if (call.error && /someone_elses/.test(call.error.message)) {
+      return NextResponse.json({ error: "That follow-up is someone else's. Ask them or your manager to move it." }, { status: 403 });
+    }
+    if (call.error && /move_followup|could not find the function|schema cache/.test(call.error.message)) {
+      return NextResponse.json({ error: "Changing the day switches on once this week's database update has run." }, { status: 503 });
+    }
   } else if (body.action === "update") {
     // Only follow-ups go through here, never another kind of task.
     const { data: task } = await db.from("task").select("id").eq("id", body.taskId ?? "").eq("business_id", membership.business_id).eq("source_entity_type", "customer").maybeSingle();

@@ -2,11 +2,12 @@ import Link from "next/link";
 import { ModulePage } from "@/components/shell/Module";
 import { EmptyState, primaryAction } from "@/components/shell/Page";
 import { Icon } from "@/components/shell/icons";
-import { FollowUpList, NewFollowUp } from "@/components/customers/FollowUps";
+import { FollowUpList, NewFollowUp, SuggestedFollowUps } from "@/components/customers/FollowUps";
 import { MODULES, customersTabs } from "@/lib/nav/modules";
 import { checkPageAccess } from "@/lib/authority/page";
 import { customersContext } from "@/lib/customers/context";
 import { loadFollowups, loadTeam, type FollowUp } from "@/lib/customers/followups";
+import { loadSuggestions } from "@/lib/customers/suggestions";
 
 export const dynamic = "force-dynamic";
 
@@ -44,9 +45,12 @@ export default async function FollowUps({ searchParams }: { searchParams: { view
     );
   }
   const team = ctx.runsThePlace && searchParams.who === "team";
-  const [load, members] = await Promise.all([
+  // Suggestions name invoice balances, so they are for owners and managers,
+  // who already see them in Documents and Money.
+  const [load, members, suggested] = await Promise.all([
     loadFollowups(ctx.businessId, { onlyFor: team ? null : ctx.membershipId }).catch(() => null),
     ctx.runsThePlace ? loadTeam(ctx.businessId).catch(() => []) : Promise.resolve([]),
+    ctx.runsThePlace ? loadSuggestions(ctx.businessId).catch(() => []) : Promise.resolve([]),
   ]);
   const items = load?.items ?? [];
   const counts = Object.fromEntries(VIEWS.map((v) => [v.key, items.filter((f) => viewOf(f) === v.key).length])) as Record<View, number>;
@@ -139,6 +143,7 @@ export default async function FollowUps({ searchParams }: { searchParams: { view
                         : "Nothing here."
               }
             />
+            {view !== "completed" && <SuggestedFollowUps items={suggested} />}
           </>
         )}
       </div>

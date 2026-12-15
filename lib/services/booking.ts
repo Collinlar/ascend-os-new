@@ -8,6 +8,7 @@ import { supabaseServer } from "@/lib/supabase";
 
 export interface BookingDetail {
   id: string;
+  itemId: string;
   status: string;
   model: string;
   start: string | null;
@@ -57,7 +58,7 @@ export async function loadBooking(businessId: string, id: string): Promise<Booki
   const { data: b } = await db
     .from("service_booking")
     .select(
-      "id, status, model, scheduled_start, scheduled_end, created_at, price_quoted, deposit_required, deposit_paid, hold_expires_at, assigned_membership_id, service_address, staff_notes, cancellation_reason, no_show_at, customer_id, customer:customer_id(display_name, phone_e164, email), item:item_id(name, service_attributes), location:location_id(name), provider:assigned_membership_id(person:person_id(full_name))"
+      "id, item_id, status, model, scheduled_start, scheduled_end, created_at, price_quoted, deposit_required, deposit_paid, hold_expires_at, assigned_membership_id, service_address, staff_notes, cancellation_reason, no_show_at, customer_id, customer:customer_id(display_name, phone_e164, email), item:item_id(name, service_attributes), location:location_id(name), provider:assigned_membership_id(person:person_id(full_name))"
     )
     .eq("id", id)
     .eq("business_id", businessId)
@@ -164,6 +165,7 @@ export async function loadBooking(businessId: string, id: string): Promise<Booki
 
   return {
     id: b.id as string,
+    itemId: b.item_id as string,
     status: b.status as string,
     model: b.model as string,
     start: (b.scheduled_start as string | null) ?? null,

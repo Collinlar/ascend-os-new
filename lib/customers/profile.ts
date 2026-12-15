@@ -29,6 +29,8 @@ export interface CustomerProfile {
   name: string;
   phone: string | null;
   email: string | null;
+  /** For the stale-edit check when correcting details. */
+  updatedAt: string;
   createdVia: string;
   createdAt: string;
   marketingConsent: boolean;
@@ -60,6 +62,12 @@ export interface ConsentEntry {
   source: string | null;
   method: string | null;
   note: string | null;
+  /** grant: they agreed. refusal: a no recorded for someone who never agreed (0212). */
+  kind: "grant" | "refusal";
+  /** How the withdrawal came: merchant_recorded, whatsapp_reply, replaced_by_new_record... */
+  withdrawnSource: string | null;
+  /** For a no recorded in the profile: how they said it. */
+  withdrawnMethod: string | null;
 }
 
 export interface CustomerNote {
@@ -97,7 +105,7 @@ export async function loadCustomerProfile(businessId: string, id: string): Promi
   const db = supabaseServer();
   const { data: c } = await db
     .from("customer")
-    .select("id, display_name, phone_e164, email, created_via, created_at, marketing_consent, marketing_opt_out_at")
+    .select("id, display_name, phone_e164, email, created_via, created_at, updated_at, marketing_consent, marketing_opt_out_at")
     .eq("id", id)
     .eq("business_id", businessId)
     .maybeSingle();
@@ -105,7 +113,8 @@ export async function loadCustomerProfile(businessId: string, id: string): Promi
 
   const [summary, consent, sales, orders, bookings, documents, payments, messages, business, core, notes] = await Promise.all([
     db.rpc("business_customers", { p_business: businessId, p_query: (c.phone_e164 as string | null) ?? (c.display_name as string) }),
-    db.from("consent_record").select("id, granted_at, withdrawn_at, source, channel, evidence").eq("business_id", businessId).eq("customer_id", id).eq("purpose", "marketing").order("granted_at", { ascending: false }).limit(50),
+    // "*" so the 0212 kind column arrives once it exists, without breaking before.
+    db.from("consent_record").select("*").eq("business_id", businessId).eq("customer_id", id).eq("purpose", "marketing").order("granted_at", { ascending: false }).limit(50),
     db.from("sale").select("id, receipt_number, occurred_at, total, status, location:location_id(name)").eq("business_id", businessId).eq("customer_id", id).order("occurred_at", { ascending: false }).limit(60),
     db.from("shop_order").select("id, placed_at, total, status, fulfilment").eq("business_id", businessId).eq("customer_id", id).order("placed_at", { ascending: false }).limit(60),
     db.from("service_booking").select("id, scheduled_start, created_at, price_quoted, status, item:item_id(name), provider:assigned_membership_id(person:person_id(full_name))").eq("business_id", businessId).eq("customer_id", id).order("created_at", { ascending: false }).limit(60),
@@ -229,14 +238,15 @@ export async function loadCustomerProfile(businessId: string, id: string): Promi
   // says nothing about the customer, and a failed one even less (6).
   const activity = history.filter((h) => h.kind !== "message" && new Date(h.at).getTime() <= Date.now() && new Date(h.at).getUTCFullYear() > 2000);
   const purchaseDates = core as string[];
-  const consentRows = (consent.data ?? []) as Array<{ id: string; granted_at: string; withdrawn_at: string | null; source: string | null; channel: string | null; evidence: Record<string, unknown> | null }>;
-  const standing = consentRows.find((r) => !r.withdrawn_at) ?? consentRows[0] ?? null;
+  const consentRows = (consent.data ?? []) as Array<{ id: string; granted_at: string; withdrawn_at: string | null; source: string | null; channel: string | null; evidence: Record<string, unknown> | null; kind?: string; withdrawn_source?: string | null }>;
+  const standing = consentRows.find((r) => !r.withdrawn_at && r.kind !== "refusal") ?? consentRows[0] ?? null;
 
   return {
     id: c.id as string,
     name: c.display_name as string,
     phone: (c.phone_e164 as string | null) ?? null,
     email: (c.email as string | null) ?? null,
+    updatedAt: c.updated_at as string,
     createdVia: (c.created_via as string) ?? "manual",
     createdAt: c.created_at as string,
     marketingConsent: Boolean(c.marketing_consent),
@@ -249,6 +259,13 @@ export async function loadCustomerProfile(businessId: string, id: string): Promi
       source: r.source,
       method: typeof r.evidence?.method === "string" ? (r.evidence.method as string) : null,
       note: typeof r.evidence?.note === "string" ? (r.evidence.note as string) : null,
+      kind: r.kind === "refusal" ? "refusal" : "grant",
+      withdrawnSource: r.withdrawn_source ?? null,
+      withdrawnMethod: (() => {
+        const w = r.evidence?.withdrawal as Record<string, unknown> | undefined;
+        if (r.kind === "refusal") return typeof r.evidence?.method === "string" ? (r.evidence.method as string) : null;
+        return typeof w?.method === "string" ? (w.method as string) : null;
+      })(),
     })),
     figures: {
       spent: Number(me?.spent ?? 0),

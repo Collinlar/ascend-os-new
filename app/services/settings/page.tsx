@@ -3,7 +3,8 @@ import { redirect } from "next/navigation";
 import { ModulePage } from "@/components/shell/Module";
 import { secondaryAction } from "@/components/shell/Page";
 import { Icon } from "@/components/shell/icons";
-import ChangeWindow from "@/components/services/ChangeWindow";
+import BookingTerms from "@/components/services/BookingTerms";
+import { loadBookingTerms } from "@/lib/services/terms";
 import ShareBookingPage from "@/components/services/ShareBookingPage";
 import { MODULES, servicesTabs } from "@/lib/nav/modules";
 import { checkPageAccess } from "@/lib/authority/page";
@@ -26,12 +27,9 @@ export default async function ServicesSettings() {
   if (!workspace.capabilities.has("services.bookings")) redirect("/grow");
 
   const db = supabaseServer();
-  const [slugRow, hours] = await Promise.all([
+  const [slugRow, terms] = await Promise.all([
     db.from("business").select("shop_slug").eq("id", workspace.businessId).maybeSingle(),
-    db.rpc("booking_change_window", { p_business: workspace.businessId }).then(
-      (r) => (r.error ? null : Number(r.data)),
-      () => null
-    ),
+    loadBookingTerms(workspace.businessId),
   ]);
   const slug = (slugRow.data?.shop_slug as string | null) ?? null;
   const url = slug ? `${originFromRequest()}/b/${slug}` : null;
@@ -60,7 +58,7 @@ export default async function ServicesSettings() {
           )}
         </section>
 
-        <ChangeWindow businessId={workspace.businessId} hours={hours} />
+        <BookingTerms businessId={workspace.businessId} terms={terms} ready={terms.ready} />
 
         <section className="flex flex-col gap-2.5 rounded-[20px] border border-line-brand bg-white px-5 py-4">
           <h2 className="font-heading text-base font-bold text-ink-heading">Booking reminders</h2>
