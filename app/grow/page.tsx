@@ -51,7 +51,7 @@ export default async function Grow() {
         )}
 
         {available.map((o) => (
-          <Panel key={o.key} className="flex flex-col gap-4 px-5 py-5 sm:px-6">
+          <Panel key={o.key} id={o.key} className="flex scroll-mt-6 flex-col gap-4 px-5 py-5 sm:px-6">
             <div className="flex items-center gap-3">
               <span aria-hidden className="flex h-9 w-9 flex-none items-center justify-center rounded-[10px] bg-teal-50 text-teal-700">
                 <Icon name={ICON[o.key] ?? "grid"} size={18} />

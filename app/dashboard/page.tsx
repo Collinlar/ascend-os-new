@@ -16,6 +16,7 @@ import { currentWorkspace } from "@/lib/nav/workspace";
 import { canSeeBalance } from "@/lib/billing/account";
 import { setupPath } from "@/lib/domains/setup";
 import SetupPath from "@/components/shell/SetupPath";
+import OtherJobs from "@/components/shell/OtherJobs";
 import AttentionList, { type AttentionRow } from "@/components/shell/AttentionList";
 import { Icon, type IconName } from "@/components/shell/icons";
 import RiskBanner from "@/components/risk/RiskBanner";
@@ -247,6 +248,9 @@ export default async function Dashboard() {
 
           {/* @contrast-surface canvas */}
           {path && <SetupPath path={path} />}
+          {/* The jobs not taken on yet, while the business is still setting
+              up, for whoever may switch one on (business.settings). */}
+          {path && seesBalance && <OtherJobs held={workspace.productSets} />}
 
           <div className={`grid items-start gap-4 ${hasLeft ? "lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]" : ""}`}>
             {/* What has happened. */}
