@@ -1,5 +1,5 @@
-// Merchant-facing Discover management: start a campaign, pause one, or
-// appeal a suspension.
+// Merchant-facing Discover management: start a campaign, pause one, keep a
+// Create campaign draft (0218), or appeal a suspension.
 
 import { NextRequest, NextResponse } from "next/server";
 import { deniedByDatabase } from "@/lib/authority/denied";
@@ -7,9 +7,13 @@ import { currentPersonId } from "@/lib/auth/session";
 import { activeMembership } from "@/lib/auth/active-business";
 import { supabaseServer } from "@/lib/supabase";
 import { withAuthority } from "@/lib/authority/with-authority";
+import { cleanDraft } from "@/lib/growth/draft";
 
 interface Body {
-  action?: "start_campaign" | "pause_campaign" | "resume_campaign" | "appeal" | "create_campaign" | "estimate" | "fix_listing";
+  action?: "start_campaign" | "pause_campaign" | "resume_campaign" | "appeal" | "create_campaign" | "estimate" | "fix_listing" | "save_draft" | "discard_draft";
+  /** save_draft (0218): what the merchant chose so far, and the version it was read at. */
+  draft?: unknown;
+  draftVersion?: number;
   /** fix_listing (round 3, P3): take the flagged words out, or say it was edited. */
   removeFlagged?: boolean;
   /** appeal (round 3, P3): up to three files, as base64, PDF, JPG or PNG. */
@@ -71,6 +75,39 @@ async function handlePOST(request: NextRequest) {
     return NextResponse.json({ estimate: data ?? null });
   }
 
+  // The Create campaign draft, kept on the server so it follows the
+  // business to another phone or a cleared browser (Growth spec v1.0, 6.1;
+  // 0218). Saving names the version it was read at; when another device
+  // saved since, nothing is overwritten and the newer draft comes back.
+  if (body.action === "save_draft") {
+    const draft = cleanDraft(body.draft);
+    if (!draft) return NextResponse.json({ error: "That draft did not save. Tap again." }, { status: 422 });
+    const { data, error } = await db.rpc("save_campaign_draft", {
+      p: {
+        business_id: membership.business_id,
+        membership_id: membership.id,
+        base_version: Math.max(0, Math.round(Number(body.draftVersion) || 0)),
+        payload: draft,
+      },
+    });
+    if (error) {
+      if (/Could not find the function|function .* does not exist/.test(error.message)) {
+        return NextResponse.json({ error: "Drafts are kept on this device until this week's update." }, { status: 503 });
+      }
+      return NextResponse.json({ error: "Your draft did not save just now. It is still on this screen." }, { status: 500 });
+    }
+    const out = data as { saved: boolean; version: number; payload?: unknown };
+    if (!out.saved) {
+      return NextResponse.json({ saved: false, version: out.version, draft: cleanDraft(out.payload) }, { status: 409 });
+    }
+    return NextResponse.json({ saved: true, version: out.version });
+  }
+
+  if (body.action === "discard_draft") {
+    await db.from("campaign_draft").delete().eq("business_id", membership.business_id);
+    return NextResponse.json({ discarded: true });
+  }
+
   // A new campaign, sent for review (round 3, P2). The database checks the
   // permission, the listing, the places and the Balance again.
   if (body.action === "create_campaign") {
@@ -111,6 +148,8 @@ async function handlePOST(request: NextRequest) {
         { status: hit ? hit[2] : 500 }
       );
     }
+    // Submitted: the draft has become the campaign, on every device.
+    await db.from("campaign_draft").delete().eq("business_id", membership.business_id);
     return NextResponse.json({ campaignId: (data as { campaign_id: string }).campaign_id, most: (data as { most: number }).most });
   }
 
