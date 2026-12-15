@@ -103,6 +103,13 @@ export interface DispatchOutcome {
 
 export async function dispatchQueuedMessages(limit = 25): Promise<DispatchOutcome> {
   const db = supabaseServer();
+  // The last look before anything goes (0212): an offer whose customer no
+  // longer has a recorded agreement for that channel is held and refunded,
+  // not sent. Before 0212 runs the function is missing and nothing changes.
+  const held = await db.rpc("hold_marketing_without_permission", { p_limit: 500 });
+  if (held.error && !/hold_marketing_without_permission|could not find the function|schema cache/.test(held.error.message)) {
+    console.error("marketing hold check failed:", held.error.message);
+  }
   const { data: queued } = await db
     .from("message")
     .select(

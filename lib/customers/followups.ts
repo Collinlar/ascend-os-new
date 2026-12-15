@@ -31,6 +31,9 @@ export interface FollowUp {
   outcomeNote: string | null;
   doneAt: string | null;
   createdAt: string;
+  createdBy: string | null;
+  /** For the stale-change check when moving its day. */
+  updatedAt: string;
 }
 
 export interface FollowUpLoad {
@@ -40,7 +43,7 @@ export interface FollowUpLoad {
 }
 
 const COLS =
-  "id, title, detail, status, due_at, source_entity_id, assigned_membership_id, outcome, outcome_note, created_at, updated_at, assignee:assigned_membership_id(person:person_id(full_name))";
+  "id, title, detail, status, due_at, source_entity_id, assigned_membership_id, outcome, outcome_note, created_at, updated_at, created_by, assignee:assigned_membership_id(person:person_id(full_name))";
 
 /** Open follow-ups and those finished in the last 30 days. For one customer
  *  when customerId is given; only the viewer's own and unassigned ones when
@@ -91,6 +94,8 @@ export async function loadFollowups(
         outcomeNote: (r.outcome_note as string | null) ?? null,
         doneAt: r.status === "done" ? (r.updated_at as string) : null,
         createdAt: r.created_at as string,
+        createdBy: (r.created_by as string | null) ?? null,
+        updatedAt: r.updated_at as string,
       })),
   };
 }

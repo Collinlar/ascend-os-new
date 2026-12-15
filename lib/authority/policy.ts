@@ -279,6 +279,10 @@ export const ROUTE_POLICY: Record<string, Partial<Record<Method, Policy>>> = {
   "customers/[id]/consent": {
     POST: member({ table: "customer", param: "id" }, { permission: ["customers.manage"] }),
   },
+  // Correcting a name, phone or email: the same people who add customers (0212).
+  "customers/[id]/details": {
+    POST: member({ table: "customer", param: "id" }, { permission: ["customers.manage"] }),
+  },
   "customers/[id]/history": {
     GET: member({ table: "customer", param: "id" }, { permission: ["customers.view"] }),
   },

@@ -70,6 +70,7 @@ const ROUTE_GROUP: Record<string, string> = {
   // Adding a customer by hand: owners and managers (customers.manage, 0088).
   customers: "customers",
   "customers/[id]/consent": "customers",
+  "customers/[id]/details": "customers",
   "customers/[id]/history": "customers",
   "customers/[id]/notes": "customers",
   "customers/follow-ups": "customers",

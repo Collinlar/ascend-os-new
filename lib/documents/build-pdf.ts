@@ -1,6 +1,7 @@
 import "server-only";
 
 import { supabaseServer, supabaseUrl } from "@/lib/supabase";
+import { frozenParty } from "@/lib/documents/party";
 import { renderDocumentPdf, type PdfDocument, type PdfLine } from "./pdf";
 import { unknownPriceLines } from "./states";
 import { defaultTermsApply } from "./terms";
@@ -55,7 +56,8 @@ export async function buildDocumentPdf(
 
   const snapshot = doc.issued_snapshot as Record<string, unknown> | null;
   const business = doc.business as unknown as { name: string } | null;
-  const customer = doc.customer as unknown as {
+  // Details as issued, when the customer has been corrected since (0212).
+  const customer = ((doc.number ? await frozenParty(doc.id as string) : null) ?? doc.customer) as unknown as {
     display_name: string;
     phone_e164: string | null;
     organisation_name: string | null;
