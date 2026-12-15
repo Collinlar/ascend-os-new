@@ -5,6 +5,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { randomBytes } from "crypto";
 import { supabaseServer } from "@/lib/supabase";
 import { withAuthority } from "@/lib/authority/with-authority";
+import { recordImpressions } from "@/lib/growth/impressions";
 
 export const dynamic = "force-dynamic";
 
@@ -28,19 +29,7 @@ async function handleGET(request: NextRequest) {
 
   // Impressions are recorded for the promoted rows the customer was
   // actually shown, so merchants can see reach they paid for.
-  const promoted = (data ?? []).filter(
-    (r: { promoted: boolean; campaign_id: string | null }) => r.promoted && r.campaign_id
-  );
-  if (promoted.length > 0) {
-    await db.from("discover_event").insert(
-      promoted.map((r: { listing_id: string; campaign_id: string }) => ({
-        listing_id: r.listing_id,
-        campaign_id: r.campaign_id,
-        interaction: "impression",
-        was_promoted: true,
-      }))
-    );
-  }
+  await recordImpressions(data ?? []);
 
   return NextResponse.json({ results: data ?? [] });
 }

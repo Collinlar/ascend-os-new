@@ -51,12 +51,16 @@ export interface UndeliveredCampaign {
 export async function undeliveredCampaigns(): Promise<UndeliveredCampaign[]> {
   const db = supabaseServer();
   const before = new Date(Date.now() - DELIVERY_CHECK_HOURS * 36e5).toLocaleDateString("en-CA", { timeZone: "Africa/Accra" });
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Accra" });
   const { data, error } = await db
     .from("discover_campaign")
     .select("id, business_id, starts_at, ends_at, budget, spent, business:business_id(name), listing:listing_id(status, city, item:item_id(name))")
     .eq("status", "running")
     .eq("review_status", "approved")
     .lte("starts_at", before)
+    // Past its last day a campaign is finished, whatever its status says:
+    // nothing yet moves a running campaign to ended (seen 15 Dec 2026).
+    .or(`ends_at.is.null,ends_at.gte.${today}`)
     .order("starts_at")
     .limit(200);
   if (error || !data) return [];

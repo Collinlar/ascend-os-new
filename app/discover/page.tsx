@@ -3,6 +3,7 @@ import Link from "next/link";
 import { supabaseServer } from "@/lib/supabase";
 import { ResultRow, SellerNote, ShopCard, type DiscoverRow } from "@/components/discover/DiscoverResults";
 import { checkPageAccess } from "@/lib/authority/page";
+import { recordImpressions } from "@/lib/growth/impressions";
 
 export const dynamic = "force-dynamic";
 
@@ -108,6 +109,9 @@ export default async function Discover({
   const { q, city, category } = searchParams;
   const { rows, categories, cities } = await load(q, city, category);
   const searching = Boolean(q || category);
+  // The sponsored results this customer is about to see: all of a search,
+  // the first ten on the home screen (the same rows the page lists below).
+  await recordImpressions(searching ? rows : rows.slice(0, 10));
   const place = city ?? "you";
 
   const keep = (extra: Record<string, string | undefined>) => {
