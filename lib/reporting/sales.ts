@@ -66,8 +66,23 @@ const unique = <T,>(xs: Array<T | null | undefined>) => Array.from(new Set(xs.fi
 /** The latest sales, or null if the core could not be read. With a place,
  *  only that place's sales: invoices carry no place, so they show only
  *  under every place. */
-export async function loadSales(businessId: string, channel: SalesChannel | null, placeId: string | null = null): Promise<SaleRow[] | null> {
+export async function loadSales(businessId: string, channel: SalesChannel | null, placeId: string | null = null, deviceId: string | null = null): Promise<SaleRow[] | null> {
   const db = supabaseServer();
+  // One device's sales (Devices spec 9.3): its own till sales, newest first,
+  // found through the sale records it made.
+  let deviceSales: string[] | null = null;
+  if (deviceId) {
+    const { data, error } = await db
+      .from("sale")
+      .select("id")
+      .eq("business_id", businessId)
+      .eq("device_id", deviceId)
+      .order("occurred_at", { ascending: false })
+      .limit(SALES_LIMIT * 2);
+    if (error) return null;
+    deviceSales = (data ?? []).map((r) => r.id as string);
+    if (deviceSales.length === 0) return [];
+  }
   let query = db
     .from("commercial_transaction")
     .select("id, earned_at, channel, origin_type, origin_id, total, status, actor_membership_id")
@@ -78,6 +93,7 @@ export async function loadSales(businessId: string, channel: SalesChannel | null
     .limit(SALES_LIMIT);
   if (channel) query = query.eq("channel", channel);
   if (placeId) query = query.eq("location_id", placeId);
+  if (deviceSales) query = query.eq("origin_type", "sale").in("origin_id", deviceSales);
   const { data: txs, error } = await query;
   if (error) return null;
   const rows = txs ?? [];

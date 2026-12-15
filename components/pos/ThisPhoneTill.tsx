@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { isRegistered, pairThisPhone, pullCatalogue } from "@/lib/pos/registration";
+import { getDeviceContext, isRegistered, isStopped, pairThisPhone, pullCatalogue } from "@/lib/pos/registration";
 import { tillPrimary } from "@/components/pos/TillFrame";
 
 // "Sell from this phone": the owner or manager signed in on the phone in
@@ -30,7 +30,8 @@ export default function ThisPhoneTill({
   tone?: "light" | "till";
 }) {
   const [lookup, setLookup] = useState<Lookup | null>(null);
-  const [already, setAlready] = useState(false);
+  // This browser is a till already: its name, and whether it was stopped.
+  const [already, setAlready] = useState<{ label: string | null; stopped: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -38,7 +39,8 @@ export default function ThisPhoneTill({
     let live = true;
     (async () => {
       if (await isRegistered()) {
-        if (live) setAlready(true);
+        const [context, stopped] = await Promise.all([getDeviceContext(), isStopped()]);
+        if (live) setAlready({ label: context?.label ?? null, stopped });
         return;
       }
       try {
@@ -79,11 +81,25 @@ export default function ThisPhoneTill({
 
   if (already) {
     if (dark) return null;
+    // A stopped device must not be offered a till it can no longer open
+    // (Devices spec 5.1).
+    if (already.stopped) {
+      return (
+        <div className="rounded-[18px] border border-line bg-white px-5 py-4">
+          <p className="text-sm font-semibold text-ink">
+            This device was {already.label ? <>{already.label}, until it was stopped</> : "a till, until it was stopped"}.
+          </p>
+          <p className="mt-1 text-[13px] text-neutral-600">To sell from it again, connect it as a new till.</p>
+        </div>
+      );
+    }
     return (
-      <div className="rounded-[18px] border border-line bg-white px-5 py-4">
-        <p className="text-sm font-semibold text-ink">This phone is already a till.</p>
-        <a href="/pos" className="tap mt-1 inline-flex items-center text-sm font-semibold text-teal-dark underline">
-          Open the till
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-[18px] border border-line bg-white px-5 py-4">
+        <p className="text-sm font-semibold text-ink">
+          This device is connected{already.label ? <> as <span className="text-teal-dark">{already.label}</span></> : " as a till"}.
+        </p>
+        <a href="/pos" className="tap inline-flex min-h-[44px] items-center text-sm font-bold text-teal-dark underline">
+          Open till
         </a>
       </div>
     );

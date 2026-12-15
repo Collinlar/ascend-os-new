@@ -88,6 +88,13 @@ export default async function Settings() {
             <Link href="/team" className="tap flex min-h-[44px] items-center self-start text-[13.5px] font-bold text-teal-dark">
               Open Team
             </Link>
+            <h2 className="mt-3 border-t border-neutral-100 pt-4 font-heading text-base font-bold text-ink-heading">Checkout</h2>
+            <p className="text-[13px] leading-relaxed text-neutral-700">
+              What every till offers, such as whether services show at the counter.
+            </p>
+            <Link href="/settings/checkout" className="tap flex min-h-[44px] items-center self-start text-[13.5px] font-bold text-teal-dark">
+              Open checkout settings
+            </Link>
           </aside>
         </div>
       )}

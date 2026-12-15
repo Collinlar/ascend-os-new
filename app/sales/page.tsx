@@ -9,6 +9,7 @@ import { loadHomeFigures, METHOD_LABEL, CHANNEL_LABEL } from "@/lib/reporting/ho
 import { loadSales, loadShifts, SALES_LIMIT, type SaleRow, type SalesChannel, type ShiftRow } from "@/lib/reporting/sales";
 import { EmptyState, FigureRow, Panel, primaryAction } from "@/components/shell/Page";
 import { Icon } from "@/components/shell/icons";
+import { supabaseServer } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
 
@@ -26,7 +27,7 @@ const CHANNELS: Array<{ key: SalesChannel; label: string; cap: string }> = [
   { key: "documents", label: "Invoices", cap: "documents.issue" },
 ];
 
-export default async function Sales({ searchParams }: { searchParams: { tab?: string; channel?: string } }) {
+export default async function Sales({ searchParams }: { searchParams: { tab?: string; channel?: string; device?: string } }) {
   await checkPageAccess("/sales");
   const workspace = await currentWorkspace().catch(() => null);
   if (!workspace) redirect("/signin");
@@ -37,10 +38,15 @@ export default async function Sales({ searchParams }: { searchParams: { tab?: st
   const tab = searchParams.tab === "shifts" && hasTill ? "shifts" : "sales";
   const channel = channels.find((c) => c.key === searchParams.channel)?.key ?? null;
   const day = new Date().toLocaleDateString("en-CA", { timeZone: ACCRA });
+  // From a device's page: that device's sales only (Devices spec 9.3).
+  const deviceId = tab === "sales" && /^[0-9a-f-]{36}$/i.test(searchParams.device ?? "") ? searchParams.device! : null;
+  const device = deviceId
+    ? ((await supabaseServer().from("device_registration").select("id, label").eq("id", deviceId).eq("business_id", workspace.businessId).maybeSingle()).data as { id: string; label: string | null } | null)
+    : null;
 
   const [figures, sales, shifts] = await Promise.all([
     loadHomeFigures(workspace.businessId, day, workspace.placeFilter).catch(() => null),
-    tab === "sales" ? loadSales(workspace.businessId, channel, workspace.placeFilter).catch(() => null) : Promise.resolve(null),
+    tab === "sales" ? loadSales(workspace.businessId, device ? null : channel, device ? null : workspace.placeFilter, device?.id ?? null).catch(() => null) : Promise.resolve(null),
     tab === "shifts" ? loadShifts(workspace.businessId, workspace.placeFilter).catch(() => null) : Promise.resolve(null),
   ]);
 
@@ -97,6 +103,16 @@ export default async function Sales({ searchParams }: { searchParams: { tab?: st
       {tab === "sales" && workspace.placeFilter && workspace.canSeeAll && caps.has("documents.issue") && (
         <p className="mb-4 text-sm text-neutral-600">
           Showing {workspace.locationName ?? "this place"} only. Invoices belong to no one place, so they show under All places.
+        </p>
+      )}
+
+      {device && (
+        <p className="mb-4 flex flex-wrap items-center gap-x-3 rounded-panel bg-teal-50 px-4 py-2.5 text-sm text-teal-800">
+          <span>
+            Showing sales from <span className="font-bold">{device.label ?? "one till"}</span> only.
+          </span>
+          <Link href={`/devices/${device.id}`} className="tap flex min-h-[44px] items-center font-bold underline">Back to the device</Link>
+          <Link href="/sales" className="tap flex min-h-[44px] items-center font-bold underline">Show all sales</Link>
         </p>
       )}
 

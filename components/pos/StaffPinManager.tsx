@@ -30,9 +30,12 @@ const ROLES: Array<{ key: "cashier" | "manager"; label: string; detail: string }
 export default function StaffPinManager({
   businessId,
   staff,
+  bare = false,
 }: {
   businessId: string;
   staff: StaffRow[];
+  /** Inside a panel that already names it (Devices): no heading of its own. */
+  bare?: boolean;
 }) {
   const [rows, setRows] = useState(staff);
   const [adding, setAdding] = useState(false);
@@ -210,14 +213,18 @@ export default function StaffPinManager({
 
   return (
     <section>
-      <h2 className="text-2xl font-extrabold tracking-[-0.025em] text-ink">
-        Who can open a till
-      </h2>
-      <p className="mt-1 max-w-2xl text-sm font-medium text-slate-grey">
-        Each person types their own 4 digits to start selling, and their name
-        goes on every receipt they serve. A till will not open until at least
-        one person here has a PIN.
-      </p>
+      {!bare && (
+        <>
+          <h2 className="text-2xl font-extrabold tracking-[-0.025em] text-ink">
+            Who can open a till
+          </h2>
+          <p className="mt-1 max-w-2xl text-sm font-medium text-slate-grey">
+            Each person types their own 4 digits to start selling, and their name
+            goes on every receipt they serve. A till will not open until at least
+            one person here has a PIN.
+          </p>
+        </>
+      )}
 
       {error && (
         <p className="mt-3 rounded-panel bg-gold-light px-4 py-3 text-sm text-gold-ink">

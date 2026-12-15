@@ -186,6 +186,11 @@ export const ROUTE_POLICY: Record<string, Partial<Record<Method, Policy>>> = {
   "devices/rename": {
     POST: member({ table: "device_registration", bodyField: "deviceId" }, { permission: ["staff.manage"], capability: ["pos.tills"] }),
   },
+  // Recording Mobile, Smart or Counter on an older till; owner or manager
+  // again in the route.
+  "devices/kind": {
+    POST: member({ table: "device_registration", bodyField: "deviceId" }, { permission: ["staff.manage"], capability: ["pos.tills"] }),
+  },
   // Whether the tills show services (0198): whoever manages products.
   "devices/till-services": {
     POST: member("body", { permission: ["catalogue.manage"] }),
@@ -471,6 +476,8 @@ export const PAGE_POLICY: Record<string, MemberRule> = {
   // Business settings (Office spec v1.0, 4.1): places and the activity
   // history, moved out of Team. The page shows each part only to who holds it.
   "/settings": { permission: ["business.settings", "staff.manage"] },
+  // Checkout settings (Devices spec 13): what the tills offer.
+  "/settings/checkout": { permission: ["catalogue.manage", "staff.manage"] },
   "/work/approvals": { capability: ["office.work", "work.approvals", "pos.refunds"] },
   "/work/routines": { capability: ["office.work", "work.core", "office.basic_attendance", "office.basic_shifts", "office.basic_order_assignment", "people.provider_assignment"] },
   "/team/attendance": { permission: ["staff.manage"], capability: ["office.work", "office.basic_attendance"] },

@@ -9,6 +9,7 @@ import { nextTillName } from "@/lib/pos/till-names";
 import { withAuthority } from "@/lib/authority/with-authority";
 
 const CODE_TTL_MINUTES = 30;
+const REVOKE_REASONS = ["lost", "replaced", "unused", "untrusted", "other"];
 
 async function ownerContext(personId: string, businessId: string) {
   const db = supabaseServer();
@@ -35,7 +36,7 @@ async function handlePOST(request: NextRequest) {
     );
   }
 
-  let body: { businessId?: string; locationId?: string; label?: string };
+  let body: { businessId?: string; locationId?: string; label?: string; deploymentMode?: string };
   try {
     body = await request.json();
   } catch {
@@ -81,8 +82,14 @@ async function handlePOST(request: NextRequest) {
   const typed = (body.label ?? "").replace(/\s+/g, " ").trim().slice(0, 40);
   const label = typed || (await nextTillName(db, body.businessId, body.locationId));
 
+  // Mobile, Smart or Counter, as chosen on Connect device (spec 8.1). It
+  // rides on the code and lands on the till when the code is spent (0212).
+  // A phone is still paired as a terminal here: device_mode business_mobile
+  // belongs to "Sell from this phone", which signs the phone in as itself.
+  const deploymentMode = ["mobile", "smart", "counter"].includes(body.deploymentMode ?? "") ? body.deploymentMode! : null;
+
   const code = newPairingCode();
-  const { error } = await db.from("device_pairing_code").insert({
+  const row: Record<string, unknown> = {
     business_id: body.businessId,
     location_id: body.locationId,
     code_hash: hashPairingCode(code),
@@ -90,7 +97,13 @@ async function handlePOST(request: NextRequest) {
     label,
     created_by: context.membershipId,
     expires_at: new Date(Date.now() + CODE_TTL_MINUTES * 60_000).toISOString(),
-  });
+  };
+  let { error } = await db.from("device_pairing_code").insert(deploymentMode ? { ...row, deployment_mode: deploymentMode } : row);
+  // Before 0212 is run the column is not there. The till still pairs; only
+  // the kind goes unrecorded.
+  if (error && deploymentMode && /deployment_mode/.test(error.message)) {
+    ({ error } = await db.from("device_pairing_code").insert(row));
+  }
 
   if (error) {
     return NextResponse.json(
@@ -125,7 +138,7 @@ async function handleDELETE(request: NextRequest) {
   const db = supabaseServer();
   const { data: device } = await db
     .from("device_registration")
-    .select("id, business_id")
+    .select("id, business_id, status")
     .eq("id", body.deviceId)
     .maybeSingle();
   if (!device) {
@@ -139,12 +152,19 @@ async function handleDELETE(request: NextRequest) {
       { status: 403 }
     );
   }
+  // Revoking twice would stamp a new time and a new actor over the first.
+  if (device.status === "revoked" || device.status === "retired") {
+    return NextResponse.json({ revoked: true, already: true });
+  }
 
+  // A reason from the short list on the confirmation (spec 11.1), kept as
+  // a key so the history can say it in plain words.
+  const reason = REVOKE_REASONS.includes(body.reason ?? "") ? body.reason! : "other";
   const { error } = await db.rpc("revoke_device", {
     p: {
       device_id: device.id,
       actor_membership_id: context.membershipId,
-      reason: body.reason ?? "revoked by owner",
+      reason,
     },
   });
   if (error) {

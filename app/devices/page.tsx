@@ -1,209 +1,188 @@
-import { supabaseServer } from "@/lib/supabase";
-import { currentPersonId } from "@/lib/auth/session";
-import { activeMembership } from "@/lib/auth/active-business";
-import DeviceManager, { type DeviceRow } from "@/components/pos/DeviceManager";
-import StaffPinManager, { type StaffRow } from "@/components/pos/StaffPinManager";
-import TillServices from "@/components/pos/TillServices";
-import { kindLabel, tillShowsServices } from "@/lib/pos/till-services";
-import { EmptyState, PageHeader, PageShell } from "@/components/shell/Page";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { ModulePage } from "@/components/shell/Module";
+import { MODULES } from "@/lib/nav/modules";
+import { EmptyState, FigureRow, primaryAction } from "@/components/shell/Page";
+import { Icon } from "@/components/shell/icons";
 import { OfferSlot } from "@/components/commercial/OfferSlot";
 import { checkPageAccess } from "@/lib/authority/page";
 import { resolveAuthority } from "@/lib/authority/context";
-import { cashExpected } from "@/lib/pos/shift-left-open";
+import { currentWorkspace } from "@/lib/nav/workspace";
+import { supabaseServer } from "@/lib/supabase";
+import { loadDevices } from "@/lib/devices/load";
+import { isStopped, needsReview } from "@/lib/devices/states";
+import DeviceRegister from "@/components/devices/DeviceRegister";
+import ConnectDevice from "@/components/devices/ConnectDevice";
+import ThisPhoneTill from "@/components/pos/ThisPhoneTill";
+import StaffPinManager, { type StaffRow } from "@/components/pos/StaffPinManager";
+import Disclosure from "@/components/devices/Disclosure";
 
 export const dynamic = "force-dynamic";
 
-// Owner view of registered tills: what is out there, when each last checked
-// in, how much is still sitting unsent, and the ability to stop a lost one
-// (POS-013, POS-022, HWD-001).
+// Devices (Ascend Devices, POS Deployment & Hardware Management Experience
+// spec v1.0, wave 1). The owner's view of the equipment the business sells
+// through: what is authorized, what needs a person, and how to connect more.
+// One page, no tabs (spec 4). A sole trader with one phone sees that phone
+// and nothing that looks like a fleet dashboard (spec 5.3, DV01).
+//
+// Status is never one word any more: an open shift is not "selling now",
+// and a quiet device is not "offline" (lib/devices/states.ts).
 
-interface PageData {
-  businessId: string;
-  /** The places a till can be set up for, oldest first. */
-  locations: Array<{ id: string; name: string }>;
-  devices: DeviceRow[];
-  staff: StaffRow[];
-  /** Services at the till (0198); null before it is run. */
-  tillServices: { choice: boolean | null; shows: boolean; kind: string | null; archetype: string | null; services: number; canChange: boolean } | null;
-}
-
-async function load(): Promise<PageData | null> {
-  try {
-    const personId = await currentPersonId();
-    if (!personId) return null;
-
-    const db = supabaseServer();
-    const membership = await activeMembership<{ business_id: string }>(personId);
-    if (!membership) return null;
-
-    // Every place a till can sell from. It used to be the first one only, so
-    // a business with a second shop could not give that shop a till: every
-    // till sold the first shop's stock and its sales landed there.
-    const { data: places } = await db
-      .from("location")
-      .select("id, name")
-      .eq("business_id", membership.business_id)
-      .eq("active", true)
-      .order("created_at");
-    // A manager limited to some places sets tills up for those only.
-    const authority = await resolveAuthority(personId, membership.business_id).catch(() => null);
-    const scope = authority?.locationScope?.length ? authority.locationScope : null;
-
-    // Services at the till: the choice, the kind of business and how many services it affects.
-    const [biz, svc] = await Promise.all([
-      db.from("business").select("archetype, till_shows_services").eq("id", membership.business_id).maybeSingle(),
-      db.from("catalogue_item").select("id", { count: "exact", head: true }).eq("business_id", membership.business_id).eq("kind", "service").eq("active", true).not("base_price", "is", null),
-    ]);
-    const bizRow = biz.data as { archetype: string | null; till_shows_services: boolean | null } | null;
-    const tillServices = biz.error || !bizRow
-      ? null
-      : {
-          choice: bizRow.till_shows_services,
-          shows: tillShowsServices(bizRow.till_shows_services, bizRow.archetype),
-          kind: kindLabel(bizRow.archetype),
-          archetype: bizRow.archetype,
-          services: svc.count ?? 0,
-          canChange: !!authority?.permissions.has("catalogue.manage"),
-        };
-    const locations = (places ?? [])
-      .filter((p) => !scope || scope.includes(p.id as string))
-      .map((p) => ({ id: p.id as string, name: (p.name as string) ?? "Your shop" }));
-    const placeName = new Map((places ?? []).map((p) => [p.id as string, p.name as string]));
-
-    const { data: devices } = await db
-      .from("device_registration")
-      .select("id, label, status, mode, model, serial_number, last_sync_at, pending_transaction_count, offline_lease_expires_at, paired_at, location_id")
-      .eq("business_id", membership.business_id)
-      .order("paired_at", { ascending: false, nullsFirst: false });
-
-    // What each till has actually taken today. A card that says a till is
-    // selling without saying how much is a status light, not a report.
-    const today = new Date().toISOString().slice(0, 10);
-    const { data: todaysSales } = await db
-      .from("sale")
-      .select("device_id, total")
-      .eq("business_id", membership.business_id)
-      .eq("business_date", today)
-      // A refund at the till is the original sale marked reversed plus a
-      // negative sale that cancels it. Both are counted so they cancel; with
-      // only "completed" the refund came off twice (a GHS 12 day read -26).
-      .in("status", ["completed", "reversed"]);
-
-    const takings = new Map<string, number>();
-    for (const row of todaysSales ?? []) {
-      if (!row.device_id) continue;
-      takings.set(row.device_id, (takings.get(row.device_id) ?? 0) + Number(row.total));
-    }
-
-    // Which tills have somebody behind them right now.
-    const { data: openShifts } = await db
-      .from("pos_shift")
-      .select("id, device_id, opened_at, opening_cash, cashier_membership_id")
-      .eq("business_id", membership.business_id)
-      .eq("status", "open");
-    const selling = new Set(
-      (openShifts ?? []).map((r) => r.device_id).filter(Boolean) as string[]
-    );
-
-    // Who could stand at a till, and whether they can open one yet. A till
-    // gates on a PIN, so a business with none has paired hardware it cannot
-    // sell from.
-    const { data: members } = await db
-      .from("business_membership")
-      .select("id, staff_pin_hash, person:person_id(full_name), role:role_id(key)")
-      .eq("business_id", membership.business_id)
-      .eq("status", "active");
-
-    const nameOf = new Map(
-      (members ?? []).map((m) => [m.id as string, (m.person as unknown as { full_name: string } | null)?.full_name ?? null])
-    );
-
-    // A stopped till's shift can never be closed on the till, so the owner
-    // counts it here (app/api/devices/close-shift). What the drawer should
-    // hold is worked out the way the close works it out.
-    const stoppedIds = new Set(
-      (devices ?? []).filter((d) => d.status === "revoked" || d.status === "retired").map((d) => d.id as string)
-    );
-    const leftOpen = new Map<string, NonNullable<DeviceRow["leftOpen"]>>();
-    for (const shift of openShifts ?? []) {
-      if (!shift.device_id || !stoppedIds.has(shift.device_id as string)) continue;
-      leftOpen.set(shift.device_id as string, {
-        shiftId: shift.id as string,
-        openedAt: shift.opened_at as string,
-        cashier: nameOf.get(shift.cashier_membership_id as string) ?? null,
-        expectedCash: await cashExpected(db, { id: shift.id as string, opening_cash: shift.opening_cash }),
-      });
-    }
-
-    const staff: StaffRow[] = (members ?? [])
-      .map((m) => ({
-        membershipId: m.id as string,
-        displayName:
-          (m.person as unknown as { full_name: string } | null)?.full_name ?? "Team member",
-        roleKey: (m.role as unknown as { key: string } | null)?.key ?? "cashier",
-        hasPin: Boolean(m.staff_pin_hash),
-      }))
-      .filter((m) => ["owner", "manager", "cashier"].includes(m.roleKey));
-
-    return {
-      businessId: membership.business_id,
-      locations,
-      staff,
-      tillServices,
-      devices: (devices ?? []).map((d) => ({
-        id: d.id,
-        label: d.label ?? "Till",
-        place: d.location_id ? placeName.get(d.location_id as string) ?? null : null,
-        status: d.status,
-        mode: String(d.mode ?? ""),
-        model: d.model,
-        serial: (d.serial_number as string | null) ?? null,
-        lastSyncAt: d.last_sync_at,
-        takingsToday: takings.get(d.id) ?? 0,
-      selling: selling.has(d.id),
-      pendingCount: d.pending_transaction_count ?? 0,
-        leftOpen: leftOpen.get(d.id) ?? null,
-        leaseExpiresAt: d.offline_lease_expires_at,
-      })),
-    };
-  } catch {
-    return null;
-  }
-}
-
-export default async function Devices() {
-  // Phase 1 authority check: records what it decides here, and acts on it
-  // only once this page's group is enforced (lib/authority/enforce.ts).
+export default async function Devices({ searchParams }: { searchParams: { connect?: string } }) {
   await checkPageAccess("/devices");
+  const workspace = await currentWorkspace().catch(() => null);
+  if (!workspace) redirect("/signin");
 
-  const data = await load();
+  const authority = await resolveAuthority(workspace.personId, workspace.businessId).catch(() => null);
+  const locationScope = authority?.locationScope?.length ? authority.locationScope : null;
+  const now = Date.now();
+
+  const [loaded, staff] = await Promise.all([
+    loadDevices({ businessId: workspace.businessId, placeFilter: workspace.placeFilter, locationScope }).catch(() => null),
+    loadStaff(workspace.businessId).catch(() => [] as StaffRow[]),
+  ]);
+
+  // Where a new till can be set up: the places this person reaches, and the
+  // place in view first when one is chosen.
+  const places = workspace.places
+    .filter((p) => !locationScope || locationScope.includes(p.id))
+    .sort((a, b) => (a.id === workspace.placeFilter ? -1 : b.id === workspace.placeFilter ? 1 : 0));
+
+  const devices = loaded?.devices ?? [];
+  const working = devices.filter((d) => !isStopped(d));
+  const review = devices.filter((d) => needsReview(d, now));
+  const open = working.filter((d) => d.session);
+  const connecting = searchParams.connect === "1";
+  const scopeName = workspace.placeFilter ? workspace.locationName : workspace.places.length > 1 ? "All places" : null;
+
+  const connectAction = connecting ? null : (
+    <Link href="/devices?connect=1" className={primaryAction}>
+      <Icon name="plus" size={16} />
+      Connect device
+    </Link>
+  );
 
   return (
-    <PageShell>
-      <PageHeader
-        title="Devices"
-        intro="Every till that sells for your business. Set up a new one, see which are selling, and stop one you no longer trust."
-      />
+    <ModulePage identity={MODULES.devices} action={connectAction}>
+      <div className="flex flex-col gap-5">
+        {connecting && (
+          <ConnectDevice businessId={workspace.businessId} places={places} />
+        )}
 
-      {data === null ? (
-        <EmptyState
-          title="Sign in to manage your tills."
-          detail="We send a code to the WhatsApp number your business is set up with."
-        />
-      ) : (
-        <div className="flex flex-col gap-6">
-          <DeviceManager
-            businessId={data.businessId}
-            locations={data.locations}
-            devices={data.devices}
-          />
-          <StaffPinManager businessId={data.businessId} staff={data.staff} />
-          {data.tillServices && <TillServices businessId={data.businessId} {...data.tillServices} />}
+        {/* This browser, if it is a till already, or the one-tap way to make it one. */}
+        {!connecting && <ThisPhoneTill />}
+
+        {loaded === null ? (
+          <EmptyState title="We couldn't load your devices." detail="Refresh the page in a moment. Your tills keep selling while this page is away." />
+        ) : devices.length === 0 ? (
+          !connecting && (
+            <EmptyState
+              title="Start selling with a device you already have."
+              detail="A phone, a tablet or a computer at the counter. Ascend's till software is free on equipment you own; buying hardware is never required."
+              action={
+                <Link href="/devices?connect=1" className={primaryAction}>
+                  <Icon name="plus" size={16} />
+                  Connect device
+                </Link>
+              }
+            />
+          )
+        ) : (
+          <>
+            {/* A one-device business does not need a row of figures (DV01). */}
+            {working.length > 1 && (
+              <FigureRow
+                figures={[
+                  { label: "Registered devices", value: String(working.length), sub: scopeName ?? "Authorized to sell" },
+                  { label: "Open shifts reported", value: String(open.length), sub: "Recorded open, not proof of selling" },
+                  { label: "Need review", value: String(review.length), sub: review.length ? "See below" : "No device issues reported", tone: review.length ? "warn" : undefined },
+                ]}
+              />
+            )}
+
+            {review.length > 0 && (
+              <section aria-labelledby="attention" className="rounded-[18px] border border-gold/40 bg-gold-light px-5 py-4">
+                <h2 id="attention" className="font-heading text-[15px] font-bold text-gold-ink">
+                  {attentionLine(review.length, review.filter((d) => d.session).length)}
+                </h2>
+                <p className="mt-1 text-[13.5px] text-gold-ink">
+                  Open each one to see what we know, how recent it is, and what to do.
+                </p>
+              </section>
+            )}
+
+            <DeviceRegister devices={devices} now={now} showPlace={!workspace.placeFilter && workspace.places.length > 1} scopeName={scopeName} />
+
+            {!loaded.hasDeploymentMode && (
+              <p className="text-[12.5px] text-neutral-500">
+                Mobile, Smart or Counter is recorded for tills once a pending Ascend update is applied.
+              </p>
+            )}
+          </>
+        )}
+
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+          <Disclosure
+            id="cashiers"
+            title="Who can open a till"
+            summary={cashierSummary(staff)}
+            openLabel="Manage till PINs"
+            closeLabel="Hide till PINs"
+          >
+            <p className="mb-3 text-[13px] text-neutral-600">
+              A till PIN only opens a till on a device you have already authorized. It is not a password, and it cannot approve anything a person's role does not allow. Roles and places are set on{" "}
+              <Link href="/team" className="font-bold text-teal-dark underline">Team</Link>.
+            </p>
+            <StaffPinManager businessId={workspace.businessId} staff={staff} bare />
+          </Disclosure>
+
+          <aside className="flex flex-col gap-2 rounded-[18px] border border-line-brand bg-white px-5 py-4">
+            <h2 className="font-heading text-base font-bold text-ink-heading">Checkout settings</h2>
+            <p className="text-[13px] leading-relaxed text-neutral-700">
+              What every till offers, such as whether services show at the counter. Set once for the whole business.
+            </p>
+            <Link href="/settings/checkout" className="tap flex min-h-[44px] items-center self-start text-[13.5px] font-bold text-teal-dark">
+              Manage checkout settings
+            </Link>
+          </aside>
         </div>
-      )}
+      </div>
+
       {/* An offer, if the rules allow one: a checkout problem the team
           reported (T07). After the work, never before it; owners only. */}
       <OfferSlot surface="devices" className="mt-6" />
-    </PageShell>
+    </ModulePage>
   );
+}
+
+function attentionLine(total: number, withShift: number): string {
+  if (total === 1) return withShift ? "One device with an open shift needs a look." : "One device needs a look.";
+  if (withShift === total) return `${total} devices with open shifts need a look.`;
+  return `${total} devices need a look.`;
+}
+
+function cashierSummary(staff: StaffRow[]): string {
+  if (staff.length === 0) return "Nobody can open a till yet. Give someone a PIN to start selling.";
+  const ready = staff.filter((s) => s.hasPin).length;
+  const missing = staff.length - ready;
+  const need = `${missing} ${missing === 1 ? "person still needs" : "people still need"} one`;
+  if (ready === 0) return `Nobody has a till PIN yet. ${need}.`;
+  const who = `${ready} ${ready === 1 ? "person has" : "people have"} a till PIN`;
+  return missing ? `${who}. ${need}.` : `${who}.`;
+}
+
+async function loadStaff(businessId: string): Promise<StaffRow[]> {
+  const { data } = await supabaseServer()
+    .from("business_membership")
+    .select("id, staff_pin_hash, person:person_id(full_name), role:role_id(key)")
+    .eq("business_id", businessId)
+    .eq("status", "active");
+  return (data ?? [])
+    .map((m) => ({
+      membershipId: m.id as string,
+      displayName: (m.person as unknown as { full_name: string } | null)?.full_name ?? "Team member",
+      roleKey: (m.role as unknown as { key: string } | null)?.key ?? "cashier",
+      hasPin: Boolean(m.staff_pin_hash),
+    }))
+    .filter((m) => ["owner", "manager", "cashier"].includes(m.roleKey));
 }
