@@ -193,10 +193,13 @@ export async function setupPath(
       {
         id: "till",
         label: "Set up a till",
-        detail: "Pair the phone or handheld you will sell from.",
+        // Devices opens with "Sell from this phone" at the top, one tap and
+        // no code. The step used to say "Get a pairing code", which sent an
+        // owner holding the phone they sell from the long way round.
+        detail: "Sell from the phone in your hand in one tap, or pair a handheld.",
         done: (tills.count ?? 0) > 0,
         href: "/devices",
-        cta: "Get a pairing code",
+        cta: "Set up my till",
       },
       {
         id: "pin",

@@ -42,6 +42,11 @@ export default function StaffPin({
   // nobody has a PIN is a cruel way to deliver that news.
   const [hasRoster, setHasRoster] = useState<boolean | null>(null);
   const [recheckingRoster, setRecheckingRoster] = useState(false);
+  // Until the first check answers, show nothing rather than the PIN pad. On
+  // a till set up a moment ago the list is fetched first, and an owner was
+  // shown a pad asking for a PIN they had not picked yet, which then turned
+  // into "Pick your till PIN" a few seconds later.
+  const [rosterChecked, setRosterChecked] = useState(false);
   // Turning this device into a different till. Rare, consequential, and the
   // only way out of a device paired to the wrong till.
   const [switching, setSwitching] = useState(false);
@@ -65,7 +70,8 @@ export default function StaffPin({
         const pulled = await pullRoster().catch(() => false);
         setHasRoster(pulled ? (await getRoster()).length > 0 : false);
       })
-      .catch(() => setHasRoster(null));
+      .catch(() => setHasRoster(null))
+      .finally(() => setRosterChecked(true));
   }, []);
 
   // The owner sets a PIN on their phone while the cashier waits at the
@@ -80,6 +86,24 @@ export default function StaffPin({
     } finally {
       setRecheckingRoster(false);
     }
+  }
+
+  // The owner just picked their PIN on this till (OwnTillPin). Open it as
+  // them with that PIN rather than asking for it again. If anything about
+  // it does not work out (the staff list has not arrived, say), they get the
+  // PIN pad as before.
+  async function openAsOwner(pin: string) {
+    try {
+      await pullRoster();
+      const result = await signInWithPin(pin);
+      if (result.ok) {
+        onSignedIn(result.cashier);
+        return;
+      }
+    } catch {
+      // Offline or the list did not come: the PIN pad below copes with both.
+    }
+    await recheck();
   }
 
   useEffect(() => {
@@ -214,12 +238,16 @@ export default function StaffPin({
     );
   }
 
+  if (!rosterChecked) {
+    return <main className="flex min-h-screen flex-col bg-navy text-white" aria-busy="true" />;
+  }
+
   if (hasRoster === false) {
     return (
       <main className="flex min-h-screen flex-col bg-navy text-white">
         <OwnTillPin
           businessLabel={businessLabel}
-          onSaved={recheck}
+          onSaved={openAsOwner}
           fallback={
             <TillNotReady
               reason="no_roster"
