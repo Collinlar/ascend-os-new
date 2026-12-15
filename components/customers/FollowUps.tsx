@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { primaryAction, secondaryAction } from "@/components/shell/Page";
 import { StatusPill, Tag } from "@/components/shell/Parts";
 import type { FollowUp, Outcome } from "@/lib/customers/followups";
+import type { Suggestion } from "@/lib/customers/suggestions";
 
 // Follow-ups (Customers spec v1.0, 8): the next thing to do for a customer,
 // on the same task Office shows. Finishing one asks how it went, and offers
@@ -71,16 +72,23 @@ export function FollowUpList({
     <ul className="flex flex-col overflow-hidden rounded-panel border border-line-brand bg-white">
       {items.map((f, i) => (
         <li key={f.id} className={i > 0 ? "border-t border-neutral-100" : ""}>
-          <FollowUpRow f={f} canFinish={runsThePlace || !f.assigneeId || f.assigneeId === me} showCustomer={showCustomer} />
+          <FollowUpRow
+            f={f}
+            canFinish={runsThePlace || !f.assigneeId || f.assigneeId === me}
+            canMove={runsThePlace || f.assigneeId === me || (!f.assigneeId && f.createdBy === me)}
+            showCustomer={showCustomer}
+          />
         </li>
       ))}
     </ul>
   );
 }
 
-function FollowUpRow({ f, canFinish, showCustomer }: { f: FollowUp; canFinish: boolean; showCustomer: boolean }) {
+function FollowUpRow({ f, canFinish, canMove, showCustomer }: { f: FollowUp; canFinish: boolean; canMove: boolean; showCustomer: boolean }) {
   const router = useRouter();
   const [finishing, setFinishing] = useState(false);
+  const [moving, setMoving] = useState(false);
+  const [moveDay, setMoveDay] = useState("");
   const [outcome, setOutcome] = useState<Outcome | "">("");
   const [note, setNote] = useState("");
   const [nextTitle, setNextTitle] = useState("");
@@ -114,6 +122,24 @@ function FollowUpRow({ f, canFinish, showCustomer }: { f: FollowUp; canFinish: b
     router.refresh();
   }
 
+  // Moving keeps any time it had; a day-only follow-up stays due by the end
+  // of the new day.
+  async function move() {
+    setBusy(true);
+    setError(null);
+    const time = f.dueAt ? new Date(f.dueAt).toLocaleTimeString("en-GB", { timeZone: ACCRA, hour: "2-digit", minute: "2-digit" }) : "";
+    const keep = time && time !== "00:00" && time !== "23:59" ? time : "";
+    const r = await post("/api/customers/follow-ups", { action: "move", taskId: f.id, dueAt: moveDay ? dueAt(moveDay, keep) : "", expectedUpdatedAt: f.updatedAt });
+    setBusy(false);
+    if (!r.ok) {
+      setError((r.data.error as string) ?? "That did not go through. Tap again.");
+      if (/changed this follow-up/.test(String(r.data.error ?? ""))) router.refresh();
+      return;
+    }
+    setMoving(false);
+    router.refresh();
+  }
+
   return (
     <div className="flex flex-col gap-2 px-4 py-3">
       <div className="flex flex-col gap-1.5">
@@ -144,13 +170,47 @@ function FollowUpRow({ f, canFinish, showCustomer }: { f: FollowUp; canFinish: b
           ) : (
             <StatusPill tone={due.tone}>{due.text}</StatusPill>
           )}
-          {!done && canFinish && !finishing && (
+          {!done && canFinish && !finishing && !moving && (
             <button type="button" onClick={() => setFinishing(true)} className={`${secondaryAction} min-h-[40px]`}>
               Mark as done
             </button>
           )}
+          {!done && canMove && !finishing && !moving && (
+            <button
+              type="button"
+              onClick={() => {
+                setMoveDay(f.dueAt ? accraDay(new Date(f.dueAt)) : "");
+                setError(null);
+                setMoving(true);
+              }}
+              className="tap min-h-[40px] px-2 text-[13px] font-bold text-teal-800"
+            >
+              Change the day
+            </button>
+          )}
         </div>
       </div>
+      {moving && (
+        <div className="flex flex-col gap-2.5 rounded-control border border-line-brand bg-canvas px-3 py-3">
+          <label className="flex flex-col gap-1 text-[13px] font-semibold text-ink">
+            New day (leave empty for no day)
+            <input type="date" value={moveDay} min={accraDay(new Date())} onChange={(e) => setMoveDay(e.target.value)} className="min-h-[44px] rounded-control border border-neutral-200 bg-white px-3 text-base font-normal text-ink sm:max-w-[220px]" />
+          </label>
+          {error && (
+            <p role="alert" className="text-[13px] font-semibold text-danger-ink">
+              {error}
+            </p>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={move} disabled={busy} className={`${primaryAction} disabled:opacity-60`}>
+              {busy ? "Moving it..." : moveDay ? `Move to ${shortDay(dueAt(moveDay, "12:00") as string)}` : "Keep it with no day"}
+            </button>
+            <button type="button" onClick={() => setMoving(false)} className={secondaryAction}>
+              Leave it
+            </button>
+          </div>
+        </div>
+      )}
       {finishing && (
         <div className="flex flex-col gap-2.5 rounded-control border border-line-brand bg-canvas px-3 py-3">
           <fieldset className="flex flex-col gap-1.5">
@@ -367,6 +427,87 @@ export function NewFollowUp({
         <button type="button" onClick={() => setOpen(false)} className={secondaryAction}>
           Close
         </button>
+      </div>
+    </div>
+  );
+}
+
+/** Follow-ups Ascend suggests from overdue invoices and quotations with no
+ *  answer (0212). Taking one makes it yours, due by the end of today; the
+ *  same document is never suggested twice while one is open. */
+export function SuggestedFollowUps({ items, showCustomer = true }: { items: Suggestion[]; showCustomer?: boolean }) {
+  if (items.length === 0) return null;
+  return (
+    <section aria-labelledby="suggested-heading" className="flex flex-col gap-2">
+      <div>
+        <h2 id="suggested-heading" className="font-heading text-[15px] font-bold text-ink-heading">
+          Suggested from your invoices and quotations
+        </h2>
+        <p className="text-xs text-neutral-600">Nothing is added until you take one. Taking one does not message the customer.</p>
+      </div>
+      <ul className="flex flex-col overflow-hidden rounded-panel border border-gold-500/40 bg-white">
+        {items.map((s, i) => (
+          <li key={s.documentId} className={i > 0 ? "border-t border-neutral-100" : ""}>
+            <SuggestionRow s={s} showCustomer={showCustomer} />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function SuggestionRow({ s, showCustomer }: { s: Suggestion; showCustomer: boolean }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function take() {
+    setBusy(true);
+    setError(null);
+    const r = await post("/api/customers/follow-ups", {
+      action: "create",
+      customerId: s.customerId,
+      title: s.title,
+      dueAt: dueAt(accraDay(new Date()), ""),
+      aboutType: "document",
+      aboutId: s.documentId,
+    });
+    setBusy(false);
+    if (!r.ok) {
+      setError((r.data.error as string) ?? "That did not go through. Tap again.");
+      return;
+    }
+    router.refresh();
+  }
+
+  return (
+    <div className="flex flex-col gap-1.5 px-4 py-3">
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <strong className="text-[14px] text-ink">{s.title}</strong>
+        <span className="text-xs text-neutral-600">
+          {showCustomer && (
+            <>
+              <Link href={`/customers/${s.customerId}?tab=notes`} className="font-semibold text-teal-800 hover:underline">
+                {s.customerName}
+              </Link>
+              {" · "}
+            </>
+          )}
+          {s.why}
+        </span>
+      </div>
+      {error && (
+        <p role="alert" className="text-[13px] font-semibold text-danger-ink">
+          {error}
+        </p>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" onClick={take} disabled={busy} className={`${secondaryAction} min-h-[40px] disabled:opacity-60`}>
+          {busy ? "Adding it..." : "Add to my follow-ups"}
+        </button>
+        <Link href={`/documents/${s.documentId}`} className="tap flex min-h-[40px] items-center px-2 text-[13px] font-bold text-teal-800">
+          Open {s.kind === "overdue_invoice" ? "the invoice" : "the quotation"}
+        </Link>
       </div>
     </div>
   );

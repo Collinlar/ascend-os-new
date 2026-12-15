@@ -1,6 +1,7 @@
 import "server-only";
 
 import { supabaseServer } from "@/lib/supabase";
+import { frozenParty } from "@/lib/documents/party";
 import { communicationStates, failureWhy, unknownPriceLines, type CommState } from "./states";
 
 // One document, with everything that has happened to it (Modules M3): what
@@ -180,7 +181,8 @@ export async function loadDocumentDetail(businessId: string, id: string): Promis
     }
   }
 
-  const customer = d.customer as unknown as { display_name: string | null; phone_e164: string | null; email: string | null } | null;
+  // An issued document shows the customer as it was issued to them (0212).
+  const customer = ((d.number ? await frozenParty(d.id as string) : null) ?? d.customer) as unknown as { display_name: string | null; phone_e164: string | null; email: string | null } | null;
   const supplier = d.supplier as unknown as { name: string | null; phone_e164: string | null } | null;
   const am = ((amounts.data ?? []) as Array<{ paid: number | string; credited: number | string; outstanding: number | string }>)[0];
   const toConfirm = unpriced.get(id) ?? new Set<number>();

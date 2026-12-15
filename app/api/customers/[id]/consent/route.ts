@@ -86,7 +86,7 @@ async function handlePOST(
     const ev = (standing?.evidence ?? {}) as Record<string, unknown>;
     if (standing && standing.source !== "shop_checkout" && !("method" in ev)) {
       const { error: closeError } = await db.rpc("record_consent", {
-        p: { business_id: membership.business_id, customer_id: params.id, purpose: "marketing", granted: false },
+        p: { business_id: membership.business_id, customer_id: params.id, purpose: "marketing", granted: false, source: "replaced_by_new_record" },
       });
       if (closeError) {
         console.error("consent replace failed:", closeError.message);

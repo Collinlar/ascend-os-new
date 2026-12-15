@@ -26,6 +26,13 @@ const SOURCE: Record<string, string> = {
   backfilled_from_flag: "carried over from an earlier setting",
   flag_set_directly: "recorded by your team",
 };
+/** How an agreement ended, for the history line. */
+function endedHow(h: ConsentEntry): string {
+  if (h.withdrawnSource === "whatsapp_reply") return ", they replied STOP on WhatsApp";
+  if (h.withdrawnSource === "replaced_by_new_record") return ", replaced by a newer record";
+  if (h.withdrawnMethod) return `, they ${METHOD[h.withdrawnMethod] ?? h.withdrawnMethod}`;
+  return "";
+}
 const STATUS: Record<MarketingStatus, { label: string; tone: Tone }> = {
   opted_in: { label: "Opted in", tone: "ok" },
   not_opted_in: { label: "Not opted in", tone: "mute" },
@@ -192,10 +199,20 @@ export default function Preferences({
             <ol className="flex flex-col gap-1.5 text-xs text-neutral-700">
               {history.map((h) => (
                 <li key={h.id} className="rounded-control bg-canvas px-3 py-2">
-                  Agreed to offers {day(h.grantedAt)}
-                  {h.channel ? ` on ${CHANNEL[h.channel] ?? h.channel}` : ""}, {h.method ? `they ${METHOD[h.method] ?? h.method}` : SOURCE[h.source ?? ""] ?? "recorded"}
-                  {h.note ? `. "${h.note}"` : ""}
-                  {h.withdrawnAt ? `. Ended ${day(h.withdrawnAt)}.` : ". Still standing."}
+                  {h.kind === "refusal" ? (
+                    <>
+                      Said no to offers {day(h.grantedAt)}
+                      {h.withdrawnMethod ? `, they ${METHOD[h.withdrawnMethod] ?? h.withdrawnMethod}` : ""}
+                      {h.note ? `. "${h.note}"` : ""}.
+                    </>
+                  ) : (
+                    <>
+                      Agreed to offers {day(h.grantedAt)}
+                      {h.channel ? ` on ${CHANNEL[h.channel] ?? h.channel}` : ""}, {h.method ? `they ${METHOD[h.method] ?? h.method}` : SOURCE[h.source ?? ""] ?? "recorded"}
+                      {h.note ? `. "${h.note}"` : ""}
+                      {h.withdrawnAt ? `. Ended ${day(h.withdrawnAt)}${endedHow(h)}.` : ". Still standing."}
+                    </>
+                  )}
                 </li>
               ))}
             </ol>

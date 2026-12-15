@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase";
+import { frozenParty } from "@/lib/documents/party";
 import { hashAccessToken } from "@/lib/messaging/send";
 import { formatGHS } from "@/lib/money";
 import { lookUpDocumentLink, readTwice } from "@/lib/documents/customer-link";
@@ -137,7 +138,7 @@ async function load(token: string): Promise<Loaded> {
       snapshot: doc.issued_snapshot as unknown as Snapshot,
       owed: { paid: Number(row.paid), credited: Number(row.credited), outstanding: Number(row.outstanding) },
       verified: business?.identity_verification === "verified",
-      customerName: (doc.customer as unknown as { display_name: string | null } | null)?.display_name ?? null,
+      customerName: ((await frozenParty(doc.id as string)) ?? (doc.customer as unknown as { display_name: string | null } | null))?.display_name ?? null,
       businessPhone: (branding.data?.phone as string | null) ?? null,
       receipts: payRows.map((p) => ({
         number: receiptNo.get(p.id as string) ?? "",
