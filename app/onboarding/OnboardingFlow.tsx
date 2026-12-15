@@ -27,12 +27,15 @@ const PATH_COPY: Record<Job, { headline: string; firstValue: string; cta: string
   },
   shop: {
     headline: "Let's build your Shop from your product photos.",
-    firstValue: "You will see your Shop preview before we ask for anything else.",
+    // True since the Shop opens on the owner's say (lib/shop/opening.ts):
+    // photos first, then a preview, then "Open my Shop".
+    firstValue: "Snap your products, add your prices, and see your Shop before any customer does.",
     cta: "Build my Shop",
   },
   services: {
     headline: "Let's get your services bookable.",
-    firstValue: "Your booking page will be live within this session.",
+    // A service alone is "live" but not bookable: times need working hours.
+    firstValue: "Add a service and your working hours, and your booking page is ready to share today.",
     cta: "Make me bookable",
   },
   documents: {
@@ -48,7 +51,9 @@ const PATH_COPY: Record<Job, { headline: string; firstValue: string; cta: string
 // business's navigation, so Home is one tap away.
 const FIRST_ACTION: Record<Job, string> = {
   pos: "/products/add?way=hand",
-  shop: "/shop",
+  // Straight to photos, as the Shop path promises. Without the photo model
+  // that page sends on to the add-by-hand form.
+  shop: "/products/add/photos",
   services: "/services/catalogue?new=1",
   documents: "/documents/new",
 };
