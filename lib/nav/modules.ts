@@ -91,7 +91,7 @@ export const MODULES = {
     kicker: "Ascend Sales",
     title: "Sales",
     icon: "chart",
-    tagline: "Every way you sell, in one history.",
+    tagline: "Every sale. Every channel. All in one place.",
   },
   orders: {
     kicker: "Ascend Shop",

@@ -100,6 +100,7 @@ export const CHECKED_ELSEWHERE: Record<string, string> = {
   "services/classes": "schedule_class and cancel_class check bookings.manage (0152)",
   "services/booking-settings": "set_booking_settings and answer_booking_wish check bookings.manage (0151)",
   "reports/export": "the route checks data.export",
+  "sales/export": "the route checks data.export",
   "reports/advanced": "the route checks reports.view, and inventory.manage for do-not-reorder",
   "reports/advanced/raw": "the route checks reports.view",
 };
