@@ -20,6 +20,10 @@ import { categoryTint, monogram, stockTone, tileSurface } from "@/lib/pos/tint";
 import { KEYPAD, cents, clock, initials, likelyNotes, pressKey } from "@/lib/pos/cash";
 import HeldSheet from "@/components/pos/HeldSheet";
 import ScanSheet from "@/components/pos/ScanSheet";
+import EquipmentSheet from "@/components/pos/EquipmentSheet";
+import EquipmentPrompt from "@/components/pos/EquipmentPrompt";
+import { useScannerKeys } from "@/lib/pos/useScannerKeys";
+import { matchesBarcode } from "@/lib/pos/scan";
 import TillNotReady from "@/components/pos/TillNotReady";
 import TileImage from "@/components/pos/TileImage";
 import TillNotices from "@/components/pos/TillNotices";
@@ -45,7 +49,7 @@ export default function CounterLayout({ till, onCloseShift }: { till: Till; onCl
   const [done, setDone] = useState(false);
   const pay = usePayChoice(till);
   const { tendered, setTendered, paid } = pay;
-  const [sheet, setSheet] = useState<"customer" | "discount" | "sales" | null>(null);
+  const [sheet, setSheet] = useState<"customer" | "discount" | "sales" | "equipment" | null>(null);
   const [showHeld, setShowHeld] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [notFound, setNotFound] = useState<string | null>(null);
@@ -83,7 +87,7 @@ export default function CounterLayout({ till, onCloseShift }: { till: Till; onCl
   function enter() {
     const q = query.trim();
     if (!q) return;
-    const exact = catalogue.find((i) => (i.barcode ?? "") === q);
+    const exact = catalogue.find((i) => matchesBarcode(i.barcode, q));
     const only = visibleItems.length === 1 ? visibleItems[0] : undefined;
     const item = exact ?? only;
     if (item) {
@@ -94,6 +98,19 @@ export default function CounterLayout({ till, onCloseShift }: { till: Till; onCl
       setNotFound(q);
     }
   }
+
+  // A scan while the cursor is somewhere else (after tapping a product, or
+  // on the payment screen) still lands in the sale (lib/pos/useScannerKeys).
+  useScannerKeys((code) => {
+    if (paying || done) return;
+    const item = catalogue.find((i) => matchesBarcode(i.barcode, code));
+    if (item) {
+      till.addToCart(item);
+      setNotFound(null);
+    } else {
+      setNotFound(code);
+    }
+  }, !sheet && !scanning);
 
   async function finish() {
     if (pay.payment && (await till.completeSale(pay.payment))) {
@@ -162,6 +179,13 @@ export default function CounterLayout({ till, onCloseShift }: { till: Till; onCl
             <Icon name="money" size={22} />
             Shift
           </button>
+          <button
+            onClick={() => setSheet("equipment")}
+            className="tap flex h-[72px] w-[76px] flex-col items-center justify-center gap-1.5 rounded-card text-[12px] font-semibold text-neutral-600 hover:bg-neutral-50"
+          >
+            <Icon name="printer" size={22} />
+            Printer
+          </button>
           <span className="flex-1" />
           <button
             onClick={openCustomerDisplay}
@@ -185,6 +209,7 @@ export default function CounterLayout({ till, onCloseShift }: { till: Till; onCl
 
         <div className="flex min-w-0 flex-1 flex-col">
           <TillNotices till={till} />
+          <EquipmentPrompt till={till} onOpen={() => setSheet("equipment")} />
 
           <div className="flex min-h-0 flex-1">
             <div className="flex min-w-0 flex-1 flex-col gap-3.5 py-5 pl-6 pr-5">
@@ -635,6 +660,7 @@ export default function CounterLayout({ till, onCloseShift }: { till: Till; onCl
       {sheet === "customer" && <CustomerSheet till={till} onClose={() => setSheet(null)} />}
       {sheet === "discount" && <DiscountSheet till={till} onClose={() => setSheet(null)} />}
       {sheet === "sales" && <TillSales till={till} onClose={() => setSheet(null)} />}
+      {sheet === "equipment" && <EquipmentSheet till={till} onClose={() => setSheet(null)} />}
 
       {scanning && (
         <ScanSheet catalogue={catalogue} onAdd={till.addToCart} onAttach={till.attachBarcode} onClose={() => setScanning(false)} />

@@ -19,6 +19,10 @@ import { statusText } from "@/lib/pos/outbox";
 import { categoryTint, monogram, stockTone, tileSurface } from "@/lib/pos/tint";
 import HeldSheet from "@/components/pos/HeldSheet";
 import ScanSheet from "@/components/pos/ScanSheet";
+import EquipmentSheet from "@/components/pos/EquipmentSheet";
+import EquipmentPrompt from "@/components/pos/EquipmentPrompt";
+import { useScannerKeys } from "@/lib/pos/useScannerKeys";
+import { matchesBarcode } from "@/lib/pos/scan";
 import TillNotReady from "@/components/pos/TillNotReady";
 import TileImage from "@/components/pos/TileImage";
 import { Icon } from "@/components/shell/icons";
@@ -45,7 +49,9 @@ export default function TerminalLayout({ till, onCloseShift }: { till: Till; onC
   const [category, setCategory] = useState("All");
   const pay = usePayChoice(till);
   const { tendered, setTendered, paid } = pay;
-  const [sheet, setSheet] = useState<"customer" | "discount" | "sales" | null>(null);
+  const [sheet, setSheet] = useState<"customer" | "discount" | "sales" | "equipment" | null>(null);
+  // A code a scanner read that no product on this till has.
+  const [notFound, setNotFound] = useState<string | null>(null);
   useCustomerDisplay(till, { paying: screen === "pay", done: screen === "done", method: DISPLAY_METHOD[pay.method] });
   const [menu, setMenu] = useState(false);
   const [showHeld, setShowHeld] = useState(false);
@@ -73,6 +79,21 @@ export default function TerminalLayout({ till, onCloseShift }: { till: Till; onC
   function key(k: string) {
     setTendered((t) => pressKey(t, k));
   }
+
+  // A scanner reads a code: the product goes straight into the sale.
+  function scanned(code: string): boolean {
+    const item = catalogue.find((i) => matchesBarcode(i.barcode, code));
+    if (!item) {
+      setNotFound(code);
+      return false;
+    }
+    setNotFound(null);
+    till.addToCart(item);
+    return true;
+  }
+  useScannerKeys((code) => {
+    if (screen === "sell" || screen === "cart") scanned(code);
+  }, !sheet && !scanning);
 
   async function finish() {
     if (pay.payment && (await till.completeSale(pay.payment))) {
@@ -149,6 +170,15 @@ export default function TerminalLayout({ till, onCloseShift }: { till: Till; onC
               Sales on this till
             </button>
             <button
+              onClick={() => {
+                setMenu(false);
+                setSheet("equipment");
+              }}
+              className="tap flex w-full items-center border-t border-neutral-100 px-4 text-left text-[14px] font-semibold text-ink hover:bg-neutral-50"
+            >
+              Printer and scanner
+            </button>
+            <button
               onClick={async () => {
                 setMenu(false);
                 await till.lock();
@@ -193,6 +223,7 @@ export default function TerminalLayout({ till, onCloseShift }: { till: Till; onC
       )}
 
       <TillNotices till={till} />
+      <EquipmentPrompt till={till} onOpen={() => setSheet("equipment")} />
 
       <div className="relative flex min-h-0 flex-1 flex-col">
         {screen === "sell" && (
@@ -204,7 +235,14 @@ export default function TerminalLayout({ till, onCloseShift }: { till: Till; onC
                     <Icon name="search" size={17} />
                     <input
                       value={query}
-                      onChange={(e) => setQuery(e.target.value)}
+                      onChange={(e) => {
+                        setQuery(e.target.value);
+                        setNotFound(null);
+                      }}
+                      onKeyDown={(e) => {
+                        // A scanner typing into the box ends with Enter.
+                        if (e.key === "Enter" && query.trim() && scanned(query.trim())) setQuery("");
+                      }}
                       placeholder="Search products"
                       aria-label="Search products"
                       className="min-w-0 flex-1 bg-transparent text-[16px] text-ink placeholder:text-neutral-500 focus:outline-none"
@@ -217,6 +255,11 @@ export default function TerminalLayout({ till, onCloseShift }: { till: Till; onC
                     Scan
                   </button>
                 </div>
+                {notFound && (
+                  <p role="status" className="text-[13px] font-semibold text-gold-700">
+                    Nothing on this till has the code {notFound}. Check the code, or add the product on Ascend.
+                  </p>
+                )}
                 {categories.length > 1 && (
                   <div className="-mx-3 flex gap-1.5 overflow-x-auto px-3 pb-0.5">
                     {categories.map((cat) => (
@@ -515,6 +558,7 @@ export default function TerminalLayout({ till, onCloseShift }: { till: Till; onC
       {sheet === "customer" && <CustomerSheet till={till} onClose={() => setSheet(null)} />}
       {sheet === "discount" && <DiscountSheet till={till} onClose={() => setSheet(null)} />}
       {sheet === "sales" && <TillSales till={till} onClose={() => setSheet(null)} />}
+      {sheet === "equipment" && <EquipmentSheet till={till} onClose={() => setSheet(null)} />}
 
       {scanning && (
         <ScanSheet catalogue={catalogue} onAdd={till.addToCart} onAttach={till.attachBarcode} onClose={() => setScanning(false)} />

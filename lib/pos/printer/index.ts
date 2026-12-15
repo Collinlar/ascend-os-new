@@ -98,8 +98,44 @@ export function setNativePrinter(bridge: NativePrinterBridge): void {
   cached = undefined;
 }
 
+// What the till was set up to print with (lib/pos/equipment.ts). Until
+// someone sets it up, the till picks the best printer it can reach.
+export interface PrinterPreferences {
+  method: "none" | "system_print" | "built_in";
+  paperWidthMm: 58 | 80;
+}
+let preferences: PrinterPreferences | undefined;
+
+export function setPrinterPreferences(next: PrinterPreferences | undefined): void {
+  preferences = next;
+  cached = undefined;
+}
+
+/** Whether a printer the Ascend app reaches directly is on this device. */
+export async function builtInPrinterFound(): Promise<{ found: boolean; label?: string; paperWidthMm?: 58 | 80 }> {
+  const bridge = installed ?? (typeof window !== "undefined" ? window.AscendPrinter : undefined);
+  if (!bridge) return { found: false };
+  const adapter = nativeAdapter(bridge);
+  return (await adapter.isAvailable())
+    ? { found: true, label: adapter.label, paperWidthMm: adapter.paperWidthMm }
+    : { found: false };
+}
+
+function sizedWebPrinter(width: 58 | 80): PrinterAdapter {
+  return width === (webPrinter.paperWidthMm ?? 58) ? webPrinter : { ...webPrinter, paperWidthMm: width };
+}
+
 export async function getPrinter(force = false): Promise<PrinterAdapter> {
   if (cached && !force) return cached;
+
+  if (preferences?.method === "none") {
+    cached = NO_PRINTER;
+    return NO_PRINTER;
+  }
+  if (preferences?.method === "system_print" && (await webPrinter.isAvailable())) {
+    cached = sizedWebPrinter(preferences.paperWidthMm);
+    return cached;
+  }
 
   // A native shell wins whenever it is present: it reaches the built in
   // roll, which is the reason a merchant bought the handheld.
@@ -119,8 +155,8 @@ export async function getPrinter(force = false): Promise<PrinterAdapter> {
   // here.
 
   if (await webPrinter.isAvailable()) {
-    cached = webPrinter;
-    return webPrinter;
+    cached = sizedWebPrinter(preferences?.paperWidthMm ?? 58);
+    return cached;
   }
 
   cached = NO_PRINTER;

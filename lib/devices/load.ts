@@ -133,6 +133,12 @@ const ACTION: Record<string, (d: Row) => string> = {
   "device.revoked": (d) => `Access revoked${d.reason ? `: ${reasonText(String(d.reason))}` : ""}`,
   "device.retired": () => "Retired, because the device was set up as another till",
   "device.kind.recorded": (d) => `Recorded as ${d.to ?? "a selling device"}`,
+  "device.equipment.tested": (d) =>
+    d.kind === "scanner"
+      ? d.ok ? "Scanner tested at the till: a code was read" : "Scanner test at the till did not read a code"
+      : d.ok
+        ? `Test receipt printed${d.source === "cashier_confirmed" ? ", confirmed by the cashier" : ""}`
+        : "Test receipt did not print",
   "pos.sequence.regressed": () => "Its receipt numbers went backwards, so its storage was probably cleared",
   "pos.sales.unaccounted": () => "Receipts went missing between the device and Ascend",
 };
@@ -146,6 +152,42 @@ const REASONS: Record<string, string> = {
 };
 export function reasonText(key: string): string {
   return REASONS[key] ?? key;
+}
+
+export interface EquipmentRow {
+  kind: "printer" | "scanner";
+  method: string;
+  label: string | null;
+  paperWidthMm: number | null;
+  printAfterSale: boolean | null;
+  lastTestAt: string | null;
+  lastTestOk: boolean | null;
+  lastTestSource: string | null;
+  lastTestDetail: string | null;
+  reportedAt: string;
+}
+
+/** What the till reported about its printer and scanner (0215). Null when
+ *  the table is not there yet, so the page can say so instead of "none". */
+export async function deviceEquipment(businessId: string, deviceId: string): Promise<EquipmentRow[] | null> {
+  const { data, error } = await supabaseServer()
+    .from("device_equipment")
+    .select("kind, method, label, paper_width_mm, print_after_sale, last_test_at, last_test_ok, last_test_source, last_test_detail, reported_at")
+    .eq("business_id", businessId)
+    .eq("device_id", deviceId);
+  if (error) return null;
+  return ((data ?? []) as Row[]).map((r) => ({
+    kind: r.kind as "printer" | "scanner",
+    method: r.method as string,
+    label: (r.label as string | null) ?? null,
+    paperWidthMm: (r.paper_width_mm as number | null) ?? null,
+    printAfterSale: (r.print_after_sale as boolean | null) ?? null,
+    lastTestAt: (r.last_test_at as string | null) ?? null,
+    lastTestOk: (r.last_test_ok as boolean | null) ?? null,
+    lastTestSource: (r.last_test_source as string | null) ?? null,
+    lastTestDetail: (r.last_test_detail as string | null) ?? null,
+    reportedAt: r.reported_at as string,
+  }));
 }
 
 /** What happened to one device, newest first, from the audit log. */

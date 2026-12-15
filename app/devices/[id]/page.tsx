@@ -9,7 +9,8 @@ import { currentWorkspace } from "@/lib/nav/workspace";
 import { supabaseServer } from "@/lib/supabase";
 import { formatGHS } from "@/lib/money";
 import { cashExpected } from "@/lib/pos/shift-left-open";
-import { deviceHistory, loadDevices } from "@/lib/devices/load";
+import { deviceEquipment, deviceHistory, loadDevices } from "@/lib/devices/load";
+import EquipmentCard from "@/components/devices/EquipmentCard";
 import {
   TONE_CHIP,
   accessLabel,
@@ -68,9 +69,10 @@ export default async function DeviceDetail({ params }: { params: { id: string } 
   const chip = headline(device, now);
   const contact = contactLabel(device, now);
   const kind = experienceLabel(device);
-  const [history, leftOpen] = await Promise.all([
+  const [history, leftOpen, equipment] = await Promise.all([
     deviceHistory(workspace.businessId, device.id).catch(() => []),
     stopped && device.session ? stoppedShift(device) : Promise.resolve(null),
+    deviceEquipment(workspace.businessId, device.id).catch(() => null),
   ]);
 
   const statusRows: Array<[string, string]> = [
@@ -182,10 +184,8 @@ export default async function DeviceDetail({ params }: { params: { id: string } 
             )}
           </Card>
 
-          <Card title="Printers and scanners">
-            <p className="text-[13px] leading-relaxed text-neutral-700">
-              Set up on the till itself. Ascend cannot see from here whether they are connected right now.
-            </p>
+          <Card title="Printer and scanner">
+            <EquipmentCard rows={equipment} stopped={stopped} />
           </Card>
 
           {!stopped && <DeviceManagement device={{ id: device.id, label: device.label, queueCount: device.queueCount, queueReportedAt: device.queueReportedAt, lastContactAt: device.lastContactAt, hasSession: !!device.session }} />}
