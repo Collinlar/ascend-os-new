@@ -76,7 +76,7 @@ async function handlePOST(request: NextRequest) {
   // every resend from a till that was offline.
   const { data: before, error: readError } = await db
     .from("device_equipment")
-    .select("kind, last_test_at")
+    .select("kind, method, last_test_at")
     .eq("device_id", device.deviceId);
   if (readError) {
     // Before 0215 the table is not there. The till keeps its own setup and
@@ -84,6 +84,7 @@ async function handlePOST(request: NextRequest) {
     return NextResponse.json({ error: "Ascend cannot record this yet. The till keeps it and sends it later." }, { status: 503 });
   }
   const lastTest = new Map((before ?? []).map((r) => [r.kind as string, r.last_test_at as string | null]));
+  const lastMethod = new Map((before ?? []).map((r) => [r.kind as string, r.method as string]));
 
   for (const [kind, r] of reports) {
     const row: Record<string, unknown> = {
@@ -96,12 +97,19 @@ async function handlePOST(request: NextRequest) {
       print_after_sale: kind === "printer" ? r.printAfterSale ?? null : null,
       reported_at: new Date().toISOString(),
     };
-    // A report without a test keeps the last test on record.
+    // A report without a test keeps the last test on record, unless the way
+    // of printing or scanning changed: a test of the old way says nothing
+    // about the new one.
     if (r.test) {
       row.last_test_at = r.test.at;
       row.last_test_ok = r.test.ok;
       row.last_test_source = r.test.source;
       row.last_test_detail = r.test.detail ?? null;
+    } else if (lastMethod.has(kind) && lastMethod.get(kind) !== r.method) {
+      row.last_test_at = null;
+      row.last_test_ok = null;
+      row.last_test_source = null;
+      row.last_test_detail = null;
     }
     const { error } = await db.from("device_equipment").upsert(row, { onConflict: "device_id,kind" });
     if (error) {
