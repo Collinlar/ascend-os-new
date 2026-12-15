@@ -263,6 +263,10 @@ export const ROUTE_POLICY: Record<string, Partial<Record<Method, Policy>>> = {
   "shop/settings": {
     POST: member("body", { permission: ["business.settings"], capability: ["shop.storefront"] }),
   },
+  // What opening the Shop means, for the owner's confirm sheet. Read only.
+  "shop/opening": {
+    GET: member("query", { permission: ["business.settings"], capability: ["shop.storefront"] }),
+  },
   "shop/appearance": {
     POST: member("body", { permission: ["business.settings"], capability: ["shop.storefront"] }),
   },

@@ -7,6 +7,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { currentPersonId } from "@/lib/auth/session";
 import { supabaseServer } from "@/lib/supabase";
 import { withAuthority } from "@/lib/authority/with-authority";
+import { NEEDS_OPENING, shopNeedsOpening } from "@/lib/shop/opening";
 
 interface CreateItemBody {
   businessId?: string;
@@ -86,6 +87,9 @@ async function handlePOST(request: NextRequest) {
   // single transaction (0071). These used to be three separate writes, so a
   // failure in between left a product with no listing, invisible in the shop
   // with nothing to say why, or a listing with no event behind it.
+  // Asked before saving: the save itself puts the product on the Shop.
+  const heldForOpening = body.shopVisible !== false && (await shopNeedsOpening(db, body.businessId!));
+
   const { data, error } = await db.rpc("publish_catalogue_item", {
     p: {
       business_id: body.businessId,
@@ -119,14 +123,17 @@ async function handlePOST(request: NextRequest) {
 
   // Added by hand from Products and setup: on the till now, off the Shop
   // until the owner chooses (the design's "Hidden until you choose").
-  if (body.shopVisible === false) {
+  // Saved from photos onto a Shop nobody can see yet: held off it too,
+  // until the owner confirms opening the Shop (lib/shop/opening.ts). It
+  // went straight onto the public Shop before, with nothing said.
+  if (body.shopVisible === false || heldForOpening) {
     const { error: hideError } = await db.rpc("set_channel_listing", {
       p: { business_id: body.businessId, item_id: data.item_id, actor_membership_id: membership.id, channel: "shop", visible: false },
     });
     if (hideError) console.error("set_channel_listing (hide) failed:", hideError.message);
   }
 
-  return NextResponse.json({ itemId: data.item_id });
+  return NextResponse.json({ itemId: data.item_id, ...(heldForOpening ? { code: NEEDS_OPENING } : {}) });
 }
 
 export const POST = withAuthority("shop/catalogue", "POST", handlePOST);

@@ -6,6 +6,8 @@ import Storefront, { StorefrontProduct } from "@/components/shop/Storefront";
 import { SETTINGS_COLUMNS, deliveryPlaces, loadDeliveryPlace, settingsFromRow, type ShopSettings } from "@/lib/shop/settings";
 import { loadLeftByPlace, stockFields } from "@/lib/shop/stock-by-place";
 import { loadAppearance, loadCollections, type Look } from "@/lib/shop/appearance";
+import { currentPersonId } from "@/lib/auth/session";
+import { activeMembership } from "@/lib/auth/active-business";
 
 export const dynamic = "force-dynamic";
 
@@ -49,9 +51,25 @@ interface ShopData {
   collections: Array<{ id: string; name: string; featured: boolean; itemIds: string[] }>;
   /** Paused by the owner: the Shop stays up, ordering stops (0209). */
   paused: { note: string | null } | null;
+  /** The owner's own preview before opening (lib/shop/opening.ts). */
+  previewing: boolean;
 }
 
-async function loadShop(slug: string): Promise<ShopData | null> {
+const UUID = /^[0-9a-f-]{36}$/i;
+
+/** The products the owner is about to open their Shop with, when the
+ *  person looking is one of the business's own people (lib/shop/opening.ts).
+ *  Anyone else gets nothing, so a preview link shows a stranger nothing. */
+async function previewIds(businessId: string, raw: string | undefined): Promise<string[]> {
+  const ids = (raw ?? "").split(",").filter((x) => UUID.test(x)).slice(0, 30);
+  if (ids.length === 0) return [];
+  const personId = await currentPersonId().catch(() => null);
+  if (!personId) return [];
+  const membership = await activeMembership<{ business_id: string }>(personId, "business_id").catch(() => null);
+  return membership?.business_id === businessId ? ids : [];
+}
+
+async function loadShop(slug: string, preview?: string): Promise<ShopData | null> {
   try {
     // Exists and its owner turned the shop on (shared with the layout).
     // A shop is public because its owner turned it on: every business once
@@ -59,6 +77,7 @@ async function loadShop(slug: string): Promise<ShopData | null> {
     const business = await openShop(slug);
     if (!business) return null;
     const db = supabaseServer();
+    const previewing = await previewIds(business.id, preview);
 
     const { data: locations } = await db
       .from("location")
@@ -69,15 +88,19 @@ async function loadShop(slug: string): Promise<ShopData | null> {
       .limit(10);
     const location = locations?.[0] ?? null;
 
-    const { data: items } = await db
+    const shownQuery = db
       .from("catalogue_item")
       .select(
         "id, name, description, category, base_price, currency_code, track_stock, created_at, channel_listing!inner(price_override, media, visible, channel)"
       )
       .eq("business_id", business.id)
       .eq("active", true)
-      .eq("channel_listing.channel", "shop")
-      .eq("channel_listing.visible", true);
+      .eq("channel_listing.channel", "shop");
+    // A preview shows what is on the Shop and what the owner is about to put
+    // on it; customers only ever see what is on it.
+    const { data: items } = previewing.length
+      ? await shownQuery.or(`visible.eq.true,item_id.in.(${previewing.join(",")})`, { referencedTable: "channel_listing" })
+      : await shownQuery.eq("channel_listing.visible", true);
 
     // What can still be ordered at each place (lib/shop/stock-by-place.ts).
     const placeIds = (locations ?? []).map((l) => l.id as string);
@@ -203,7 +226,12 @@ async function loadShop(slug: string): Promise<ShopData | null> {
     return {
       look: appearance.live,
       collections,
-      paused: appearance.paused ? { note: appearance.pausedNote } : null,
+      paused: previewing.length
+        ? { note: "This is your preview. Customers cannot order until you open your Shop." }
+        : appearance.paused
+          ? { note: appearance.pausedNote }
+          : null,
+      previewing: previewing.length > 0,
       businessId: business.id,
       businessName: business.name,
       city: location?.city ?? null,
@@ -246,11 +274,17 @@ async function loadShop(slug: string): Promise<ShopData | null> {
 // same and none of them look like a shop.
 export async function generateMetadata({
   params,
+  searchParams,
 }: {
   params: { slug: string };
+  searchParams?: { preview?: string };
 }): Promise<Metadata> {
-  const shop = await loadShop(params.slug);
+  const shop = await loadShop(params.slug, searchParams?.preview);
   if (!shop) return { title: "Shop not found" };
+  // Nothing on it yet: not a page for a WhatsApp card or a search engine.
+  if (shop.products.length === 0 || shop.previewing) {
+    return { title: `${shop.businessName} · Opening soon`, robots: { index: false, follow: false } };
+  }
 
   const where = shop.city ? ` in ${shop.city}` : "";
   const description =
@@ -277,11 +311,16 @@ export async function generateMetadata({
 
 export default async function ShopPage({
   params,
+  searchParams,
 }: {
   params: { slug: string };
+  searchParams?: { preview?: string };
 }) {
-  const shop = await loadShop(params.slug);
+  const shop = await loadShop(params.slug, searchParams?.preview);
   if (!shop) notFound();
+  // A Shop with nothing on it is not open (ONB-28): the address says so
+  // instead of showing customers an empty Shop.
+  if (shop.products.length === 0) return <NotOpenYet businessName={shop.businessName} city={shop.city} />;
 
   return (
     <Storefront
@@ -301,5 +340,21 @@ export default async function ShopPage({
       collections={shop.collections}
       paused={shop.paused}
     />
+  );
+}
+
+function NotOpenYet({ businessName, city }: { businessName: string; city: string | null }) {
+  return (
+    <main className="flex min-h-screen flex-col items-start justify-center bg-canvas px-6 py-16 sm:px-12">
+      <div className="max-w-[34rem]">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-neutral-600">Opening soon</p>
+        <h1 className="mt-3 font-heading text-[30px] font-extrabold leading-[1.15] tracking-[-0.02em] text-ink-heading sm:text-[38px]">
+          {businessName} is not taking orders online yet.
+        </h1>
+        <p className="mt-4 text-[16px] leading-relaxed text-neutral-700">
+          {city ? `They are in ${city}. ` : ""}Check back soon, or ask them on WhatsApp for what you need today.
+        </p>
+      </div>
+    </main>
   );
 }

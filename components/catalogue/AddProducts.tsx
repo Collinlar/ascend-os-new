@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { formatGHS } from "@/lib/money";
 import { prepareImage } from "@/lib/images";
+import OpenShopSheet from "@/components/shop/OpenShopSheet";
 
 // Catalogue-first product entry (SHP-001..SHP-005): the merchant starts
 // from product photos, reviews suggestions and sets prices before anything
@@ -67,6 +68,11 @@ export default function AddProducts({
   const [saving, setSaving] = useState<string | null>(null);
   const [savingAll, setSavingAll] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Saved, but kept off a Shop that is not open yet (lib/shop/opening.ts),
+  // until the owner opens it from the sheet.
+  const [held, setHeld] = useState<string[]>([]);
+  const [asking, setAsking] = useState(false);
+  const [openedWith, setOpenedWith] = useState<number | null>(null);
 
   function patch(id: string, changes: Partial<DraftProduct>) {
     setDrafts((prev) => prev.map((d) => (d.id === id ? { ...d, ...changes } : d)));
@@ -225,6 +231,7 @@ export default function AddProducts({
         return false;
       }
       patch(draft.id, { saved: true });
+      if (data?.code === "shop_not_open" && data.itemId) setHeld((prev) => [...prev, data.itemId as string]);
       if (!photoUrl) {
         setError(
           "Saved, but the picture did not upload. You can add it again later."
@@ -436,6 +443,40 @@ export default function AddProducts({
           ))}
         </div>
 
+        {asking && held.length > 0 && (
+          <OpenShopSheet
+            businessId={businessId}
+            itemIds={held}
+            onClose={() => setAsking(false)}
+            onOpened={(shown) => {
+              setAsking(false);
+              setHeld([]);
+              setOpenedWith(shown);
+            }}
+          />
+        )}
+
+        {held.length > 0 && (
+          <div className="mt-10 flex flex-col gap-2 rounded-card border border-teal/30 bg-teal-light px-4 py-4">
+            <p className="text-[15px] font-bold text-ink-heading">Your Shop is not open yet.</p>
+            <p className="text-[14px] leading-relaxed text-neutral-700">
+              {held.length} product{held.length > 1 ? "s are" : " is"} saved and on your till. Customers see them once you open your Shop.
+            </p>
+            <button
+              type="button"
+              onClick={() => setAsking(true)}
+              className="tap mt-1 min-h-[48px] rounded-control bg-teal px-4 py-3 font-bold text-white hover:bg-teal-hover"
+            >
+              Open my Shop
+            </button>
+          </div>
+        )}
+        {openedWith !== null && held.length === 0 && (
+          <p role="status" className="mt-10 rounded-card bg-teal-light px-4 py-3 text-[14px] font-semibold text-teal-800">
+            Your Shop is open with {openedWith} product{openedWith === 1 ? "" : "s"}. Products you add from now on go straight on it.
+          </p>
+        )}
+
         {savedCount > 0 && (
           <div className="mt-10 border-t border-line pt-6">
             <p className="text-sm text-ink-muted">
@@ -445,10 +486,10 @@ export default function AddProducts({
                 : "Add a few more, or go and set your counts."}
             </p>
             <a
-              href={sellsOnline ? "/orders" : "/products"}
+              href={sellsOnline ? "/shop" : "/products"}
               className="tap mt-3 block w-full border border-teal px-4 py-3 text-center font-medium text-teal-dark"
             >
-              {sellsOnline ? "See my Shop preview" : "Go to my products"}
+              {sellsOnline ? "Go to my Shop" : "Go to my products"}
             </a>
           </div>
         )}
