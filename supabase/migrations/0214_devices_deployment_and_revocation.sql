@@ -1,8 +1,9 @@
--- AscendSME Connected Platform. Migration 0213: Devices wave 1 (Ascend
+-- AscendSME Connected Platform. Migration 0214: Devices wave 1 (Ascend
 -- Devices, POS Deployment & Hardware Management Experience spec v1.0).
 --
 -- Run on live on 15 Dec 2026 under the name 0212, then renumbered because
--- 0212 was already taken on main by Customers. It is safe to run again.
+-- 0212 and 0213 were already taken on main (Customers, Services).
+-- It is safe to run again.
 --
 -- Two small facts the Devices page could not show honestly before.
 --
