@@ -153,6 +153,7 @@ export const ROUTE_POLICY: Record<string, Partial<Record<Method, Policy>>> = {
   },
   "pos/catalogue": { GET: { kind: "device", why: "Paired till, device token" } },
   "pos/customers": { GET: { kind: "device", why: "Paired till, device token: names and phones only" } },
+  "pos/equipment": { POST: { kind: "device", why: "Paired till, device token: reports only its own printer and scanner setup" } },
   "pos/refund-request": { POST: { kind: "device", why: "Paired till, device token" } },
   "pos/refunds": { GET: { kind: "device", why: "Paired till, device token: decisions on its own sales' refunds" } },
   "pos/retire": { POST: { kind: "device", why: "Paired till, device token: retires only itself, before becoming another till" } },

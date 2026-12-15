@@ -55,6 +55,7 @@ import { syncCatalogueImages } from "@/lib/pos/images";
 import { countIn, openIncoming, type IncomingTransfer } from "@/lib/pos/incoming";
 import { attachBarcodeLocally } from "@/lib/pos/barcode";
 import { getPrinter } from "@/lib/pos/printer";
+import { applyEquipment, getEquipment, saveEquipment, sendEquipment, testReceipt, type Equipment } from "@/lib/pos/equipment";
 import type { ReceiptDoc } from "@/lib/pos/receipt";
 import {
   activeCashier,
@@ -136,6 +137,8 @@ export function useTill() {
   const [incoming, setIncoming] = useState<IncomingTransfer[]>([]);
   // Why the PIN pad is showing, when the till signed somebody out itself.
   const [signedOutNote, setSignedOutNote] = useState<string | null>(null);
+  // How this till prints and scans (lib/pos/equipment.ts).
+  const [equipment, setEquipmentState] = useState<Equipment>({});
 
   const refreshStatus = useCallback(() => {
     currentStatus().then(setStatus).catch(() => {});
@@ -156,8 +159,12 @@ export function useTill() {
     setLockedNote(keptNote(await lockedSales()));
     // Remembered on disk, so a reload does not put a stopped till back to selling.
     setRevoked(paired && (await isStopped()));
+    // The printer follows what was set up on this till, before any sale.
+    setEquipmentState(await applyEquipment());
     if (paired) {
       setDevice(await getDeviceContext());
+      // A setup made while offline goes to Ascend now, if it can.
+      sendEquipment().catch(() => {});
       // Refresh prices and stock when there is network; the till keeps its
       // last known catalogue when there is not.
       pullCatalogue()
@@ -390,6 +397,29 @@ export function useTill() {
     }
   }
 
+  async function setEquipment(next: Equipment) {
+    setEquipmentState(await saveEquipment(next));
+  }
+
+  /** Prints a receipt that is plainly not a sale. Never touches the sales. */
+  async function printTest(): Promise<{ ok: boolean; reported: boolean; message?: string }> {
+    try {
+      const printer = await getPrinter(true);
+      if (printer.kind === "none") return { ok: false, reported: false, message: "This till is set to print nothing." };
+      const result = await printer.print(testReceipt(device?.businessName, device?.locationName, device?.label));
+      // The browser cannot tell whether paper came out; only a printer the
+      // app reaches directly answers for itself.
+      return { ok: result.ok, reported: printer.kind !== "web", message: result.message };
+    } catch {
+      return { ok: false, reported: false, message: "The test receipt did not print. Check the printer and try again." };
+    }
+  }
+
+  /** Reads what is on file now, for the setup sheet. */
+  async function reloadEquipment() {
+    setEquipmentState(await getEquipment());
+  }
+
   /** Saves the sale on the device and queues it. True when it is safe. */
   async function completeSale(payment: TillPayment): Promise<boolean> {
     if (cart.length === 0 || saving) return false;
@@ -436,7 +466,10 @@ export function useTill() {
       setAutoPrinted(false);
       getPrinter()
         .then((printer) => {
-          if (printer.kind !== "web" && printer.kind !== "none") {
+          // Once someone has chosen, their choice decides. Before that, only
+          // a printer the app reaches directly prints by itself.
+          const byItself = equipment.printer ? equipment.printer.printAfterSale : printer.kind !== "web";
+          if (printer.kind !== "none" && byItself) {
             setAutoPrinted(true);
             printReceipt(doc);
           }
@@ -457,6 +490,7 @@ export function useTill() {
 
   async function syncNow() {
     setError(null);
+    sendEquipment().catch(() => {});
     // An empty queue sends nothing, so ask the catalogue too: that is what
     // tells a quiet till it was stopped, or that it is fine after all.
     pullCatalogue().catch(() => {});
@@ -646,6 +680,10 @@ export function useTill() {
     bringBack,
     throwAway,
     printReceipt,
+    equipment,
+    setEquipment,
+    printTest,
+    reloadEquipment,
     completeSale,
     syncNow,
     resendStuck,

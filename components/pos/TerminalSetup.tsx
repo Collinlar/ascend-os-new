@@ -67,7 +67,7 @@ export default function TerminalSetup({ onPaired }: { onPaired: () => void }) {
       title="Set up this till"
       intro={
         <>
-          <p>On the Ascend dashboard, open Devices and tap Set up a new till. Type the code it shows here. You only do this once.</p>
+          <p>On the Ascend dashboard, open Devices and tap Connect device. Type the code it shows here. You only do this once.</p>
           <p className="mt-1.5 text-[13.5px] text-neutral-500">This is not a staff PIN. Those come once the till is set up.</p>
         </>
       }
