@@ -70,7 +70,21 @@ export async function authenticateDevice(
   // 401 as "the owner stopped me" and locks itself, so a hiccup here must
   // reach it as a server error, which it simply retries.
   if (error) throw new Error(`device_auth_unavailable: ${error.message}`);
-  if (!data) return null;
+  if (!data) {
+    // A stopped till calling in is the moment it learns it is stopped: the
+    // refusal it is about to get makes it lock (noteTillAnswer). Devices
+    // shows "server revoked" and "reached the device" as different things
+    // (spec 11.1), so the first refusal is stamped (0214). Never a condition
+    // of answering; before 0214 is run this simply does nothing.
+    await db
+      .from("device_registration")
+      .update({ revoke_reached_at: new Date().toISOString() })
+      .eq("token_hash", hashToken(token))
+      .in("status", ["revoked", "retired"])
+      .is("revoke_reached_at", null)
+      .then(undefined, () => undefined);
+    return null;
+  }
 
   return {
     deviceId: data.device_id,

@@ -113,13 +113,26 @@ export default async function Sales({ searchParams }: { searchParams: Search }) 
   }
 
   const filters = readFilters(searchParams);
+  // From a device's page: that till's sales only (Devices spec 9.3). A till
+  // of another business is not found, and the filter is then dropped.
+  const device = filters.device
+    ? ((
+        await supabaseServer()
+          .from("device_registration")
+          .select("id, label")
+          .eq("id", filters.device)
+          .eq("business_id", workspace.businessId)
+          .maybeSingle()
+      ).data as { id: string; label: string | null } | null)
+    : null;
+  if (filters.device && !device) filters.device = null;
   // A queue from Needs attention covers every date unless a period was
   // chosen with it (spec 4.3).
   const queue = filters.view !== "all" && filters.view !== "returned";
   const period = resolveSalesPeriod(queue && !searchParams.period ? { period: "all" } : searchParams);
 
   const [summary, attention, unsent] = await Promise.all([
-    period.key === "all" ? Promise.resolve(null) : loadSummary(workspace.businessId, period, placeId),
+    period.key === "all" || device ? Promise.resolve(null) : loadSummary(workspace.businessId, period, placeId),
     loadAttention(workspace.businessId, placeId),
     loadUnsent(workspace.businessId, placeId).catch(() => []),
   ]);
@@ -128,7 +141,7 @@ export default async function Sales({ searchParams }: { searchParams: Search }) 
       ? null
       : await loadRegister(workspace.businessId, period, placeId, filters, attention, { after: searchParams.after, before: searchParams.before });
 
-  const filtered = filters.view !== "all" || !!filters.q || extraFilterCount(filters) > 0;
+  const filtered = filters.view !== "all" || !!filters.q || !!filters.device || extraFilterCount(filters) > 0;
   const firstSale =
     register && register.rows.length === 0 && !filtered
       ? await supabaseServer()
@@ -152,16 +165,32 @@ export default async function Sales({ searchParams }: { searchParams: Search }) 
         placeholder: "Search receipt, transaction, customer or product",
         defaultValue: filters.q,
         keep: Object.fromEntries(
-          Object.entries({ period: searchParams.period, from: searchParams.from, to: searchParams.to, view: searchParams.view }).filter((e): e is [string, string] => !!e[1])
+          Object.entries({ period: searchParams.period, from: searchParams.from, to: searchParams.to, view: searchParams.view, device: filters.device ?? undefined }).filter((e): e is [string, string] => !!e[1])
         ),
       }}
     >
       <div className="flex flex-col gap-4">
         <ScopeBar placeName={placeName} period={period} sp={searchParams} hasTill={hasTill} exportHref={exportHref} />
 
+        {device && (
+          <p className="flex flex-wrap items-center gap-x-3 rounded-[12px] bg-teal-50 px-3.5 py-1 text-[13.5px] text-teal-800">
+            <span>
+              Showing sales from <span className="font-bold">{device.label ?? "one till"}</span> only.
+            </span>
+            <Link href={`/devices/${device.id}`} className="tap flex min-h-[44px] items-center font-bold underline">
+              Back to the device
+            </Link>
+            <Link href={hrefWith(searchParams, { device: undefined })} className="tap flex min-h-[44px] items-center font-bold underline">
+              Show every till
+            </Link>
+          </p>
+        )}
+
         {unsent.length > 0 && <UnsentNote unsent={unsent} tail="Includes synchronized sales only. Some device records may still be missing." />}
 
-        {period.key === "all" ? null : summary ? (
+        {/* The figures and the attention list count every till, so they stay
+            out of view while one till is shown. */}
+        {period.key === "all" || device ? null : summary ? (
           <Figures summary={summary} period={period} sp={searchParams} />
         ) : (
           <p role="status" className="rounded-[12px] bg-neutral-100 px-3.5 py-2.5 text-[13px] text-neutral-700">
@@ -169,7 +198,7 @@ export default async function Sales({ searchParams }: { searchParams: Search }) 
           </p>
         )}
 
-        <NeedsAttention attention={attention} placeName={placeName} />
+        {!device && <NeedsAttention attention={attention} placeName={placeName} />}
 
         <section aria-labelledby="register-title" className="flex flex-col gap-3">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -259,6 +288,7 @@ function ScopeBar({ placeName, period, sp, hasTill, exportHref }: { placeName: s
           <input type="hidden" name="period" value="custom" />
           {sp.view && <input type="hidden" name="view" value={sp.view} />}
           {sp.q && <input type="hidden" name="q" value={sp.q} />}
+          {sp.device && <input type="hidden" name="device" value={sp.device} />}
           <label className="flex flex-col gap-1 text-[13px] font-semibold text-ink">
             From
             <input type="date" name="from" defaultValue={period.from ?? undefined} max={todayInAccra()} className={field} />
@@ -414,7 +444,7 @@ function RegisterControls({ sp, filters }: { sp: Search; filters: SalesFilters }
             <Icon name="down" size={14} />
           </summary>
           <form method="get" action="/sales" className="mt-2 grid w-[min(92vw,560px)] grid-cols-1 gap-3 rounded-[16px] border border-line-brand bg-white p-4 sm:grid-cols-2 lg:absolute lg:z-10">
-            {(["period", "from", "to", "q"] as const).map((k) => sp[k] && <input key={k} type="hidden" name={k} value={sp[k]} />)}
+            {(["period", "from", "to", "q", "device"] as const).map((k) => sp[k] && <input key={k} type="hidden" name={k} value={sp[k]} />)}
             <label className="flex flex-col gap-1 text-[13px] font-semibold text-ink">
               Which sales
               <select name="view" defaultValue={filters.view} className={field}>

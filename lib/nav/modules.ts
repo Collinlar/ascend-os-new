@@ -111,6 +111,13 @@ export const MODULES = {
     icon: "chart",
     tagline: "What happened in your business, free. Why it happened and what to do next, when you want it.",
   },
+  // Devices spec v1.0, 5.1: the merchant's selling infrastructure.
+  devices: {
+    kicker: "Ascend Devices",
+    title: "Devices",
+    icon: "device",
+    tagline: "Manage every device that keeps your business running.",
+  },
   money: {
     kicker: "Ascend Money",
     title: "Money",

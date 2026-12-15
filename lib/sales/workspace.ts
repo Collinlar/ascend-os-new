@@ -66,6 +66,8 @@ export interface SalesFilters {
   method: string | null;
   min: number | null;
   max: number | null;
+  /** One till's sales, from its page in Devices (Devices spec 9.3). */
+  device: string | null;
 }
 
 export function readFilters(sp: Record<string, string | undefined>): SalesFilters {
@@ -80,6 +82,7 @@ export function readFilters(sp: Record<string, string | undefined>): SalesFilter
     method: sp.method && METHOD_LABEL[sp.method] ? sp.method : null,
     min: num(sp.min),
     max: num(sp.max),
+    device: sp.device && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sp.device) ? sp.device : null,
   };
 }
 
@@ -447,6 +450,22 @@ export async function restriction(
     if (!attention) throw new Error("attention unavailable");
     const a = attention.ids;
     ids = filters.view === "attention" ? unique([...a.momo, ...a.collect, ...a.refunds]) : a[filters.view];
+  }
+  if (filters.device) {
+    // The till's own sales, newest first, found through the sale records it
+    // made. Scoped to this business, so another business's till reads nothing.
+    const { data, error } = await db
+      .from("sale")
+      .select("id")
+      .eq("business_id", businessId)
+      .eq("device_id", filters.device)
+      .order("occurred_at", { ascending: false })
+      .limit(RESTRICT_CAP);
+    if (error) throw error;
+    const saleIds = (data ?? []).map((r) => r.id as string);
+    if (saleIds.length === RESTRICT_CAP) capped = true;
+    const tx = (await txIdsForOrigins(db, businessId, saleIds, null)).map((t) => t.id);
+    ids = ids === null ? tx : ids.filter((id) => tx.includes(id));
   }
   if (filters.q.length >= 2) {
     const s = await searchIds(db, businessId, filters.q);
