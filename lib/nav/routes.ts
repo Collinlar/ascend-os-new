@@ -20,6 +20,9 @@ export interface NavItem {
   group?: NavGroup;
   /** How often a merchant needs it; the phone's four tabs are the lowest. */
   rank?: number;
+  /** Other paths that belong to this entry, so it stays lit on them
+   *  (Services holds Bookings and Availability, spec v1.0, 3.1). */
+  also?: string[];
 }
 
 export type NavGroup = "sell" | "money" | "grow" | "run" | "account";

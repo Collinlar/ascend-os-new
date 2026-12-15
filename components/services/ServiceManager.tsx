@@ -1,381 +1,474 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatGHS } from "@/lib/money";
-import { EmptyState, Panel as Surface } from "@/components/shell/Page";
-import type { ServiceRow } from "@/app/api/services/offerings/route";
+import { EmptyState } from "@/components/shell/Page";
+import { StatusPill } from "@/components/shell/Parts";
+import type { ServiceRow } from "@/lib/services/catalogue";
+import {
+  CUSTOMER_ACTION_LABEL,
+  customerActionOf,
+  priceText,
+  type CustomerAction,
+  type PriceMode,
+  type Publication,
+} from "@/lib/services/states";
 
-// What you offer, and what each one costs somebody in time and money.
-//
-// A service is a catalogue item like any other. The three things that make
-// it bookable are here because they are the three a customer is committing
-// to: how long they are giving up, what it costs, and what is due now.
+// What you offer (Services spec v1.0, 5). Creation starts from what the
+// customer should do: book an appointment, request a service, or request a
+// quotation. Each maps onto a stored booking model, and only the fields that
+// choice needs are asked. A service can be saved as a draft, published,
+// paused (existing bookings stay), archived (kept for the bookings and
+// documents that point at it), copied, previewed and shared on its own link.
+
+type Model = ServiceRow["bookingModel"];
 
 const BLANK = {
+  action: "appointment" as CustomerAction,
+  model: "fixed_slot" as Model,
   name: "",
   description: "",
+  priceMode: "fixed" as PriceMode,
   price: "",
   durationMinutes: "60",
   bufferMinutes: "0",
   depositAmount: "",
-  bookingModel: "fixed_slot" as "fixed_slot" | "class_session" | "quote_first",
-  homeEnabled: false,
   travelFee: "",
   areas: "",
   depositPercent: "30",
 };
+type Form = typeof BLANK;
+
+const CHOICES: Array<{ action: CustomerAction; detail: string }> = [
+  { action: "appointment", detail: "They pick a free time with you, or a seat in a class." },
+  { action: "request", detail: "They ask for a visit to their place. You check the address and confirm." },
+  { action: "quotation", detail: "They describe what they need. You send a price before anything is booked." },
+];
+
+const PRICE_MODES: Record<CustomerAction, Array<[PriceMode, string]>> = {
+  appointment: [
+    ["fixed", "Fixed price"],
+    ["from", "Starting from"],
+    ["free", "Free"],
+  ],
+  request: [
+    ["fixed", "Fixed price"],
+    ["from", "Starting from"],
+    ["free", "Free"],
+  ],
+  quotation: [
+    ["quote", "Price on quotation"],
+    ["from", "Starting from"],
+  ],
+};
+
+const SHOW: Array<[Publication | "all", string]> = [
+  ["all", "All"],
+  ["live", "Live"],
+  ["draft", "Drafts"],
+  ["paused", "Paused"],
+  ["archived", "Archived"],
+];
+
+const PUBLICATION: Record<Publication, { text: string; tone: "ok" | "warn" | "mute" }> = {
+  live: { text: "Live", tone: "ok" },
+  draft: { text: "Draft", tone: "warn" },
+  paused: { text: "Paused", tone: "mute" },
+  archived: { text: "Archived", tone: "mute" },
+};
+
+const minutes = (n: number) => (n >= 60 ? `${Math.floor(n / 60)} hr${n >= 120 ? "s" : ""}${n % 60 ? ` ${n % 60} min` : ""}` : `${n} min`);
 
 export default function ServiceManager({
   businessId,
   services,
   businessName = "",
   placeNames = [],
+  bookingUrl = null,
+  initialShow = "all",
+  initialQuery = "",
+  startNew = false,
 }: {
   businessId: string;
   services: ServiceRow[];
-  /** For the preview of what customers see (Modules M4). */
   businessName?: string;
   placeNames?: string[];
+  /** The booking page, for previews and each service's own link. */
+  bookingUrl?: string | null;
+  initialShow?: Publication | "all";
+  initialQuery?: string;
+  startNew?: boolean;
 }) {
   const router = useRouter();
   const [rows, setRows] = useState(services);
-  const [editing, setEditing] = useState<string | "new" | null>(null);
-  const [form, setForm] = useState({ ...BLANK });
+  const [editing, setEditing] = useState<string | "new" | null>(startNew ? "new" : null);
+  const [form, setForm] = useState<Form>({ ...BLANK });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [show, setShow] = useState<Publication | "all">(initialShow);
+  const [query, setQuery] = useState(initialQuery);
+  const [copied, setCopied] = useState<string | null>(null);
+
+  const counts = useMemo(() => {
+    const c: Record<string, number> = { all: 0, live: 0, draft: 0, paused: 0, archived: 0 };
+    for (const r of rows) {
+      c[r.publication] += 1;
+      if (r.publication !== "archived") c.all += 1;
+    }
+    return c;
+  }, [rows]);
+
+  const visible = rows.filter(
+    (r) =>
+      (show === "all" ? r.publication !== "archived" : r.publication === show) &&
+      (!query.trim() || `${r.name} ${r.description ?? ""}`.toLowerCase().includes(query.trim().toLowerCase()))
+  );
+
+  const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }));
+
+  function choose(action: CustomerAction) {
+    setForm((f) => ({
+      ...f,
+      action,
+      model: action === "quotation" ? "quote_first" : action === "request" ? "fixed_slot" : f.model === "class_session" ? "class_session" : "fixed_slot",
+      priceMode: PRICE_MODES[action].some(([m]) => m === f.priceMode) ? f.priceMode : PRICE_MODES[action][0][0],
+    }));
+  }
 
   function openNew() {
     setForm({ ...BLANK });
     setEditing("new");
     setError(null);
+    setNotice(null);
   }
 
   function openEdit(row: ServiceRow) {
+    const action = customerActionOf(row.bookingModel, row.home.enabled);
     setForm({
+      action,
+      model: row.bookingModel,
       name: row.name,
       description: row.description ?? "",
-      price: row.price === null ? "" : String(row.price),
+      priceMode: row.priceMode,
+      price: row.price === null || row.priceMode === "free" ? "" : String(row.price),
       durationMinutes: String(row.durationMinutes),
       bufferMinutes: String(row.bufferMinutes),
       depositAmount: row.depositAmount === null ? "" : String(row.depositAmount),
-      bookingModel: row.bookingModel ?? "fixed_slot",
-      homeEnabled: row.home?.enabled ?? false,
-      travelFee: row.home?.enabled ? String(row.home.travelFee) : "",
-      areas: row.home?.areas ?? "",
-      depositPercent: row.depositPercent === null || row.depositPercent === undefined ? "30" : String(row.depositPercent),
+      travelFee: row.home.enabled ? String(row.home.travelFee) : "",
+      areas: row.home.areas ?? "",
+      depositPercent: row.depositPercent === null ? "30" : String(row.depositPercent),
     });
     setEditing(row.id);
     setError(null);
+    setNotice(null);
   }
 
-  async function save() {
+  async function send(method: "POST" | "PATCH", payload: Record<string, unknown>): Promise<{ service: ServiceRow; created?: boolean } | null> {
     setBusy(true);
     setError(null);
+    try {
+      const res = await fetch("/api/services/offerings", {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ businessId, ...payload }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        setError(data?.error ?? "That did not save. Tap again in a moment.");
+        return null;
+      }
+      return data;
+    } catch {
+      setError("We could not reach Ascend just now. Check your connection and tap again.");
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function save(draft: boolean) {
+    const quotation = form.action === "quotation";
     const payload = {
-      businessId,
       ...(editing !== "new" ? { itemId: editing } : {}),
       name: form.name,
       description: form.description.trim() || null,
-      price: form.price.trim() === "" ? null : Number(form.price),
-      durationMinutes: Number(form.durationMinutes),
-      bufferMinutes: Number(form.bufferMinutes || 0),
-      depositAmount: form.depositAmount.trim() === "" ? null : Number(form.depositAmount),
-      bookingModel: form.bookingModel,
-      home: { enabled: form.bookingModel === "fixed_slot" && form.homeEnabled, travelFee: Number(form.travelFee || 0), areas: form.areas },
-      depositPercent: form.bookingModel === "quote_first" ? Number(form.depositPercent || 0) : null,
+      priceMode: form.priceMode,
+      price: form.priceMode === "quote" || form.priceMode === "free" || form.price.trim() === "" ? null : Number(form.price),
+      durationMinutes: quotation ? 60 : Number(form.durationMinutes),
+      bufferMinutes: quotation ? 0 : Number(form.bufferMinutes || 0),
+      depositAmount: quotation || form.depositAmount.trim() === "" ? null : Number(form.depositAmount),
+      bookingModel: form.model,
+      home: { enabled: form.action === "request", travelFee: Number(form.travelFee || 0), areas: form.areas },
+      depositPercent: quotation ? Number(form.depositPercent || 0) : null,
+      ...(editing === "new" ? { draft } : {}),
     };
-
-    try {
-      const res = await fetch("/api/services/offerings", {
-        method: editing === "new" ? "POST" : "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      const data = await res.json().catch(() => null);
-      if (!res.ok) {
-        setError(data?.error ?? "We could not save that. Tap save again.");
-        return;
-      }
-      const saved: ServiceRow = data.service;
-      setRows((prev) =>
-        editing === "new"
-          ? [...prev, saved].sort((a, b) => a.name.localeCompare(b.name))
-          : prev.map((r) => (r.id === saved.id ? saved : r))
-      );
-      setEditing(null);
-      router.refresh();
-    } catch {
-      setError("We could not reach the network just now. Tap save again in a moment.");
-    } finally {
-      setBusy(false);
-    }
+    const data = await send(editing === "new" ? "POST" : "PATCH", payload);
+    if (!data) return;
+    const saved = data.service;
+    setRows((prev) => (editing === "new" ? [...prev, saved].sort((a, b) => a.name.localeCompare(b.name)) : prev.map((r) => (r.id === saved.id ? saved : r))));
+    setEditing(null);
+    setNotice(
+      editing !== "new"
+        ? "Saved. New bookings use these details. Bookings already made keep the price they were made at."
+        : draft
+          ? "Saved as a draft. Customers cannot see it until you publish it."
+          : "Published. Customers can find it on your booking page now."
+    );
+    router.refresh();
   }
 
-  async function setActive(row: ServiceRow, active: boolean) {
-    setBusy(true);
-    setError(null);
-    try {
-      const res = await fetch("/api/services/offerings", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ businessId, itemId: row.id, active }),
-      });
-      const data = await res.json().catch(() => null);
-      if (!res.ok) {
-        setError(data?.error ?? "We could not change that. Tap again.");
-        return;
-      }
-      setRows((prev) => prev.map((r) => (r.id === row.id ? data.service : r)));
-      router.refresh();
-    } catch {
-      setError("We could not reach the network just now. Tap again in a moment.");
-    } finally {
-      setBusy(false);
-    }
+  async function act(row: ServiceRow, action: "publish" | "pause" | "resume" | "archive" | "unarchive" | "duplicate") {
+    const data = await send("PATCH", { itemId: row.id, action });
+    if (!data) return;
+    const saved = data.service;
+    setRows((prev) => (data.created ? [...prev, saved].sort((a, b) => a.name.localeCompare(b.name)) : prev.map((r) => (r.id === saved.id ? saved : r))));
+    setNotice(
+      {
+        publish: `${row.name} is live on your booking page.`,
+        resume: `${row.name} takes new bookings again.`,
+        pause: `${row.name} is paused. New bookings stop; existing ones stay as they are.`,
+        archive: `${row.name} is archived. Its past bookings and documents are kept.`,
+        unarchive: `${row.name} is back, paused. Resume it when you want new bookings.`,
+        duplicate: `A copy of ${row.name} is saved as a draft. Edit it, then publish.`,
+      }[action]
+    );
+    if (action === "duplicate") openEdit(saved);
+    router.refresh();
   }
+
+  function share(row: ServiceRow) {
+    if (!bookingUrl) return;
+    const link = `${bookingUrl}?service=${row.id}`;
+    navigator.clipboard?.writeText(link).then(
+      () => {
+        setCopied(row.id);
+        window.setTimeout(() => setCopied(null), 2500);
+      },
+      () => setCopied(null)
+    );
+  }
+
+  const quotation = form.action === "quotation";
+  const chip = (on: boolean) =>
+    `tap flex min-h-[40px] items-center whitespace-nowrap rounded-full border-[1.5px] px-3.5 text-[13px] font-semibold ${
+      on ? "border-teal bg-teal-50 text-teal-800" : "border-neutral-200 bg-white text-neutral-700 hover:border-teal-brand"
+    }`;
 
   return (
-    <section>
-      <div className="mb-3.5 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h2 className="text-lg font-extrabold tracking-[-0.02em] text-ink">
-            What you offer
-          </h2>
-          <p className="mt-0.5 text-sm font-medium text-slate-grey">
-            Nothing can be booked until something is listed here.
-          </p>
-        </div>
+    <section className="flex flex-col gap-4">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <label className="flex h-11 w-full items-center gap-2.5 rounded-control bg-white px-3.5 ring-1 ring-line focus-within:ring-2 focus-within:ring-teal lg:max-w-[360px]">
+          <span className="sr-only">Find a service</span>
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Which service are you looking for?"
+            className="min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-neutral-500 lg:text-[14px]"
+          />
+        </label>
         {editing === null && (
-          <button
-            type="button"
-            onClick={openNew}
-            className="tap flex items-center rounded-control bg-teal px-4 text-[13.5px] font-bold text-white hover:bg-teal-hover"
-          >
+          <button type="button" onClick={openNew} className="tap inline-flex min-h-[44px] items-center justify-center rounded-control bg-teal px-4 text-[13.5px] font-bold text-white hover:bg-teal-hover">
             Add a service
           </button>
         )}
       </div>
 
-      {error && (
-        <p className="mb-2.5 rounded-panel bg-gold-light px-4 py-3 text-sm font-semibold text-gold-ink">
-          {error}
-        </p>
-      )}
+      <nav aria-label="Show services" className="-mx-4 flex gap-1.5 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0">
+        {SHOW.filter(([k]) => k === "all" || k === "live" || counts[k] > 0).map(([k, label]) => (
+          <button key={k} type="button" aria-pressed={show === k} onClick={() => setShow(k)} className={chip(show === k)}>
+            {label}
+            <span className="num ml-1.5 text-neutral-600">{counts[k]}</span>
+          </button>
+        ))}
+      </nav>
+
+      {error && <p className="rounded-[12px] bg-danger-tint px-4 py-3 text-sm font-semibold text-danger-ink" role="alert">{error}</p>}
+      {notice && !error && <p className="rounded-[12px] bg-teal-50 px-4 py-3 text-sm font-semibold text-teal-800" role="status">{notice}</p>}
 
       {editing !== null && (
-        <div className="mb-3.5 grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
-        <div className="rounded-[18px] border border-line-brand bg-white p-5">
-          <div className="flex flex-col gap-4">
-            <Field
-              id="svc-name"
-              label="What is it called?"
-              value={form.name}
-              onChange={(v) => setForm((f) => ({ ...f, name: v }))}
-              placeholder="Ladies haircut"
-            />
-            <Field
-              id="svc-desc"
-              label="What does it include?"
-              value={form.description}
-              onChange={(v) => setForm((f) => ({ ...f, description: v }))}
-              placeholder="Wash, cut and style"
-            />
-
-            <div className="grid gap-4 sm:grid-cols-3">
-              <Field
-                id="svc-duration"
-                label="How long, in minutes"
-                value={form.durationMinutes}
-                onChange={(v) => setForm((f) => ({ ...f, durationMinutes: v }))}
-                placeholder="60"
-                numeric
-              />
-              <Field
-                id="svc-buffer"
-                label="Gap after, in minutes"
-                value={form.bufferMinutes}
-                onChange={(v) => setForm((f) => ({ ...f, bufferMinutes: v }))}
-                placeholder="0"
-                numeric
-              />
-              <Field
-                id="svc-price"
-                label="Price in GHS"
-                value={form.price}
-                onChange={(v) => setForm((f) => ({ ...f, price: v }))}
-                placeholder="80"
-                numeric
-              />
-            </div>
-
-            {/* How it is booked (round 4, S3). */}
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
+          <div className="flex flex-col gap-5 rounded-[20px] border border-line-brand bg-white p-5">
             <fieldset className="flex flex-col gap-2">
-              <legend className="text-xs font-bold text-ink-muted">How customers book it</legend>
+              <legend className="mb-2 font-heading text-[17px] font-bold text-ink-heading">How would you like customers to get this service?</legend>
               <div className="grid gap-2 sm:grid-cols-3">
-                {(
-                  [
-                    ["fixed_slot", "Pick a time", "They choose a free time with you"],
-                    ["class_session", "A class", "You schedule classes; they book seats"],
-                    ["quote_first", "Quote first", "They tell you about the day; you send a quotation"],
-                  ] as Array<["fixed_slot" | "class_session" | "quote_first", string, string]>
-                ).map(([k, l, d]) => (
+                {CHOICES.map((c) => (
                   <button
-                    key={k}
+                    key={c.action}
                     type="button"
-                    aria-pressed={form.bookingModel === k}
-                    onClick={() => setForm((f) => ({ ...f, bookingModel: k }))}
-                    className={`tap flex flex-col items-start gap-0.5 rounded-control border-[1.5px] px-3 py-2.5 text-left ${form.bookingModel === k ? "border-teal bg-teal-50" : "border-line bg-white"}`}
+                    aria-pressed={form.action === c.action}
+                    onClick={() => choose(c.action)}
+                    className={`tap flex flex-col items-start gap-1 rounded-[14px] border-[1.5px] px-3.5 py-3 text-left ${form.action === c.action ? "border-teal bg-teal-50" : "border-line bg-white hover:border-teal-brand"}`}
                   >
-                    <span className="text-[13.5px] font-bold text-ink">{l}</span>
-                    <span className="text-[12px] text-neutral-600">{d}</span>
+                    <span className="text-[14px] font-bold text-ink">{CUSTOMER_ACTION_LABEL[c.action]}</span>
+                    <span className="text-[12.5px] leading-snug text-neutral-600">{c.detail}</span>
                   </button>
                 ))}
               </div>
+              {form.action === "appointment" && (
+                <div className="mt-1 flex flex-wrap gap-1.5">
+                  <button type="button" aria-pressed={form.model === "fixed_slot"} onClick={() => set("model", "fixed_slot")} className={chip(form.model === "fixed_slot")}>
+                    One customer at a time
+                  </button>
+                  <button type="button" aria-pressed={form.model === "class_session"} onClick={() => set("model", "class_session")} className={chip(form.model === "class_session")}>
+                    A class with seats
+                  </button>
+                </div>
+              )}
             </fieldset>
 
-            {form.bookingModel === "fixed_slot" && (
-              <div className="flex flex-col gap-2.5 rounded-control border border-line px-3.5 py-3">
-                <label className="flex min-h-[44px] cursor-pointer items-center gap-3">
-                  <input type="checkbox" checked={form.homeEnabled} onChange={(e) => setForm((f) => ({ ...f, homeEnabled: e.target.checked }))} className="h-5 w-5 accent-teal-700" />
-                  <span className="text-[13.5px] font-semibold text-ink">Also at the customer&apos;s home</span>
-                </label>
-                {form.homeEnabled && (
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <Field id="svc-travel" label="Travel fee in GHS" value={form.travelFee} onChange={(v) => setForm((f) => ({ ...f, travelFee: v }))} placeholder="60" numeric />
-                    <Field id="svc-areas" label="Where you go" value={form.areas} onChange={(v) => setForm((f) => ({ ...f, areas: v }))} placeholder="Within Accra" />
-                    <p className="text-[12px] text-neutral-600 sm:col-span-2">A home booking comes to you as a request. You accept it once you have checked the address.</p>
-                  </div>
-                )}
+            <Field id="svc-name" label="What is it called?" value={form.name} onChange={(v) => set("name", v)} placeholder="Import consultation" />
+            <Field id="svc-desc" label="What does the customer get?" value={form.description} onChange={(v) => set("description", v)} placeholder="One hour on your shipment, duties and paperwork" />
+
+            <fieldset className="flex flex-col gap-2">
+              <legend className="mb-1 text-xs font-bold text-ink-muted">How the price reads</legend>
+              <div className="flex flex-wrap gap-1.5">
+                {PRICE_MODES[form.action].map(([m, label]) => (
+                  <button key={m} type="button" aria-pressed={form.priceMode === m} onClick={() => set("priceMode", m)} className={chip(form.priceMode === m)}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {(form.priceMode === "fixed" || form.priceMode === "from") && (
+                <Field
+                  id="svc-price"
+                  label={form.priceMode === "from" ? "Lowest price, in GHS" : `Price in GHS${form.model === "class_session" ? ", for one seat" : ""}`}
+                  value={form.price}
+                  onChange={(v) => set("price", v)}
+                  placeholder="1,500"
+                  numeric
+                />
+              )}
+              {form.priceMode === "quote" && <p className="text-[12.5px] text-neutral-600">Customers see Price on quotation. You agree the price with each one.</p>}
+            </fieldset>
+
+            {!quotation && (
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field id="svc-duration" label="How long it takes, in minutes" value={form.durationMinutes} onChange={(v) => set("durationMinutes", v)} placeholder="60" numeric />
+                <Field id="svc-buffer" label="Gap after, in minutes" value={form.bufferMinutes} onChange={(v) => set("bufferMinutes", v)} placeholder="0" numeric />
               </div>
             )}
 
-            {form.bookingModel === "quote_first" && (
+            {form.action === "request" && (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field id="svc-travel" label="Travel fee in GHS" value={form.travelFee} onChange={(v) => set("travelFee", v)} placeholder="60" numeric />
+                <Field id="svc-areas" label="Where you go" value={form.areas} onChange={(v) => set("areas", v)} placeholder="Within Accra" />
+              </div>
+            )}
+
+            {quotation ? (
               <Field
                 id="svc-deposit-pct"
                 label="Deposit when they accept your quotation, in percent"
                 value={form.depositPercent}
-                onChange={(v) => setForm((f) => ({ ...f, depositPercent: v }))}
+                onChange={(v) => set("depositPercent", v)}
                 placeholder="30"
                 numeric
               />
+            ) : (
+              form.priceMode !== "free" && (
+                <Field
+                  id="svc-deposit"
+                  label="Deposit to hold the time, in GHS, if you take one"
+                  value={form.depositAmount}
+                  onChange={(v) => set("depositAmount", v)}
+                  placeholder="Leave empty to take nothing up front"
+                  numeric
+                />
+              )
             )}
-
-            {form.bookingModel === "class_session" && (
-              <p className="text-[12.5px] text-neutral-600">The price is for one seat. Schedule each class below once it is saved.</p>
-            )}
-
-            <Field
-              id="svc-deposit"
-              label="Deposit to hold the slot, if you take one"
-              value={form.depositAmount}
-              onChange={(v) => setForm((f) => ({ ...f, depositAmount: v }))}
-              placeholder="Leave empty to take nothing up front"
-              numeric
-            />
+            {form.model === "class_session" && <p className="text-[12.5px] text-neutral-600">Schedule each class below once it is published.</p>}
 
             <div className="flex flex-wrap gap-2.5">
-              <button
-                type="button"
-                onClick={save}
-                disabled={busy}
-                className="tap flex items-center rounded-control bg-teal px-[22px] text-[13.5px] font-bold text-white hover:bg-teal-hover disabled:opacity-60"
-              >
-                {busy ? "Saving..." : editing === "new" ? "Add this service" : "Save changes"}
+              <button type="button" onClick={() => save(false)} disabled={busy} className="tap inline-flex min-h-[44px] items-center rounded-control bg-teal px-5 text-[13.5px] font-bold text-white hover:bg-teal-hover disabled:opacity-60">
+                {busy ? "Saving" : editing === "new" ? "Publish this service" : "Save changes"}
               </button>
-              <button
-                type="button"
-                onClick={() => setEditing(null)}
-                className="tap flex items-center rounded-control border border-line px-[18px] text-[13.5px] font-bold text-ink-slate"
-              >
+              {editing === "new" && (
+                <button type="button" onClick={() => save(true)} disabled={busy} className="tap inline-flex min-h-[44px] items-center rounded-control border-[1.5px] border-line-brand bg-white px-4 text-[13.5px] font-bold text-teal-800 disabled:opacity-60">
+                  Save as draft
+                </button>
+              )}
+              <button type="button" onClick={() => setEditing(null)} className="tap inline-flex min-h-[44px] items-center rounded-control px-4 text-[13.5px] font-bold text-neutral-700">
                 Not now
               </button>
             </div>
           </div>
-        </div>
-        <Preview form={form} businessName={businessName} placeNames={placeNames} />
+          <Preview form={form} businessName={businessName} placeNames={placeNames} />
         </div>
       )}
 
-      {rows.length === 0 ? (
+      {rows.length === 0 && editing === null ? (
         <EmptyState
-          title="Nothing to book yet."
-          detail="Add what you do, how long it takes and what it costs. Your booking page stays empty until you do."
+          title="Let customers book or request what you do."
+          detail="Add your first service. Your booking page stays empty until one is published."
+          action={
+            <button type="button" onClick={openNew} className="tap inline-flex min-h-[44px] items-center rounded-control bg-teal px-4 text-[13.5px] font-bold text-white hover:bg-teal-hover">
+              Add your first service
+            </button>
+          }
         />
+      ) : visible.length === 0 && rows.length > 0 ? (
+        <p className="rounded-[16px] bg-white px-5 py-6 text-[13.5px] text-neutral-600">No services match. Clear the search or pick another filter.</p>
       ) : (
-        <Surface>
-          {rows.map((row, i) => (
-            <div
-              key={row.id}
-              className={`flex flex-wrap items-center gap-x-4 gap-y-3 px-[22px] py-4 ${
-                i < rows.length - 1 ? "border-b border-line-soft" : ""
-              } ${row.active ? "" : "opacity-60"}`}
-            >
-              <div className="min-w-0 flex-1">
-                <p className="text-[15px] font-bold leading-snug tracking-[-0.01em] text-ink">
-                  {row.name}
-                </p>
-                <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                  <span className="num text-[13.5px] font-bold text-teal-dark">
-                    {row.price === null ? "No price set" : formatGHS(row.price)}
+        <ul className="flex flex-col overflow-hidden rounded-[20px] border border-line-brand bg-white">
+          {visible.map((row) => {
+            const pub = PUBLICATION[row.publication];
+            const action = customerActionOf(row.bookingModel, row.home.enabled);
+            return (
+              <li key={row.id} className="flex flex-col gap-3 border-b border-neutral-100 px-5 py-4 last:border-b-0 lg:flex-row lg:items-center">
+                <span className="flex min-w-0 flex-1 flex-col gap-1">
+                  <span className="flex flex-wrap items-center gap-2">
+                    <strong className="text-[15px] text-ink">{row.name}</strong>
+                    <StatusPill tone={pub.tone}>{pub.text}</StatusPill>
                   </span>
-                  <span className="text-[12.5px] font-semibold text-slate-grey">
-                    {row.durationMinutes} min
-                    {row.bufferMinutes > 0 && ` · ${row.bufferMinutes} min gap after`}
+                  <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px] text-neutral-600">
+                    <strong className="num text-teal-800">{priceText(row.priceMode, row.price, formatGHS)}{row.bookingModel === "class_session" && row.priceMode !== "free" ? " a seat" : ""}</strong>
+                    <span>{row.bookingModel === "class_session" ? "Class with seats" : CUSTOMER_ACTION_LABEL[action]}</span>
+                    {row.bookingModel !== "quote_first" && <span>{minutes(row.durationMinutes)}{row.bufferMinutes > 0 ? `, ${row.bufferMinutes} min gap` : ""}</span>}
+                    {row.depositAmount !== null && <span className="num">{formatGHS(row.depositAmount)} deposit</span>}
+                    {row.home.enabled && row.home.areas && <span>{row.home.areas}</span>}
                   </span>
-                  {row.depositAmount !== null && (
-                    <span className="num rounded-full bg-teal-light px-2 py-0.5 text-[11.5px] font-bold text-teal-dark">
-                      {formatGHS(row.depositAmount)} to hold
-                    </span>
+                </span>
+                <span className="flex flex-wrap gap-1.5">
+                  <RowButton onClick={() => openEdit(row)} disabled={busy}>Edit</RowButton>
+                  {row.publication === "live" && bookingUrl && (
+                    <>
+                      <a href={`${bookingUrl}?service=${row.id}`} target="_blank" rel="noopener noreferrer" className={rowButton}>
+                        Preview
+                      </a>
+                      <RowButton onClick={() => share(row)} disabled={busy}>{copied === row.id ? "Link copied" : "Copy link"}</RowButton>
+                    </>
                   )}
-                  {!row.active && (
-                    <span className="text-[12.5px] font-semibold text-slate-grey">
-                      Not offered
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              <div className="flex w-full flex-none justify-end gap-2 sm:w-auto">
-                <button
-                  type="button"
-                  onClick={() => openEdit(row)}
-                  className="tap flex items-center rounded-control bg-teal-50 px-4 text-[13px] font-bold text-teal-800 hover:bg-teal-100"
-                >
-                  Edit
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActive(row, !row.active)}
-                  disabled={busy}
-                  className="tap flex items-center rounded-control border border-line-brand px-4 text-[13px] font-bold text-teal-800 hover:border-teal-brand disabled:opacity-60"
-                >
-                  {row.active ? "Stop offering" : "Offer again"}
-                </button>
-              </div>
-            </div>
-          ))}
-        </Surface>
+                  {row.publication === "draft" && <RowButton onClick={() => act(row, "publish")} disabled={busy}>Publish</RowButton>}
+                  {row.publication === "live" && <RowButton onClick={() => act(row, "pause")} disabled={busy}>Pause</RowButton>}
+                  {row.publication === "paused" && <RowButton onClick={() => act(row, "resume")} disabled={busy}>Resume</RowButton>}
+                  {row.publication !== "archived" && <RowButton onClick={() => act(row, "duplicate")} disabled={busy}>Duplicate</RowButton>}
+                  {(row.publication === "paused" || row.publication === "draft") && <RowButton onClick={() => act(row, "archive")} disabled={busy}>Archive</RowButton>}
+                  {row.publication === "archived" && <RowButton onClick={() => act(row, "unarchive")} disabled={busy}>Restore</RowButton>}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
       )}
     </section>
   );
 }
 
-function Field({
-  id,
-  label,
-  value,
-  onChange,
-  placeholder,
-  numeric = false,
-}: {
-  id: string;
-  label: string;
-  value: string;
-  onChange: (v: string) => void;
-  placeholder: string;
-  numeric?: boolean;
-}) {
+const rowButton =
+  "tap inline-flex min-h-[44px] items-center rounded-control border-[1.5px] border-line-brand bg-white px-3.5 text-[13px] font-bold text-teal-800 hover:border-teal-brand disabled:opacity-60";
+
+function RowButton({ onClick, disabled, children }: { onClick: () => void; disabled?: boolean; children: React.ReactNode }) {
+  return (
+    <button type="button" onClick={onClick} disabled={disabled} className={rowButton}>
+      {children}
+    </button>
+  );
+}
+
+function Field({ id, label, value, onChange, placeholder, numeric = false }: { id: string; label: string; value: string; onChange: (v: string) => void; placeholder: string; numeric?: boolean }) {
   return (
     <div>
       <label htmlFor={id} className="text-xs font-bold text-ink-muted">
@@ -387,54 +480,41 @@ function Field({
         inputMode={numeric ? "decimal" : undefined}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className={`mt-1.5 w-full rounded-control border border-line-strong bg-surface px-4 font-semibold text-ink outline-none placeholder:font-medium placeholder:text-slate-grey focus:border-teal ${
-          numeric ? "num" : ""
-        }`}
+        className={`mt-1.5 min-h-[44px] w-full rounded-control border border-line-strong bg-surface px-4 text-base font-semibold text-ink outline-none placeholder:font-medium placeholder:text-slate-grey focus:border-teal sm:text-[14px] ${numeric ? "num" : ""}`}
       />
     </div>
   );
 }
 
-// What a customer sees on the booking page as the form is filled in
-// (Modules M4). Times are not invented here: they come from availability.
-function Preview({
-  form,
-  businessName,
-  placeNames,
-}: {
-  form: typeof BLANK;
-  businessName: string;
-  placeNames: string[];
-}) {
-  const minutes = Number(form.durationMinutes) || 0;
-  const length =
-    minutes >= 60
-      ? `${Math.floor(minutes / 60)} hour${Math.floor(minutes / 60) === 1 ? "" : "s"}${minutes % 60 ? ` ${minutes % 60} min` : ""}`
-      : `${minutes} min`;
+// What a customer sees on the booking page as the form is filled in. Times
+// are not invented here: they come from availability.
+function Preview({ form, businessName, placeNames }: { form: Form; businessName: string; placeNames: string[] }) {
+  const mins = Number(form.durationMinutes) || 0;
   const price = form.price.trim() === "" ? null : Number(form.price);
   const deposit = form.depositAmount.trim() === "" ? null : Number(form.depositAmount);
+  const quotation = form.action === "quotation";
+  const button = quotation
+    ? "Request a quote"
+    : form.action === "request"
+      ? "Request a visit"
+      : form.model === "class_session"
+        ? "Pick a class"
+        : deposit && deposit > 0
+          ? `Book and pay ${formatGHS(deposit)} now`
+          : "Book a time";
   return (
     <div className="flex flex-col gap-2">
       <span className="text-xs font-semibold text-neutral-600">What customers see</span>
       <div className="flex flex-col gap-2.5 rounded-[18px] border border-line-brand bg-white p-4 shadow-card">
-        <span className="self-start rounded-full bg-neutral-100 px-2.5 py-1 text-[11.5px] font-semibold text-neutral-700">{length}</span>
+        {!quotation && mins > 0 && <span className="self-start rounded-full bg-neutral-100 px-2.5 py-1 text-[12px] font-semibold text-neutral-700">{minutes(mins)}</span>}
         <strong className="text-[15px] text-ink">{form.name.trim() || "Your service"}</strong>
         {form.description.trim() && <span className="text-[13px] text-neutral-700">{form.description}</span>}
-        {(businessName || placeNames.length > 0) && (
-          <span className="text-xs text-neutral-600">
-            {[businessName, placeNames.join(", ")].filter(Boolean).join(" · ")}
-          </span>
-        )}
+        {(businessName || placeNames.length > 0) && <span className="text-xs text-neutral-600">{[businessName, placeNames.join(", ")].filter(Boolean).join(" · ")}</span>}
         <span className="flex flex-wrap items-center gap-2">
-          <strong className="num text-[15px] text-ink">{price === null || Number.isNaN(price) ? "Price on asking" : formatGHS(price)}</strong>
-          {deposit !== null && deposit > 0 && (
-            <span className="num rounded-full bg-teal-100 px-2 py-0.5 text-[11.5px] font-bold text-teal-800">{formatGHS(deposit)} to hold</span>
-          )}
+          <strong className="num text-[15px] text-ink">{priceText(form.priceMode, price !== null && !Number.isNaN(price) ? price : form.priceMode === "free" ? 0 : null, formatGHS)}</strong>
+          {!quotation && deposit !== null && deposit > 0 && <span className="num rounded-full bg-teal-100 px-2 py-0.5 text-[12px] font-bold text-teal-800">{formatGHS(deposit)} deposit</span>}
         </span>
-        <span className="text-xs text-neutral-600">They pick a time from your availability.</span>
-        <span className="flex min-h-[40px] items-center justify-center rounded-control bg-teal px-3 text-[13px] font-bold text-white">
-          {deposit !== null && deposit > 0 ? `Book and pay ${formatGHS(deposit)} now` : "Book this time"}
-        </span>
+        <span className="flex min-h-[40px] items-center justify-center rounded-control bg-teal px-3 text-[13px] font-bold text-white">{button}</span>
       </div>
     </div>
   );

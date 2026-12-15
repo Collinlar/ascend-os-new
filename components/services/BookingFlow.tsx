@@ -30,6 +30,9 @@ export interface BookableService {
   home?: { travelFee: number; areas: string } | null;
   /** Upcoming classes, for a class service (decision 3). */
   sessions?: ClassOption[];
+  /** "From" for a starting price (Services spec v1.0, 5.3). Never GHS 0
+   *  for a quotation, and Free says so. */
+  priceFrom?: boolean;
 }
 
 export interface ClassOption {
@@ -324,7 +327,7 @@ export default function BookingFlow({
           {total !== null && (
             <>
               {deposit ? <Line k="Deposit to hold it" v={formatGHS(deposit)} /> : null}
-              <Line k={deposit ? "Rest after your visit" : "To pay on the day"} v={formatGHS(later ?? total)} last />
+              <Line k={service.priceFrom ? (deposit ? "Rest after your visit, from" : "To pay on the day, from") : deposit ? "Rest after your visit" : "To pay on the day"} v={formatGHS(later ?? total)} last />
             </>
           )}
         </div>
@@ -468,7 +471,7 @@ export default function BookingFlow({
                     <strong className="text-[14px] text-ink">{s.name}</strong>
                     <span className="text-[12.5px] text-neutral-600">{duration(s.durationMinutes)}</span>
                     <span className="flex items-center justify-between gap-1.5">
-                      <strong className="num text-[13.5px] text-ink">{s.model === "quote_first" ? (s.price ? `From ${formatGHS(s.price)}` : "Quote") : s.price === null ? "Price on asking" : `${formatGHS(s.price)}${s.model === "class_session" ? " a seat" : ""}`}</strong>
+                      <strong className="num text-[13.5px] text-ink">{s.model === "quote_first" ? (s.price ? `From ${formatGHS(s.price)}` : "Price on quotation") : s.price === null ? "Price on asking" : s.price === 0 ? "Free" : `${s.priceFrom ? "From " : ""}${formatGHS(s.price)}${s.model === "class_session" ? " a seat" : ""}`}</strong>
                       {s.model === "quote_first" ? (
                         <span className="rounded-full bg-gold-light px-2 py-0.5 text-[11.5px] font-bold text-gold-ink">Quote first</span>
                       ) : s.model === "class_session" ? (
@@ -549,7 +552,7 @@ export default function BookingFlow({
               <h2 className="font-heading text-[24px] font-extrabold text-ink-heading">{service.name}</h2>
               <p className="text-[13.5px] text-neutral-600">
                 {duration(service.durationMinutes)}
-                {service.price !== null ? ` · ${formatGHS(service.price)}` : ""}
+                {service.price !== null && !(service.model === "quote_first" && service.price === 0) ? ` · ${service.price === 0 ? "Free" : `${service.priceFrom || service.model === "quote_first" ? "From " : ""}${formatGHS(service.price)}`}` : ""}
               </p>
               {service.description && <p className="text-[14px] leading-relaxed text-neutral-700">{service.description}</p>}
 
@@ -599,7 +602,12 @@ export default function BookingFlow({
               {service.price !== null && !quoteFirst && !isClass && (
                 <div className="flex flex-col gap-1 rounded-[14px] border border-teal-200 bg-teal-50 px-4 py-3 text-[13px] text-teal-800">
                   <strong>{deposit ? `${formatGHS(deposit)} deposit holds your time` : "Pay on the day"}</strong>
-                  <span>{deposit ? `The rest, ${formatGHS(later ?? 0)}, is paid after your visit. You pay ${businessName} directly.` : `You pay ${businessName} after your visit. Nothing is taken now.`}</span>
+                  <span>
+                    {deposit
+                      ? `The rest${service.priceFrom ? ", from" : ","} ${formatGHS(later ?? 0)}, is paid after your visit. You pay ${businessName} directly.`
+                      : `You pay ${businessName} after your visit. Nothing is taken now.`}
+                    {service.priceFrom ? ` ${formatGHS(service.price ?? 0)} is the starting price. ${businessName} agrees the final price with you.` : ""}
+                  </span>
                 </div>
               )}
 
@@ -828,7 +836,7 @@ export default function BookingFlow({
             {whereL && <Line k="Where" v={whereL} bare />}
             {isClass && session && <Line k="Seats" v={String(seats)} bare />}
             {home && <Line k="Travel to you" v={formatGHS(home.travelFee)} bare />}
-            {total !== null && <Line k={isClass || home ? "Total" : "Price"} v={formatGHS(total)} bare />}
+            {total !== null && <Line k={service.priceFrom ? "Starting price" : isClass || home ? "Total" : "Price"} v={formatGHS(total)} bare />}
             {deposit ? <Line k="Deposit, paid to the business" v={formatGHS(deposit)} bare /> : null}
           </aside>
         )}

@@ -78,7 +78,19 @@ const DESTINATIONS: Array<NavItem & { requires: string | string[] }> = [
   },
   { href: "/orders", label: "Orders", short: "Orders", icon: "inbox", group: "sell", rank: 3, requires: "shop.orders" },
   { href: "/shop", label: "Shop", short: "Shop", icon: "store", group: "sell", rank: 3, requires: "shop.storefront" },
-  { href: "/bookings", label: "Bookings", short: "Bookings", icon: "calendar", group: "sell", rank: 4, requires: "services.bookings" },
+  // Services (Services spec v1.0, 3.1): one entry beside Shop. Bookings,
+  // the catalogue and Availability are its tabs, and their old addresses
+  // still open, lighting this entry.
+  {
+    href: "/services",
+    label: "Services",
+    short: "Services",
+    icon: "calendar",
+    group: "sell",
+    rank: 4,
+    requires: "services.bookings",
+    also: ["/bookings", "/availability"],
+  },
   {
     href: "/customers",
     label: "Customers",
@@ -165,22 +177,6 @@ const DESTINATIONS: Array<NavItem & { requires: string | string[] }> = [
     requires: "readiness.score",
   },
   // Set up once, opened rarely: under More.
-  {
-    href: "/services",
-    label: "Service catalogue",
-    short: "Services",
-    icon: "clipboard",
-    more: true,
-    requires: "services.bookings",
-  },
-  {
-    href: "/availability",
-    label: "Availability",
-    short: "Availability",
-    icon: "clock",
-    more: true,
-    requires: "services.basic_availability",
-  },
   { href: "/devices", label: "Devices", short: "Devices", icon: "device", more: true, requires: "pos.tills" },
   {
     href: "/sharing",

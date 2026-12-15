@@ -117,7 +117,7 @@ export async function setupPath(
         label: "Say what you offer",
         detail: "What it is, how long it takes and what it costs.",
         done: serviceCount > 0,
-        href: "/services",
+        href: "/services/catalogue?new=1",
         cta: "Add a service",
       },
       {

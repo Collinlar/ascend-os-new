@@ -52,6 +52,10 @@ export default function AvailabilityEditor({
   const [offStart, setOffStart] = useState("");
   const [offEnd, setOffEnd] = useState("");
   const [offReason, setOffReason] = useState("");
+  // Part of a day (spec 6.6): a morning at the bank, an afternoon off.
+  const [partDay, setPartDay] = useState(false);
+  const [offFrom, setOffFrom] = useState("12:00");
+  const [offTo, setOffTo] = useState("15:00");
   const [clashes, setClashes] = useState<Clash[] | null>(null);
 
   function updateDay(dow: number, patch: Partial<DaySchedule>) {
@@ -91,8 +95,17 @@ export default function AvailabilityEditor({
   }
 
   async function blockTime() {
-    if (!offStart || !offEnd) {
-      setError("Pick the days you will be away.");
+    const lastDay = partDay ? offStart : offEnd;
+    if (!offStart || !lastDay) {
+      setError(partDay ? "Pick the day to block." : "Pick the first and last day to block.");
+      return;
+    }
+    if (partDay && offTo <= offFrom) {
+      setError("The end time is before the start time. Check the two times.");
+      return;
+    }
+    if (!partDay && lastDay < offStart) {
+      setError("The last day is before the first day. Check the two dates.");
       return;
     }
     setBusy(true);
@@ -105,8 +118,9 @@ export default function AvailabilityEditor({
         body: JSON.stringify({
           businessId,
           timeOff: {
-            startsAt: new Date(`${offStart}T00:00:00`).toISOString(),
-            endsAt: new Date(`${offEnd}T23:59:59`).toISOString(),
+            // Accra keeps UTC all year, so the day written is the day meant.
+            startsAt: `${offStart}T${partDay ? offFrom : "00:00"}:00Z`,
+            endsAt: partDay ? `${offStart}T${offTo}:00Z` : `${lastDay}T23:59:59Z`,
             reason: offReason || undefined,
           },
         }),
@@ -224,47 +238,86 @@ export default function AvailabilityEditor({
 
       <section className="rounded-[18px] border border-line-soft bg-white p-6 shadow-lift">
         <h2 className="text-lg font-extrabold tracking-[-0.02em] text-ink">
-          Days you are away
+          Block time
         </h2>
         <p className="mt-1 text-sm font-medium text-slate-grey">
-          Block time and nobody can book it. Anything already booked stays,
-          and we will show you what clashes.
+          Customers cannot book blocked time. Bookings already in it stay as
+          they are, and we show you each one so you can decide.
         </p>
 
-        <div className="mt-4 grid gap-2 sm:grid-cols-2">
-          <input
-            type="date"
-            value={offStart}
-            onChange={(e) => setOffStart(e.target.value)}
-            className="rounded-control border border-line-strong bg-surface px-3 font-semibold text-ink focus:border-teal focus:outline-none"
-            aria-label="First day away"
-          />
-          <input
-            type="date"
-            value={offEnd}
-            onChange={(e) => setOffEnd(e.target.value)}
-            className="rounded-control border border-line-strong bg-surface px-3 font-semibold text-ink focus:border-teal focus:outline-none"
-            aria-label="Last day away"
-          />
+        <div className="mt-4 flex gap-1.5" role="radiogroup" aria-label="How much time to block">
+          {[
+            [false, "Whole days"],
+            [true, "Part of a day"],
+          ].map(([v, label]) => (
+            <button
+              key={String(v)}
+              type="button"
+              role="radio"
+              aria-checked={partDay === v}
+              onClick={() => setPartDay(v as boolean)}
+              className={`tap min-h-[44px] rounded-full border-[1.5px] px-3.5 text-[13px] font-semibold ${
+                partDay === v ? "border-teal bg-teal-50 text-teal-800" : "border-neutral-200 bg-white text-neutral-700"
+              }`}
+            >
+              {label as string}
+            </button>
+          ))}
+        </div>
+
+        <div className="mt-3 grid gap-2 sm:grid-cols-2">
+          <label className="flex flex-col gap-1 text-xs font-semibold text-neutral-600">
+            {partDay ? "Day" : "From"}
+            <input
+              type="date"
+              value={offStart}
+              onChange={(e) => setOffStart(e.target.value)}
+              className="min-h-[44px] rounded-control border border-line-strong bg-surface px-3 text-base font-semibold text-ink focus:border-teal focus:outline-none"
+            />
+          </label>
+          {partDay ? (
+            <span className="flex items-end gap-2">
+              <label className="flex flex-1 flex-col gap-1 text-xs font-semibold text-neutral-600">
+                Starts
+                <input type="time" value={offFrom} onChange={(e) => setOffFrom(e.target.value)} className="num min-h-[44px] rounded-control border border-line-strong bg-surface px-3 text-base font-semibold text-ink focus:border-teal focus:outline-none" />
+              </label>
+              <label className="flex flex-1 flex-col gap-1 text-xs font-semibold text-neutral-600">
+                Ends
+                <input type="time" value={offTo} onChange={(e) => setOffTo(e.target.value)} className="num min-h-[44px] rounded-control border border-line-strong bg-surface px-3 text-base font-semibold text-ink focus:border-teal focus:outline-none" />
+              </label>
+            </span>
+          ) : (
+            <label className="flex flex-col gap-1 text-xs font-semibold text-neutral-600">
+              To (last day blocked)
+              <input
+                type="date"
+                value={offEnd}
+                min={offStart || undefined}
+                onChange={(e) => setOffEnd(e.target.value)}
+                className="min-h-[44px] rounded-control border border-line-strong bg-surface px-3 text-base font-semibold text-ink focus:border-teal focus:outline-none"
+              />
+            </label>
+          )}
         </div>
         <input
           value={offReason}
           onChange={(e) => setOffReason(e.target.value)}
-          placeholder="Why? Only you see this"
+          aria-label="Reason, only your team sees it"
+          placeholder="Why? Only your team sees this"
           className="mt-2 w-full min-h-[44px] rounded-control border border-neutral-200 px-3 py-2.5 text-ink placeholder:text-neutral-500 focus:border-teal focus:outline-none"
         />
         <button
           onClick={blockTime}
           disabled={busy}
-          className="tap mt-3 w-full border border-teal px-4 py-3 font-medium text-teal-dark disabled:opacity-60"
+          className="tap mt-3 flex min-h-[44px] w-full items-center justify-center rounded-control border-[1.5px] border-teal-700 px-4 text-[14px] font-bold text-teal-800 hover:bg-teal-50 disabled:opacity-60 sm:w-auto"
         >
-          Block these days
+          {busy ? "Blocking..." : partDay ? "Block this time" : "Block these days"}
         </button>
 
         {clashes !== null && (
           <div className="mt-4 bg-gold-light px-4 py-3 text-sm text-gold-ink">
             {clashes.length === 0 ? (
-              <p>Blocked. Nothing was booked in that time.</p>
+              <p>Blocked. Nothing was booked in that time, and customers can no longer book it.</p>
             ) : (
               <>
                 <p className="font-medium">
@@ -274,12 +327,14 @@ export default function AvailabilityEditor({
                 <ul className="mt-2 space-y-1">
                   {clashes.map((c) => (
                     <li key={c.bookingId}>
-                      {c.customerName} · {formatWhen(c.scheduledStart)}
+                      <a href={`/bookings/${c.bookingId}`} className="underline underline-offset-2">
+                        {c.customerName} · {formatWhen(c.scheduledStart)}
+                      </a>
                     </li>
                   ))}
                 </ul>
                 <p className="mt-2">
-                  We did not cancel them. Message the customers and decide.
+                  We did not cancel or move them. They are in the review list on this page.
                 </p>
               </>
             )}
@@ -291,7 +346,7 @@ export default function AvailabilityEditor({
             {initialTimeOff.map((t) => (
               <div
                 key={t.id}
-                className="flex items-center justify-between gap-3 border border-line px-3 py-2"
+                className="flex items-center justify-between gap-3 rounded-[12px] border border-line px-3 py-2"
               >
                 <div>
                   <p className="text-sm text-ink">
@@ -302,9 +357,9 @@ export default function AvailabilityEditor({
                 <button
                   onClick={() => removeTimeOff(t.id)}
                   disabled={busy}
-                  className="tap px-2 text-sm font-medium text-ink-muted disabled:opacity-60"
+                  className="tap px-2 text-sm font-semibold text-teal-800 disabled:opacity-60"
                 >
-                  Remove
+                  Unblock
                 </button>
               </div>
             ))}
@@ -315,20 +370,22 @@ export default function AvailabilityEditor({
   );
 }
 
+const TZ = { timeZone: "Africa/Accra" } as const;
+
 function formatWhen(iso: string): string {
   const d = new Date(iso);
-  return `${d.toLocaleDateString("en-GB", { day: "numeric", month: "short" })} at ${d.toLocaleTimeString(
-    "en-GB",
-    { hour: "numeric", minute: "2-digit" }
-  )}`;
+  return `${d.toLocaleDateString("en-GB", { ...TZ, day: "numeric", month: "short" })} at ${d.toLocaleTimeString("en-GB", { ...TZ, hour: "2-digit", minute: "2-digit" })}`;
 }
 
+/** A whole-day block reads as days; a part-day block shows its hours. */
 function formatRange(startIso: string, endIso: string): string {
-  const start = new Date(startIso);
-  const end = new Date(endIso);
-  const opts: Intl.DateTimeFormatOptions = { day: "numeric", month: "short" };
-  if (start.toDateString() === end.toDateString()) {
-    return start.toLocaleDateString("en-GB", opts);
-  }
-  return `${start.toLocaleDateString("en-GB", opts)} to ${end.toLocaleDateString("en-GB", opts)}`;
+  const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { ...TZ, weekday: "short", day: "numeric", month: "short" });
+  const time = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { ...TZ, hour: "2-digit", minute: "2-digit" });
+  const wholeStart = startIso.slice(11, 16) === "00:00";
+  const wholeEnd = endIso.slice(11, 16) >= "23:59";
+  const sameDay = startIso.slice(0, 10) === endIso.slice(0, 10);
+  if (sameDay && !(wholeStart && wholeEnd)) return `${day(startIso)}, ${time(startIso)} to ${time(endIso)}`;
+  if (sameDay) return `${day(startIso)}, all day`;
+  if (wholeStart && wholeEnd) return `${day(startIso)} to ${day(endIso)}`;
+  return `${day(startIso)} ${time(startIso)} to ${day(endIso)} ${time(endIso)}`;
 }

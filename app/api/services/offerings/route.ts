@@ -17,25 +17,11 @@ import { activeMembership } from "@/lib/auth/active-business";
 import { supabaseServer } from "@/lib/supabase";
 import { effectiveAccess } from "@/lib/domains/entitlements";
 import { withAuthority } from "@/lib/authority/with-authority";
+import { toServiceRow as toRow } from "@/lib/services/catalogue";
 
 export const dynamic = "force-dynamic";
 
-export interface ServiceRow {
-  id: string;
-  name: string;
-  description: string | null;
-  price: number | null;
-  durationMinutes: number;
-  bufferMinutes: number;
-  depositAmount: number | null;
-  active: boolean;
-  /** How it is booked (round 4, S3): a time, a class, or a quotation first. */
-  bookingModel: "fixed_slot" | "class_session" | "quote_first";
-  /** Also at the customer's home, with a flat travel fee (decision 2). */
-  home: { enabled: boolean; travelFee: number; areas: string };
-  /** The deposit on an accepted quotation, as a share of it. */
-  depositPercent: number | null;
-}
+export type { ServiceRow } from "@/lib/services/catalogue";
 
 interface Body {
   businessId?: string;
@@ -50,7 +36,18 @@ interface Body {
   bookingModel?: string;
   home?: { enabled?: boolean; travelFee?: number | null; areas?: string | null };
   depositPercent?: number | null;
+  priceMode?: string;
+  /** Save without publishing (spec 5.2: autosaved, resumable setup). */
+  draft?: boolean;
+  /** One change of state from the list: publish, pause, resume, archive,
+   *  or a copy to edit (spec 5.4). Carries no other field. */
+  action?: "publish" | "pause" | "resume" | "archive" | "unarchive" | "duplicate";
 }
+
+const PRICE_MODES = ["fixed", "free", "from", "quote"];
+// The keys this form owns. Anything else already in service_attributes
+// (the slot step, the hold time, a draft or archived flag) survives an edit.
+const FORM_KEYS = ["duration_minutes", "buffer_minutes", "booking_model", "deposit_amount", "home", "deposit_percent", "price_mode"];
 
 const MODELS = ["fixed_slot", "class_session", "quote_first"];
 
@@ -75,9 +72,19 @@ function validate(body: Body): string | null {
   if (name.length < 2) {
     return "Give this service a name your customers would recognise.";
   }
+  // A quotation has no fixed length (spec SX-009); the rest do.
   const duration = body.durationMinutes ?? 0;
-  if (!(duration >= 5 && duration <= 8 * 60)) {
+  if (body.bookingModel !== "quote_first" && !(duration >= 5 && duration <= 8 * 60)) {
     return "How long does it take? Anything from 5 minutes to 8 hours.";
+  }
+  if (body.priceMode !== undefined && !PRICE_MODES.includes(body.priceMode)) {
+    return "Pick how the price reads: a fixed price, a starting price, free, or on quotation.";
+  }
+  if ((body.priceMode === "fixed" || body.priceMode === "from") && !(typeof body.price === "number" && body.price > 0)) {
+    return body.priceMode === "from" ? "What is the lowest it starts from, in GHS?" : "What does it cost, in GHS?";
+  }
+  if (body.priceMode === "quote" && body.bookingModel !== "quote_first") {
+    return "A price on quotation needs customers to ask for a quotation. Pick Request a quotation.";
   }
   if (body.price !== null && body.price !== undefined && body.price < 0) {
     return "A price cannot be less than nothing.";
@@ -105,9 +112,17 @@ function validate(body: Body): string | null {
   return null;
 }
 
+/** The price stored for a price mode: never 0 for a quotation (spec 5.3). */
+function storedPrice(body: Body): number | null {
+  if (body.priceMode === "quote") return null;
+  if (body.priceMode === "free") return 0;
+  return body.price ?? null;
+}
+
 function attributes(body: Body) {
   return {
-    duration_minutes: body.durationMinutes,
+    duration_minutes: body.bookingModel === "quote_first" && !(Number(body.durationMinutes) >= 5) ? 60 : body.durationMinutes,
+    ...(PRICE_MODES.includes(body.priceMode ?? "") ? { price_mode: body.priceMode } : {}),
     buffer_minutes: body.bufferMinutes ?? 0,
     // How it is booked (round 4, S3): a real slot, a class with seats, or
     // a quotation first. Home service is only for a slot.
@@ -188,9 +203,11 @@ async function handlePOST(request: NextRequest) {
       kind: "service",
       name: (body.name ?? "").trim(),
       description: body.description ?? null,
-      base_price: body.price ?? null,
+      base_price: storedPrice(body),
       currency_code: "GHS",
-      service_attributes: attributes(body),
+      // A draft is saved but not offered until it is published.
+      active: body.draft !== true,
+      service_attributes: { ...attributes(body), ...(body.draft === true ? { draft: true } : {}) },
     })
     .select("id, name, description, base_price, active, service_attributes")
     .single();
@@ -231,25 +248,79 @@ async function handlePATCH(request: NextRequest) {
   }
 
   const db = supabaseServer();
+  const { data: current } = await db
+    .from("catalogue_item")
+    .select("id, name, description, base_price, active, service_attributes, currency_code, category")
+    .eq("id", body.itemId)
+    .eq("business_id", body.businessId)
+    .eq("kind", "service")
+    .maybeSingle();
+  if (!current) return NextResponse.json({ error: "We could not find that service. Refresh and look again." }, { status: 404 });
+  const kept = Object.fromEntries(
+    Object.entries((current.service_attributes ?? {}) as Record<string, unknown>).filter(([k]) => !FORM_KEYS.includes(k))
+  );
+  const without = (attrs: Record<string, unknown>, ...keys: string[]) =>
+    Object.fromEntries(Object.entries(attrs).filter(([k]) => !keys.includes(k)));
+  const attrsNow = (current.service_attributes ?? {}) as Record<string, unknown>;
 
-  // Stopping a service is one field, and it does not have to carry a valid
-  // name and duration with it.
-  const stopOnly = body.active !== undefined && body.name === undefined;
-
-  if (!stopOnly) {
-    const problem = validate(body);
-    if (problem) return NextResponse.json({ error: problem }, { status: 422 });
+  // A copy to edit: same settings, a new name, saved as a draft so it is
+  // never offered by accident (spec 5.4).
+  if (body.action === "duplicate") {
+    const { data: copy, error: copyError } = await db
+      .from("catalogue_item")
+      .insert({
+        business_id: body.businessId,
+        kind: "service",
+        name: `${current.name} (copy)`.slice(0, 120),
+        description: current.description,
+        base_price: current.base_price,
+        currency_code: current.currency_code ?? "GHS",
+        category: current.category ?? null,
+        active: false,
+        service_attributes: { ...without(attrsNow, "archived"), draft: true },
+      })
+      .select("id, name, description, base_price, active, service_attributes")
+      .single();
+    if (copyError || !copy) return NextResponse.json({ error: "We could not copy that service just now. Tap again." }, { status: 500 });
+    return NextResponse.json({ service: toRow(copy), created: true });
   }
 
-  const patch: Record<string, unknown> = stopOnly
-    ? { active: body.active }
-    : {
-        name: (body.name ?? "").trim(),
-        description: body.description ?? null,
-        base_price: body.price ?? null,
-        service_attributes: attributes(body),
-        ...(body.active !== undefined ? { active: body.active } : {}),
-      };
+  // One change of state. Pausing stops new bookings and leaves every
+  // existing one where it is (spec SX-016). Archiving hides a service that
+  // bookings and documents may still point at; it is never deleted.
+  let patch: Record<string, unknown>;
+  if (body.action) {
+    switch (body.action) {
+      case "publish":
+      case "resume":
+      case "unarchive":
+        patch = { active: body.action !== "unarchive", service_attributes: without(attrsNow, "draft", "archived") };
+        break;
+      case "pause":
+        patch = { active: false, service_attributes: without(attrsNow, "draft") };
+        break;
+      case "archive":
+        patch = { active: false, service_attributes: { ...without(attrsNow, "draft"), archived: true } };
+        break;
+      default:
+        return NextResponse.json({ error: "We could not tell what to change." }, { status: 422 });
+    }
+  } else if (body.active !== undefined && body.name === undefined) {
+    // The old "Stop offering" and "Offer again", kept for any open page.
+    patch = { active: body.active, service_attributes: body.active ? without(attrsNow, "draft", "archived") : attrsNow };
+  } else {
+    const problem = validate(body);
+    if (problem) return NextResponse.json({ error: problem }, { status: 422 });
+    patch = {
+      name: (body.name ?? "").trim(),
+      description: body.description ?? null,
+      // Changing the price changes it for new bookings only: each booking
+      // keeps the price it was made at (price_quoted), spec SX-015.
+      base_price: storedPrice(body),
+      service_attributes: { ...kept, ...attributes(body) },
+      ...(body.active !== undefined ? { active: body.active } : {}),
+    };
+  }
 
   const { data: item, error } = await db
     .from("catalogue_item")
@@ -268,33 +339,6 @@ async function handlePATCH(request: NextRequest) {
   }
 
   return NextResponse.json({ service: toRow(item) });
-}
-
-function toRow(item: {
-  id: string;
-  name: string;
-  description: string | null;
-  base_price: number | string | null;
-  active: boolean;
-  service_attributes: Record<string, unknown> | null;
-}): ServiceRow {
-  const attrs = item.service_attributes ?? {};
-  return {
-    id: item.id,
-    name: item.name,
-    description: item.description,
-    price: item.base_price === null ? null : Number(item.base_price),
-    durationMinutes: Number(attrs.duration_minutes ?? 60),
-    bufferMinutes: Number(attrs.buffer_minutes ?? 0),
-    depositAmount: attrs.deposit_amount ? Number(attrs.deposit_amount) : null,
-    active: item.active,
-    bookingModel: (MODELS.includes(String(attrs.booking_model)) ? attrs.booking_model : "fixed_slot") as ServiceRow["bookingModel"],
-    home: (() => {
-      const h = (attrs.home ?? {}) as { enabled?: boolean; travel_fee?: number; areas?: string };
-      return { enabled: h.enabled === true, travelFee: Number(h.travel_fee ?? 0), areas: h.areas ?? "" };
-    })(),
-    depositPercent: attrs.deposit_percent === undefined ? null : Number(attrs.deposit_percent),
-  };
 }
 
 export const GET = withAuthority("services/offerings", "GET", handleGET);

@@ -2,6 +2,8 @@ import NavBar, { type NavBadge } from "./NavBar";
 import { ALL_PLACES } from "@/lib/auth/current-place";
 import { currentWorkspace } from "@/lib/nav/workspace";
 import { waitingCount } from "@/lib/shop/queue";
+import { waitingRequests } from "@/lib/services/overview";
+import { resolveAuthority } from "@/lib/authority/context";
 import { canSeeBalance } from "@/lib/billing/account";
 
 // Work that is waiting, counted once for the tab that owns it. The design
@@ -9,21 +11,41 @@ import { canSeeBalance } from "@/lib/billing/account";
 // the whole reason a tab bar beats a menu.
 async function waitingWork(
   businessId: string,
-  capabilities: Set<string>
+  capabilities: Set<string>,
+  personId: string
 ): Promise<NavBadge[]> {
-  if (!capabilities.has("shop.orders")) return [];
-  try {
-    // One definition with Shop Overview and Orders (lib/shop/queue.ts).
-    const count = await waitingCount(businessId);
-    // The same count on Shop, which holds Orders once it folds them in.
-    return [
-      { href: "/orders", count: count ?? 0 },
-      { href: "/shop", count: count ?? 0 },
-    ];
-  } catch {
-    // A badge is a nicety. Losing it must never cost somebody their nav.
-    return [];
-  }
+  const [shop, services] = await Promise.all([
+    capabilities.has("shop.orders")
+      ? // One definition with Shop Overview and Orders (lib/shop/queue.ts).
+        waitingCount(businessId).then(
+          (count) => [
+            { href: "/orders", count: count ?? 0 },
+            // The same count on Shop, which holds Orders once it folds them in.
+            { href: "/shop", count: count ?? 0 },
+          ],
+          // A badge is a nicety. Losing it must never cost somebody their nav.
+          () => [] as NavBadge[]
+        )
+      : Promise.resolve([] as NavBadge[]),
+    // Services (spec v1.0, 3.1): requests waiting for an answer, not every
+    // booking or payment. The same count as the Overview and Bookings tab.
+    capabilities.has("services.bookings")
+      ? servicesScope(personId, businessId).then((scope) => (scope === false ? 0 : waitingRequests(businessId, scope))).then(
+          (count) => [{ href: "/services", count }],
+          () => [] as NavBadge[]
+        )
+      : Promise.resolve([] as NavBadge[]),
+  ]);
+  return [...shop, ...services];
+}
+
+// Whose requests count: everyone's for whoever handles every booking, their
+// own for someone given only theirs, none for anyone else (spec 3.1).
+async function servicesScope(personId: string, businessId: string): Promise<string | null | false> {
+  const ctx = await resolveAuthority(personId, businessId);
+  if (ctx.permissions.has("bookings.manage")) return null;
+  if (ctx.permissions.has("bookings.manage_assigned") && ctx.membershipId) return ctx.membershipId;
+  return false;
 }
 
 export default async function WorkspaceNav({ children }: { children: React.ReactNode }) {
@@ -31,7 +53,7 @@ export default async function WorkspaceNav({ children }: { children: React.React
   if (!workspace) return <>{children}</>;
 
   const [badges, balance] = await Promise.all([
-    waitingWork(workspace.businessId, workspace.capabilities),
+    waitingWork(workspace.businessId, workspace.capabilities, workspace.personId),
     canSeeBalance(workspace.personId, workspace.businessId),
   ]);
 

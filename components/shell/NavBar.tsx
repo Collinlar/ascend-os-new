@@ -138,7 +138,8 @@ export default function NavBar({
   const isActive = (href: string) =>
     href === "/dashboard"
       ? pathname === "/dashboard"
-      : pathname.startsWith(href) && !allHrefs.some((h) => h.length > href.length && h.startsWith(href) && pathname.startsWith(h));
+      : (pathname.startsWith(href) && !allHrefs.some((h) => h.length > href.length && h.startsWith(href) && pathname.startsWith(h))) ||
+        [...main, ...more].some((i) => i.href === href && (i.also ?? []).some((a) => pathname === a || pathname.startsWith(`${a}/`)));
   const activeBehindMore = behindMore.some((i) => isActive(i.href));
 
   const badgeFor = (href: string) =>
