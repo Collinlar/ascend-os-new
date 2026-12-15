@@ -424,6 +424,8 @@ export const ROUTE_POLICY: Record<string, Partial<Record<Method, Policy>>> = {
   // The free raw export of a period's sales; the handler checks data.export
   // and the place scope itself, whatever the group setting.
   "reports/export": { GET: member("active", { permission: ["data.export"] }) },
+  // Sales spec v1.0, 6.2: the register as CSV, free, for whoever may export.
+  "sales/export": { GET: member("active", { permission: ["data.export"] }) },
   // R2: making an advanced report (reports.view) and marking products do not
   // reorder (inventory.manage); the handler checks which by action, and the
   // database checks again. A report's own rows as a CSV, free.
