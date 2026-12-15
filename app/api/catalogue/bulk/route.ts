@@ -21,6 +21,8 @@ import { supabaseServer } from "@/lib/supabase";
 import { withAuthority } from "@/lib/authority/with-authority";
 import { deniedByDatabase } from "@/lib/authority/denied";
 import { catalogueScope, matchingIds, parseFilters } from "@/lib/catalogue/page";
+import { NEEDS_OPENING, shopNeedsOpening } from "@/lib/shop/opening";
+import { resolveAuthority } from "@/lib/authority/context";
 
 export const dynamic = "force-dynamic";
 
@@ -36,6 +38,8 @@ interface Body {
   filters?: Record<string, string>;
   ids?: unknown;
   change?: Change;
+  /** The owner confirmed opening their Shop (lib/shop/opening.ts). */
+  openShop?: boolean;
 }
 
 async function handlePOST(request: NextRequest) {
@@ -71,6 +75,22 @@ async function handlePOST(request: NextRequest) {
   if (!c || !["category", "shop", "active"].includes(c.kind)) return NextResponse.json({ error: "We could not tell what to change." }, { status: 422 });
   if (c.kind === "category" && c.value !== null && (typeof c.value !== "string" || c.value.trim().length > 60)) {
     return NextResponse.json({ error: "Keep the category to 60 characters." }, { status: 422 });
+  }
+
+  // The first products on a Shop nobody can see yet: nothing is written
+  // until the owner has seen what opening it means and said yes. Opening
+  // makes the business public, so it is for whoever runs the business.
+  if (c.kind === "shop" && c.visible && (await shopNeedsOpening(db, business))) {
+    if (body.openShop !== true) {
+      return NextResponse.json(
+        { code: NEEDS_OPENING, error: "Your Shop is not open yet. Open it to show these products to customers." },
+        { status: 409 }
+      );
+    }
+    const ctx = await resolveAuthority(personId, business).catch(() => null);
+    if (!ctx?.active || !ctx.permissions.has("business.settings")) {
+      return NextResponse.json({ error: "Only the owner or a manager can open the Shop." }, { status: 403 });
+    }
   }
 
   // One call for the batch (0201). The database keeps to this business's

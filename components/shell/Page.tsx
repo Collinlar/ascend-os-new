@@ -43,12 +43,16 @@ export function PageHeader({
 export function Panel({
   children,
   className = "",
+  id,
 }: {
   children: ReactNode;
   className?: string;
+  /** For a link straight to this panel. */
+  id?: string;
 }) {
   return (
     <div
+      id={id}
       className={`overflow-hidden rounded-[18px] border border-line-brand bg-white ${className}`}
     >
       {children}

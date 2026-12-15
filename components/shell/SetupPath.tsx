@@ -16,10 +16,12 @@ export default function SetupPath({ path }: { path: Path }) {
   return (
     <section className="mb-6 rounded-card border border-line bg-white p-5">
       <p className="text-[11px] font-semibold uppercase tracking-eyebrow text-teal-dark">
-        Getting you selling
+        {path.goal === "document" ? "Your first step" : "Getting you selling"}
       </p>
       <h2 className="mt-2 text-lg font-semibold text-ink">
-        {path.readyToSell
+        {path.goal === "document"
+          ? "Send your first quote or invoice."
+          : path.readyToSell
           ? "You can sell. One thing left worth doing."
           : blocking === 1
             ? "One step to your first sale."

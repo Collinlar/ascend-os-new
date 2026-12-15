@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatGHS } from "@/lib/money";
@@ -99,7 +100,10 @@ export default function ServiceManager({
   initialQuery = "",
   startNew = false,
   team = [],
+  hoursSet = true,
 }: {
+  /** Somebody has working hours, so customers can pick a time. */
+  hoursSet?: boolean;
   /** The team, to say who can do each service (0213). */
   team?: Array<{ membershipId: string; name: string }>;
   businessId: string;
@@ -230,7 +234,9 @@ export default function ServiceManager({
         ? "Saved. New bookings use these details. Bookings already made keep the price they were made at."
         : draft
           ? "Saved as a draft. Customers cannot see it until you publish it."
-          : "Published. Customers can find it on your booking page now."
+          : hoursSet
+            ? "Published. Customers can find it on your booking page now."
+            : "Published. Customers can see it on your booking page. Set your working hours so they can pick a time."
     );
     router.refresh();
   }
@@ -302,7 +308,19 @@ export default function ServiceManager({
       </nav>
 
       {error && <p className="rounded-[12px] bg-danger-tint px-4 py-3 text-sm font-semibold text-danger-ink" role="alert">{error}</p>}
-      {notice && !error && <p className="rounded-[12px] bg-teal-50 px-4 py-3 text-sm font-semibold text-teal-800" role="status">{notice}</p>}
+      {notice && !error && (
+        <p className="rounded-[12px] bg-teal-50 px-4 py-3 text-sm font-semibold text-teal-800" role="status">
+          {notice}
+          {!hoursSet && notice.startsWith("Published.") && (
+            <>
+              {" "}
+              <Link href="/availability" className="underline underline-offset-4">
+                Set my working hours
+              </Link>
+            </>
+          )}
+        </p>
+      )}
 
       {editing !== null && (
         <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">

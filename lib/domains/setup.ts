@@ -26,6 +26,9 @@ export interface SetupPath {
   next: SetupStep | null;
   remaining: number;
   readyToSell: boolean;
+  /** What the steps lead to: a first sale, or for a business that only
+   *  issues documents, its first issued quote or invoice. */
+  goal: "sale" | "document";
 }
 
 export async function setupPath(
@@ -39,6 +42,7 @@ export async function setupPath(
   // never shown them.
   const sellsInPerson = capabilities.has("pos.sell");
   const takesBookings = capabilities.has("services.bookings");
+  const issuesDocuments = capabilities.has("documents.issue");
   const where = sellsInPerson ? "your till" : "your shop page";
 
   const [
@@ -50,6 +54,7 @@ export async function setupPath(
     serviceItems,
     availability,
     bookings,
+    issued,
   ] = await Promise.all([
     db
       .from("catalogue_item")
@@ -94,6 +99,14 @@ export async function setupPath(
       .from("service_booking")
       .select("id", { count: "exact", head: true })
       .eq("business_id", businessId),
+    // A draft is not a first document (Onboarding spec v1.0, ONB-33).
+    issuesDocuments
+      ? db
+          .from("document")
+          .select("id", { count: "exact", head: true })
+          .eq("business_id", businessId)
+          .not("issued_at", "is", null)
+      : Promise.resolve({ count: 0 }),
   ]);
 
   const itemCount = items.count ?? 0;
@@ -180,10 +193,13 @@ export async function setupPath(
       {
         id: "till",
         label: "Set up a till",
-        detail: "Pair the phone or handheld you will sell from.",
+        // Devices opens with "Sell from this phone" at the top, one tap and
+        // no code. The step used to say "Get a pairing code", which sent an
+        // owner holding the phone they sell from the long way round.
+        detail: "Sell from the phone in your hand in one tap, or pair a handheld.",
         done: (tills.count ?? 0) > 0,
         href: "/devices",
-        cta: "Get a pairing code",
+        cta: "Set up my till",
       },
       {
         id: "pin",
@@ -209,6 +225,23 @@ export async function setupPath(
     });
   }
 
+  // A business that came in to send quotes and invoices had no first step
+  // at all: Home showed it an empty sales chart. Its first piece of real
+  // work is one issued document (Onboarding spec v1.0, 5.4 and 6). Only
+  // when documents are its whole job; a till or a salon that also invoices
+  // already has its own road.
+  const documentsOnly = issuesDocuments && !sellsThings && !takesBookings;
+  if (documentsOnly) {
+    steps.push({
+      id: "document",
+      label: "Send your first quote or invoice",
+      detail: "Your business name goes on it for you. It stays a draft until you issue it.",
+      done: (issued.count ?? 0) > 0,
+      href: "/documents/new",
+      cta: "Create a document",
+    });
+  }
+
   const blocking = steps.filter((s) => !s.optional);
   const next = steps.find((s) => !s.done) ?? null;
 
@@ -217,5 +250,6 @@ export async function setupPath(
     next,
     remaining: steps.filter((s) => !s.done).length,
     readyToSell: blocking.every((s) => s.done),
+    goal: documentsOnly ? "document" : "sale",
   };
 }

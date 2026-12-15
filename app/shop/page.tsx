@@ -288,7 +288,9 @@ function Activation({ o, url, settingsSaved, businessName }: { o: ShopOverview; 
     { title: "Choose what to sell online", detail: o.listed > 0 ? `${o.listed} chosen` : hasProducts ? `${o.sellable} product${o.sellable === 1 ? "" : "s"} with a price, ready to choose from` : "Add products first", done: o.listed > 0 },
     { title: "Make your Shop yours", detail: url ? `${businessName}, at ${url.replace(/^https?:\/\//, "")}` : "Your Shop address is being prepared", done: Boolean(url) },
     { title: "Choose how customers receive orders", detail: settingsSaved ? "Pickup and delivery are set" : "Pickup is on. Check delivery before you share.", done: settingsSaved },
-    { title: "Go live", detail: "Your Shop is live once one product with a price is on it", done: o.listed > 0 && Boolean(url) },
+    // Opening asks first: the owner sees the link, the products and the
+    // terms on one sheet before customers can (lib/shop/opening.ts).
+    { title: "Open your Shop", detail: "You see your link, your products and how customers pay before anyone can order", done: o.listed > 0 && Boolean(url) },
   ];
   return (
     <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
@@ -317,7 +319,7 @@ function Activation({ o, url, settingsSaved, businessName }: { o: ShopOverview; 
           </Link>
         </span>
         {hasProducts && (
-          <p className="text-[12.5px] text-neutral-600">Tick the products you want online and choose Show on Shop. You can hide any of them later without touching your till.</p>
+          <p className="text-[12.5px] text-neutral-600">Tick the products you want online and choose Show on Shop. Your Shop opens only when you say so, and you can hide any product later without touching your till.</p>
         )}
       </section>
       <ol className="flex flex-col rounded-[20px] border border-line-brand bg-white px-5 py-3">

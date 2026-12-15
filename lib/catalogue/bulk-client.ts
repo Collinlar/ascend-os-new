@@ -11,7 +11,9 @@ export async function bulkPost(businessId: string, body: Record<string, unknown>
     signal: AbortSignal.timeout(60000),
   });
   const out = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(out.error ?? "That did not go through. Tap again.");
+  // The code travels with the message, so a page can tell "your Shop is not
+  // open yet" (lib/shop/opening.ts) from a failure.
+  if (!res.ok) throw Object.assign(new Error(out.error ?? "That did not go through. Tap again."), { code: out.code as string | undefined });
   return out;
 }
 
@@ -41,7 +43,7 @@ export async function applyInBatches(
     try {
       out = await bulkPost(businessId, { action: "apply", ids: batch, change });
     } catch (e) {
-      throw Object.assign(new Error(e instanceof Error ? e.message : "That did not go through."), { done });
+      throw Object.assign(new Error(e instanceof Error ? e.message : "That did not go through."), { done, code: (e as { code?: string }).code });
     }
     done += Number(out.done ?? 0);
     failed += Array.isArray(out.failed) ? out.failed.length : 0;
@@ -49,4 +51,9 @@ export async function applyInBatches(
     size = out.mode === "bulk" ? 1000 : 50;
   }
   return { done, failed };
+}
+
+/** True when a save was held because the Shop is not open yet. */
+export function needsOpening(e: unknown): boolean {
+  return (e as { code?: string } | null)?.code === "shop_not_open";
 }

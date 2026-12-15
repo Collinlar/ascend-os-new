@@ -15,7 +15,8 @@ import { EmptyState } from "@/components/shell/Page";
 import { categoryTint, monogram, tileSurface } from "@/lib/pos/tint";
 import { PAGE_SIZE, filterQuery, type CatalogueFilters, type CataloguePage, type CatalogueRow } from "@/lib/catalogue/page";
 import ProductEditor from "./ProductEditor";
-import { applyInBatches, matchIds, type BulkChange } from "@/lib/catalogue/bulk-client";
+import { applyInBatches, matchIds, needsOpening, type BulkChange } from "@/lib/catalogue/bulk-client";
+import OpenShopSheet from "@/components/shop/OpenShopSheet";
 
 const n = (v: number) => v.toLocaleString("en-GB");
 const chip = (on: boolean) =>
@@ -103,6 +104,8 @@ export default function CatalogueTable({
   const [newCategory, setNewCategory] = useState("");
   const [askCategory, setAskCategory] = useState(false);
   const [progress, setProgress] = useState<string | null>(null);
+  // Products waiting on the owner to open their Shop (lib/shop/opening.ts).
+  const [opening, setOpening] = useState<string[] | null>(null);
   // The list is fetched again after a change; until it arrives it is dimmed.
   const [refreshing, startRefresh] = useTransition();
   const refresh = () => startRefresh(() => router.refresh());
@@ -151,6 +154,10 @@ export default function CatalogueTable({
       refresh();
     } catch (e) {
       const done = Number((e as { done?: number }).done ?? 0);
+      if (needsOpening(e) && !done) {
+        setOpening(ids);
+        return;
+      }
       setError(`${e instanceof Error ? e.message : "That did not go through."} ${done ? `${n(done)} were changed before it stopped.` : ""}`.trim());
       refresh();
     } finally {
@@ -167,6 +174,23 @@ export default function CatalogueTable({
 
   return (
     <div className="flex flex-col gap-3">
+      {opening && (
+        <OpenShopSheet
+          businessId={businessId}
+          itemIds={opening}
+          onClose={() => {
+            setOpening(null);
+            setNote("Your Shop stays closed. Those products are still on the till.");
+          }}
+          onOpened={(shown) => {
+            setOpening(null);
+            setPicked(new Set());
+            setAllMatching(null);
+            setNote(`Your Shop is open with ${n(shown)} ${shown === 1 ? "product" : "products"}.`);
+            refresh();
+          }}
+        />
+      )}
       {/* Search: name or category, or an exact SKU or barcode (a scanner's Enter submits). */}
       <form
         role="search"
@@ -472,9 +496,10 @@ export default function CatalogueTable({
                         row={row}
                         sellsOnline={sellsOnline}
                         onClose={() => setEditing(null)}
-                        onSaved={(updated, msg) => {
+                        onSaved={(updated, msg, held) => {
                           setRows((prev) => prev.map((r) => (r.itemId === updated.itemId ? updated : r)));
                           setEditing(null);
+                          if (held) setOpening([updated.itemId]);
                           setNote(msg ?? `${updated.name} saved. The till picks it up on its next sync.`);
                           if (updated.active !== row.active) refresh();
                         }}

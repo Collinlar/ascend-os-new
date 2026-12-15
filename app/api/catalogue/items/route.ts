@@ -9,6 +9,7 @@ import { currentPersonId } from "@/lib/auth/session";
 import { supabaseServer } from "@/lib/supabase";
 import { withAuthority } from "@/lib/authority/with-authority";
 import { deniedByDatabase } from "@/lib/authority/denied";
+import { NEEDS_OPENING, shopNeedsOpening } from "@/lib/shop/opening";
 
 export const dynamic = "force-dynamic";
 
@@ -246,6 +247,11 @@ async function handlePATCH(request: NextRequest) {
     }));
   }
 
+  // The first product on a Shop nobody can see yet stays off it until the
+  // owner confirms opening the Shop (lib/shop/opening.ts). Everything else
+  // in the edit saves; the answer says it was held, and the page asks.
+  const heldForOpening = body.shopVisible === true && (await shopNeedsOpening(db, body.businessId));
+
   if (body.shopVisible !== undefined || body.shopPriceOverride !== undefined) {
     const { error: channelError } = await db.rpc("set_channel_listing", {
       p: {
@@ -254,7 +260,7 @@ async function handlePATCH(request: NextRequest) {
         // Who is changing it, so the database can check (0079).
         actor_membership_id: scoped?.membershipId ?? "",
         channel: "shop",
-        visible: body.shopVisible,
+        visible: heldForOpening ? false : body.shopVisible,
         price_override:
           body.shopPriceOverride === undefined
             ? undefined
@@ -295,7 +301,11 @@ async function handlePATCH(request: NextRequest) {
     }
   }
 
-  return NextResponse.json({ saved: true, ...(savedSizes ? { sizes: savedSizes } : {}) });
+  return NextResponse.json({
+    saved: true,
+    ...(savedSizes ? { sizes: savedSizes } : {}),
+    ...(heldForOpening ? { code: NEEDS_OPENING } : {}),
+  });
 }
 
 function toRow(row: {

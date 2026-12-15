@@ -20,7 +20,8 @@ export default function ProductEditor({
   businessId: string;
   row: CatalogueRow;
   sellsOnline: boolean;
-  onSaved: (row: CatalogueRow, note?: string) => void;
+  /** held: saved, but kept off a Shop that is not open yet (lib/shop/opening.ts). */
+  onSaved: (row: CatalogueRow, note?: string, held?: boolean) => void;
   onClose: () => void;
 }) {
   const [busy, setBusy] = useState(false);
@@ -90,6 +91,7 @@ export default function ProductEditor({
         setError(data?.error ?? "We could not save that. Tap save again.");
         return;
       }
+      const held = data?.code === "shop_not_open";
       onSaved(
         {
           ...row,
@@ -101,11 +103,12 @@ export default function ProductEditor({
           barcode: barcode.trim() === "" ? null : barcode.trim(),
           lowStockThreshold: lowStock.trim() === "" ? null : Number(lowStock),
           photoUrl: photoUrl ?? row.photoUrl,
-          shopVisible: sellsOnline && shopChanged ? shopVisible : row.shopVisible,
+          shopVisible: held ? false : sellsOnline && shopChanged ? shopVisible : row.shopVisible,
           shopPriceOverride: sellsOnline && shopChanged ? (shopPrice.trim() === "" ? null : Number(shopPrice)) : row.shopPriceOverride,
           sizes: Array.isArray(data?.sizes) ? data.sizes : row.sizes,
         },
-        note
+        note,
+        held
       );
     } catch {
       setError("We could not reach Ascend just now. Tap save again in a moment.");

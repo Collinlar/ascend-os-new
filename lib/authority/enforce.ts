@@ -25,6 +25,7 @@ const ROUTE_GROUP: Record<string, string> = {
   "shop/catalogue": "shop",
   "shop/catalogue-suggest": "shop",
   "shop/settings": "shop",
+  "shop/opening": "shop",
   "shop/appearance": "shop",
   "shop/collections": "shop",
   "shop/address": "shop",
