@@ -96,7 +96,14 @@ export function AddOneProduct({ businessId, categories }: { businessId: string; 
           </ul>
         )}
         <div className="flex flex-wrap gap-x-5 gap-y-1 border-t border-neutral-100 pt-3">
-          <Link href="/products" className="tap inline-flex min-h-[44px] items-center text-[13.5px] font-bold text-teal-700 hover:text-teal-800">
+          {/* A new owner arrives here straight from signup (Onboarding spec
+              5.1). Home holds the rest of their road to a first sale. */}
+          {saved.length > 0 && (
+            <Link href="/dashboard" className="tap inline-flex min-h-[44px] items-center text-[13.5px] font-bold text-teal-700 hover:text-teal-800">
+              See my next step
+            </Link>
+          )}
+          <Link href="/products"className="tap inline-flex min-h-[44px] items-center text-[13.5px] font-bold text-teal-700 hover:text-teal-800">
             See my products
           </Link>
           {/* Spec 11: after a save, never inside the form. */}
