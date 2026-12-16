@@ -62,7 +62,11 @@ function when(iso: string | null) {
   if (!iso) return null;
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return null;
-  return d.toLocaleString("en-GB", { timeZone: "Africa/Accra", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  // Accra is on UTC all year. Written out by hand so the server's page and
+  // the browser print exactly the same words.
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const hm = `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
+  return `${d.getUTCDate()} ${months[d.getUTCMonth()]} at ${hm}`;
 }
 
 /** Search words from the listing itself: its name and its category, never
@@ -107,16 +111,21 @@ export default function NewCampaign({
   const only = goals.length === 1 && !bringBack ? goals[0].key : null;
   const startGoal: Goal | null = first ? (first.kind === "service" ? "bookings" : "products") : only;
 
-  const [goal, setGoal] = useState<Goal | null>(startGoal);
-  const [step, setStep] = useState(startGoal ? 2 : 1);
-  const [listingId, setListingId] = useState<string | null>(first?.id ?? null);
-  const [placeIds, setPlaceIds] = useState<string[]>(places.slice(0, 1).map((p) => p.id));
-  const [interests, setInterests] = useState<string[] | null>(null);
+  // The server's draft is on the form from the first paint, so a slow
+  // phone never shows step 1 and then jumps. Opened from a listing, the
+  // listing wins over an older draft.
+  const kept = !initialListing && savedDraft?.draft.goal && goals.some((g) => g.key === savedDraft.draft.goal) ? savedDraft.draft : null;
+  const keptPlaces = (kept?.placeIds ?? []).filter((id) => places.some((p) => p.id === id));
+  const [goal, setGoal] = useState<Goal | null>(kept ? kept.goal : startGoal);
+  const [step, setStep] = useState(kept ? Math.max(1, Math.min(kept.step, 3)) : startGoal ? 2 : 1);
+  const [listingId, setListingId] = useState<string | null>(kept?.listingId && listings.some((l) => l.id === kept.listingId) ? kept.listingId : first?.id ?? null);
+  const [placeIds, setPlaceIds] = useState<string[]>(keptPlaces.length ? keptPlaces : places.slice(0, 1).map((p) => p.id));
+  const [interests, setInterests] = useState<string[] | null>(kept?.interests ? kept.interests.slice(0, 8) : null);
   const [customize, setCustomize] = useState(false);
   const [word, setWord] = useState("");
   const [search, setSearch] = useState("");
-  const [daily, setDaily] = useState(10);
-  const [days, setDays] = useState(7);
+  const [daily, setDaily] = useState(kept && BUDGETS.includes(kept.daily) ? kept.daily : 10);
+  const [days, setDays] = useState(kept && LENGTHS.includes(kept.days) ? kept.days : 7);
   const [estimate, setEstimate] = useState<{ reach_low: number; reach_high: number; clicks_low: number; clicks_high: number; campaigns: number } | null | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -125,7 +134,11 @@ export default function NewCampaign({
   const [restored, setRestored] = useState(false);
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const [hasDraft, setHasDraft] = useState(Boolean(savedDraft) && !initialListing);
-  const [draftNote, setDraftNote] = useState<string | null>(null);
+  const [draftNote, setDraftNote] = useState<string | null>(() => {
+    if (!kept) return null;
+    const at = when(savedDraft?.updatedAt ?? null);
+    return at ? `Your draft from ${at}. Pick up where you left off.` : "Your draft is back where you left it.";
+  });
   const version = useRef(savedDraft?.version ?? 0);
   // What the server holds now, as text; null until the form has settled.
   const lastSaved = useRef<string | null>(null);
@@ -153,21 +166,20 @@ export default function NewCampaign({
   // own copy covers a save that never reached the server. Opened from a
   // listing, the listing wins over an older draft.
   useEffect(() => {
-    if (!initialListing) {
-      let d: Draft | null = savedDraft?.draft ?? null;
-      if (!d) {
-        try {
-          const raw = sessionStorage.getItem(draftKey);
-          d = raw ? cleanDraft(JSON.parse(raw)) : null;
-          fromTab.current = Boolean(d?.goal);
-        } catch {
-          /* a damaged draft is ignored */
-        }
+    // No draft on the server: the tab's own copy covers a save that never
+    // reached it (offline, or before 0218).
+    if (!initialListing && !savedDraft) {
+      let d: Draft | null = null;
+      try {
+        const raw = sessionStorage.getItem(draftKey);
+        d = raw ? cleanDraft(JSON.parse(raw)) : null;
+        fromTab.current = Boolean(d?.goal);
+      } catch {
+        /* a damaged draft is ignored */
       }
       if (d && d.goal) {
         applyDraft(d);
-        const at = savedDraft ? when(savedDraft.updatedAt) : null;
-        setDraftNote(at ? `Your draft from ${at}. Pick up where you left off.` : "Your draft is back where you left it.");
+        setDraftNote("Your draft is back where you left it.");
       }
     }
     setRestored(true);
