@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { ModulePage } from "@/components/shell/Module";
 import { EmptyState } from "@/components/shell/Page";
 import { SubNav } from "@/components/office/SubNav";
+import { workViews } from "@/lib/office/views";
 import Routines from "@/components/office/Routines";
 import { MODULES, officeTabs } from "@/lib/nav/modules";
 import { checkPageAccess } from "@/lib/authority/page";
@@ -43,13 +44,7 @@ export default async function RoutinesPage() {
   return (
     <ModulePage identity={MODULES.office} title="Work" tabs={officeTabs(ctx.capabilities, "/work/board", { runsThePlace: ctx.runsThePlace })}>
       <div className="flex flex-col gap-4">
-        <SubNav
-          label="Work views"
-          items={[
-            { label: "Tasks", href: "/work/board", current: false },
-            { label: "Routines", href: "/work/routines", current: true },
-          ]}
-        />
+        <SubNav label="Work views" items={workViews(ctx, "/work/routines")} />
         {routines === null ? (
           <EmptyState title="We could not load your routines just now." detail="Refresh in a moment. Nothing has changed." />
         ) : (

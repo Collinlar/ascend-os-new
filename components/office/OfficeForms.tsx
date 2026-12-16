@@ -16,6 +16,18 @@ import { fieldClass, useOfficeAction } from "./useOfficeAction";
 export interface TeamOption {
   membershipId: string;
   name: string;
+  /** The places this person works at, or null for every place (0217). */
+  places?: string[] | null;
+}
+
+export interface PlaceOption {
+  id: string;
+  name: string;
+}
+
+/** Whether a team member works at a place. A null place is the whole business. */
+export function worksAt(m: TeamOption, placeId: string): boolean {
+  return !placeId || !m.places || m.places.length === 0 || m.places.includes(placeId);
 }
 
 type Done = (message: string) => void;
@@ -60,12 +72,35 @@ function FormShell({
   );
 }
 
-export function TaskForm({ team, onDone, onCancel }: { team: TeamOption[]; onDone: Done; onCancel: () => void }) {
+export function TaskForm({
+  team,
+  onDone,
+  onCancel,
+  places = [],
+  defaultPlace = "",
+  projects = [],
+  projectId = "",
+}: {
+  team: TeamOption[];
+  onDone: Done;
+  onCancel: () => void;
+  /** Where the work can be. Offered with two or more places (0217). */
+  places?: PlaceOption[];
+  /** The place chosen in the top bar, or "" for the whole business. */
+  defaultPlace?: string;
+  /** Open projects it can be part of. Offered when there are any. */
+  projects?: Array<{ id: string; name: string }>;
+  /** Fixed when adding from a project's own page. */
+  projectId?: string;
+}) {
   const { run, busy, error, setError } = useOfficeAction();
   const [title, setTitle] = useState("");
   const [detail, setDetail] = useState("");
   const [who, setWho] = useState("");
   const [due, setDue] = useState("");
+  const [place, setPlace] = useState(defaultPlace);
+  const [project, setProject] = useState(projectId);
+  const people = team.filter((m) => worksAt(m, place));
   async function submit() {
     if (title.trim().length < 2) return setError("Say what needs doing.");
     const ok = await run("task", {
@@ -73,6 +108,8 @@ export function TaskForm({ team, onDone, onCancel }: { team: TeamOption[]; onDon
       title,
       detail,
       assigneeMembershipId: who || undefined,
+      locationId: place || undefined,
+      projectId: project || undefined,
       // A date with no time means the end of that working day, which is what
       // a person means by "by Friday".
       dueAt: due ? new Date(`${due}T17:00:00`).toISOString() : undefined,
@@ -88,7 +125,7 @@ export function TaskForm({ team, onDone, onCancel }: { team: TeamOption[]; onDon
             rather than being handed it. */}
         <select value={who} onChange={(e) => setWho(e.target.value)} aria-label="Who should do it" className={fieldClass}>
           <option value="">Anyone on the team</option>
-          {team.map((m) => (
+          {people.map((m) => (
             <option key={m.membershipId} value={m.membershipId}>
               {m.name}
             </option>
@@ -96,21 +133,71 @@ export function TaskForm({ team, onDone, onCancel }: { team: TeamOption[]; onDon
         </select>
         <input type="date" value={due} onChange={(e) => setDue(e.target.value)} aria-label="When it is needed by" className={fieldClass} />
       </div>
+      {(places.length > 1 || (projects.length > 0 && !projectId)) && (
+        <div className="grid gap-2 sm:grid-cols-2">
+          {places.length > 1 && (
+            <select
+              value={place}
+              onChange={(e) => {
+                setPlace(e.target.value);
+                // Someone who does not work at the new place cannot keep it.
+                const keeps = team.find((m) => m.membershipId === who);
+                if (keeps && !worksAt(keeps, e.target.value)) setWho("");
+              }}
+              aria-label="Where the work is"
+              className={fieldClass}
+            >
+              <option value="">The whole business</option>
+              {places.map((p) => (
+                <option key={p.id} value={p.id}>
+                  At {p.name}
+                </option>
+              ))}
+            </select>
+          )}
+          {projects.length > 0 && !projectId && (
+            <select value={project} onChange={(e) => setProject(e.target.value)} aria-label="Project it is part of" className={fieldClass}>
+              <option value="">Not part of a project</option>
+              {projects.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+      )}
     </FormShell>
   );
 }
 
-export function ProjectForm({ onDone, onCancel }: { onDone: Done; onCancel: () => void }) {
+export function ProjectForm({
+  onDone,
+  onCancel,
+  team = [],
+  places = [],
+  defaultPlace = "",
+}: {
+  onDone: Done;
+  onCancel: () => void;
+  team?: TeamOption[];
+  places?: PlaceOption[];
+  defaultPlace?: string;
+}) {
   const { run, busy, error, setError } = useOfficeAction();
   const [name, setName] = useState("");
   const [due, setDue] = useState("");
   const [steps, setSteps] = useState("");
+  const [owner, setOwner] = useState("");
+  const [place, setPlace] = useState(defaultPlace);
   async function submit() {
-    if (name.trim().length < 2) return setError("Give the job a name.");
+    if (name.trim().length < 2) return setError("Give the project a name.");
     const ok = await run("project", {
       action: "create_project",
       name,
       dueOn: due || undefined,
+      ownerMembershipId: owner || undefined,
+      locationId: place || undefined,
       // One step per line, which is how somebody writes a list when nobody
       // has given them a form for it.
       milestones: steps
@@ -118,18 +205,46 @@ export function ProjectForm({ onDone, onCancel }: { onDone: Done; onCancel: () =
         .map((line) => ({ title: line.trim() }))
         .filter((m) => m.title),
     });
-    if (ok) onDone("Job started. Its tasks show on the board.");
+    if (ok) onDone("Project started. Add its tasks from the project.");
   }
   return (
-    <FormShell title="Start a job" error={error} submit="Save the job" busyLabel="Saving the job..." busy={busy === "project"} onSubmit={submit} onCancel={onCancel}>
-      <input value={name} onChange={(e) => setName(e.target.value)} placeholder="What is the job? A refit, a wedding, a launch" aria-label="Job name" className={fieldClass} />
-      <input type="date" value={due} onChange={(e) => setDue(e.target.value)} aria-label="When the job is due" className={fieldClass} />
+    <FormShell title="Start a project" error={error} submit="Start the project" busyLabel="Starting it..." busy={busy === "project"} onSubmit={submit} onCancel={onCancel}>
+      <input value={name} onChange={(e) => setName(e.target.value)} placeholder="What is it? A new branch, a wedding, a launch" aria-label="Project name" className={fieldClass} />
+      <div className="grid gap-2 sm:grid-cols-2">
+        <label className="flex flex-col gap-1 text-xs font-semibold text-neutral-600">
+          Due by
+          <input type="date" value={due} onChange={(e) => setDue(e.target.value)} className={fieldClass} />
+        </label>
+        {team.length > 0 && (
+          <label className="flex flex-col gap-1 text-xs font-semibold text-neutral-600">
+            Who leads it
+            <select value={owner} onChange={(e) => setOwner(e.target.value)} className={fieldClass}>
+              <option value="">You</option>
+              {team.map((m) => (
+                <option key={m.membershipId} value={m.membershipId}>
+                  {m.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+      </div>
+      {places.length > 1 && (
+        <select value={place} onChange={(e) => setPlace(e.target.value)} aria-label="Where the project is" className={fieldClass}>
+          <option value="">The whole business</option>
+          {places.map((p) => (
+            <option key={p.id} value={p.id}>
+              At {p.name}
+            </option>
+          ))}
+        </select>
+      )}
       <textarea
         value={steps}
         onChange={(e) => setSteps(e.target.value)}
         rows={4}
-        placeholder={"The steps, one per line\nBook the venue\nConfirm the menu\nDeliver"}
-        aria-label="Steps, one per line"
+        placeholder={"Milestones, one per line\nSign the lease\nFit out the shop\nOpening day"}
+        aria-label="Milestones, one per line"
         className={fieldClass}
       />
     </FormShell>
@@ -177,11 +292,20 @@ export function BuyForm({ onDone, onCancel }: { onDone: Done; onCancel: () => vo
   );
 }
 
+export const LEAVE_KINDS: Array<{ key: string; label: string }> = [
+  { key: "annual", label: "Annual leave" },
+  { key: "sick", label: "Sick leave" },
+  { key: "family", label: "Family matter" },
+  { key: "unpaid", label: "Unpaid leave" },
+  { key: "other", label: "Something else" },
+];
+
 export function LeaveForm({ onDone, onCancel }: { onDone: Done; onCancel: () => void }) {
   const { run, busy, error, setError } = useOfficeAction();
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [why, setWhy] = useState("");
+  const [kind, setKind] = useState("annual");
   async function submit() {
     if (!from || !to) return setError("Say which days you need off.");
     const ok = await run("leave", {
@@ -190,6 +314,7 @@ export function LeaveForm({ onDone, onCancel }: { onDone: Done; onCancel: () => 
       startsAt: new Date(`${from}T00:00:00`).toISOString(),
       endsAt: new Date(`${to}T23:59:59`).toISOString(),
       detail: why,
+      category: kind,
     });
     if (ok) onDone("Asked. Your manager decides it.");
   }
@@ -205,7 +330,14 @@ export function LeaveForm({ onDone, onCancel }: { onDone: Done; onCancel: () => 
           <input type="date" value={to} onChange={(e) => setTo(e.target.value)} className={fieldClass} />
         </label>
       </div>
-      <input value={why} onChange={(e) => setWhy(e.target.value)} placeholder="Why, if you want to say" aria-label="Reason" className={fieldClass} />
+      <select value={kind} onChange={(e) => setKind(e.target.value)} aria-label="Kind of time off" className={fieldClass}>
+        {LEAVE_KINDS.map((k) => (
+          <option key={k.key} value={k.key}>
+            {k.label}
+          </option>
+        ))}
+      </select>
+      <input value={why} onChange={(e) => setWhy(e.target.value)} placeholder="Anything your manager should know? Only they see it" aria-label="Note for your manager" className={fieldClass} />
     </FormShell>
   );
 }
@@ -235,7 +367,7 @@ type FormKey = "task" | "project" | "expense" | "buy" | "leave";
 
 const SHORTCUT: Record<FormKey, { label: string; icon: IconName }> = {
   task: { label: "Add a task", icon: "plus" },
-  project: { label: "Start a job", icon: "briefcase" },
+  project: { label: "Start a project", icon: "briefcase" },
   expense: { label: "Record money spent", icon: "money" },
   buy: { label: "Ask to buy something", icon: "box" },
   leave: { label: "Ask for days off", icon: "calendar" },

@@ -5,6 +5,8 @@ import { EmptyState, primaryAction } from "@/components/shell/Page";
 import { Icon } from "@/components/shell/icons";
 import TaskBoard from "@/components/office/TaskBoard";
 import { SubNav } from "@/components/office/SubNav";
+import { workViews } from "@/lib/office/views";
+import { supabaseServer } from "@/lib/supabase";
 import { MODULES, officeTabs } from "@/lib/nav/modules";
 import { checkPageAccess } from "@/lib/authority/page";
 import { loadApprovals, loadMembers, loadTasks, officeContext } from "@/lib/office/load";
@@ -33,17 +35,27 @@ export default async function Board({ searchParams }: { searchParams: { new?: st
   }
   if (!ctx.modules.tasks) redirect("/work");
 
-  const [tasks, members, approvals] = await Promise.all([
+  const [tasks, members, approvals, openProjects] = await Promise.all([
     loadTasks(ctx).catch(() => null),
     loadMembers(ctx.businessId),
     ctx.modules.approvals && ctx.runsThePlace ? loadApprovals(ctx).catch(() => []) : Promise.resolve([]),
+    // Open projects a task can join, for whoever may put work in one.
+    ctx.modules.projects && ctx.runsThePlace
+      ? supabaseServer().from("project").select("id, name, location_id").eq("business_id", ctx.businessId).eq("status", "active").order("created_at", { ascending: false }).limit(50)
+      : Promise.resolve({ data: [] as Array<{ id: string; name: string; location_id: string | null }> }),
   ]);
   const waiting = approvals.filter((a) => a.canDecide).length;
   // Someone who does not run the place writes tasks for themselves or for
   // whoever picks them up; the server refuses anything else (OE10).
   const team = members
     .filter((m) => ctx.runsThePlace || m.membershipId === ctx.membershipId)
-    .map((m) => ({ membershipId: m.membershipId, name: m.name }));
+    .map((m) => ({ membershipId: m.membershipId, name: m.name, places: m.places }));
+  // Places this person can put work at: the ones their membership reaches
+  // (the top bar already lists only those).
+  const places = ctx.places;
+  const projects = ((openProjects.data ?? []) as Array<{ id: string; name: string; location_id: string | null }>)
+    .filter((p) => !p.location_id || !ctx.scope || ctx.scope.length === 0 || ctx.scope.includes(p.location_id))
+    .map((p) => ({ id: p.id, name: p.name }));
 
   return (
     <ModulePage
@@ -60,13 +72,7 @@ export default async function Board({ searchParams }: { searchParams: { new?: st
       }
     >
       <div className="flex flex-col gap-4">
-      <SubNav
-        label="Work views"
-        items={[
-          { label: "Tasks", href: "/work/board", current: true },
-          { label: "Routines", href: "/work/routines", current: false },
-        ]}
-      />
+      <SubNav label="Work views" items={workViews(ctx, "/work/board")} />
       {tasks === null ? (
         <EmptyState title="We could not load the board just now." detail="Refresh in a moment. Nothing has moved." />
       ) : (
@@ -78,6 +84,9 @@ export default async function Board({ searchParams }: { searchParams: { new?: st
           canAdd={ctx.modules.tasks}
           startAdding={searchParams.new === "task" && ctx.modules.tasks}
           focus={/^[0-9a-f-]{36}$/i.test(searchParams.task ?? "") ? searchParams.task : null}
+          places={places}
+          defaultPlace={ctx.placeFilter ?? ""}
+          projects={projects}
         />
       )}
       </div>

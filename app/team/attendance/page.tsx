@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { ModulePage } from "@/components/shell/Module";
 import { EmptyState } from "@/components/shell/Page";
 import { SubNav } from "@/components/office/SubNav";
+import { teamViews } from "@/lib/office/views";
 import AttendanceDay, { type DayRow } from "@/components/office/AttendanceDay";
 import { MODULES, officeTabs } from "@/lib/nav/modules";
 import { checkPageAccess } from "@/lib/authority/page";
@@ -60,13 +61,7 @@ export default async function Attendance({ searchParams }: { searchParams: { day
   return (
     <ModulePage identity={MODULES.office} title="Team" tabs={officeTabs(ctx.capabilities, "/team", { runsThePlace: true })}>
       <div className="flex flex-col gap-4">
-        <SubNav
-          label="Team views"
-          items={[
-            { label: "Members", href: "/team", current: false },
-            { label: "Attendance", href: "/team/attendance", current: true },
-          ]}
-        />
+        <SubNav label="Team views" items={teamViews(ctx, "/team/attendance")} />
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-col gap-0.5">
             <h2 className="font-heading text-[20px] font-extrabold text-ink-heading">{day === today ? `Today, ${label}` : label}</h2>

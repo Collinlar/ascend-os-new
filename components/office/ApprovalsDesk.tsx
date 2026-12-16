@@ -8,6 +8,7 @@ import { StatusPill, Timeline, type Tone } from "@/components/shell/Parts";
 import { Icon, type IconName } from "@/components/shell/icons";
 import { Toast, useToast } from "@/components/shell/Toast";
 import { fieldClass, useOfficeAction } from "./useOfficeAction";
+import { LEAVE_KINDS } from "./OfficeForms";
 
 // Approvals (Modules M2): what is waiting on a decision, one at a time, with
 // what the decider needs beside it: who asked and why, the rule that sent it
@@ -20,7 +21,16 @@ const KIND: Record<string, { label: string; icon: IconName }> = {
   purchase: { label: "Purchase", icon: "box" },
   leave: { label: "Time off", icon: "calendar" },
   void: { label: "Cancelled sale", icon: "close" },
+  attendance: { label: "Hours correction", icon: "clock" },
 };
+
+const leaveKind = (k: string | null) => (k ? LEAVE_KINDS.find((x) => x.key === k)?.label ?? null : null);
+const clockAt = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { timeZone: "Africa/Accra", hour: "2-digit", minute: "2-digit" });
+/** "Mon 8 Dec, 08:00 to 17:00". */
+function hoursText(h: { in: string; out: string | null }): string {
+  const day = new Date(h.in).toLocaleDateString("en-GB", { timeZone: "Africa/Accra", weekday: "short", day: "numeric", month: "short" });
+  return `${day}, ${clockAt(h.in)} to ${h.out ? clockAt(h.out) : "no check-out"}`;
+}
 
 const ROLE: Record<string, string> = {
   owner: "Owner",
@@ -34,7 +44,7 @@ const STATE: Record<string, { text: string; tone: Tone }> = {
   requested: { text: "Waiting", tone: "warn" },
   approved: { text: "Approved", tone: "ok" },
   rejected: { text: "Turned down", tone: "bad" },
-  cancelled: { text: "Withdrawn", tone: "mute" },
+  cancelled: { text: "Taken back", tone: "mute" },
 };
 
 function dayOnly(iso: string): string {
@@ -85,6 +95,10 @@ function whyItNeedsYou(a: ApprovalItem): string {
       return "Buying waits for a yes. Once you agree, the purchase order goes to the supplier.";
     case "leave":
       return "Time off is agreed by a manager, so the rota still works.";
+    case "attendance":
+      return a.hours?.was
+        ? "Changing recorded hours needs an owner or a manager. The times first recorded are kept beside the correction."
+        : "Adding hours nobody recorded needs an owner or a manager to say they were worked.";
     default:
       return "Your business asks for a decision on this.";
   }
@@ -213,6 +227,8 @@ export default function ApprovalsDesk({
                     {a.requesterName}
                     {a.receipt ? ` · receipt ${a.receipt}` : ""}
                     {a.days ? ` · ${daysText(a.days)}` : ""}
+                    {a.hours ? ` · ${hoursText(a.hours.asked)}` : ""}
+                    {a.placeName ? ` · ${a.placeName}` : ""}
                   </span>
                   <span className="flex items-center justify-between gap-2">
                     <span className={`text-xs ${a.status === "requested" && daysWaiting(a.createdAt) >= STALE_DAYS ? "font-semibold text-gold-dark" : "text-neutral-600"}`}>
@@ -265,6 +281,12 @@ function Detail({ a, others, onDecided }: { a: ApprovalItem; others: string[] | 
     ]);
   if (a.ruleAbove !== null && a.ruleAbove > 0) context.push(["Your limit", formatGHS(a.ruleAbove)]);
   if (a.days) context.push(["Days off", daysText(a.days)]);
+  if (leaveKind(a.leaveKind)) context.push(["Kind", leaveKind(a.leaveKind)!]);
+  if (a.hours) {
+    context.push(["Recorded", a.hours.was ? hoursText(a.hours.was) : "Nothing recorded"]);
+    context.push(["Asked for", hoursText(a.hours.asked)]);
+  }
+  context.push(["Where", a.placeName ?? "Whole business"]);
 
   const trail = [
     { id: "asked", title: `${a.requesterName} asked`, detail: when(a.createdAt), tone: "teal" as Tone },
@@ -272,12 +294,14 @@ function Detail({ a, others, onDecided }: { a: ApprovalItem; others: string[] | 
       ? [
           {
             id: "decided",
-            title: `${a.status === "approved" ? "Approved" : a.status === "rejected" ? "Turned down" : "Closed"}${a.deciderName ? ` by ${a.deciderName}` : ""}`,
+            title: a.status === "cancelled" ? `${a.requesterName} took it back` : `${a.status === "approved" ? "Approved" : a.status === "rejected" ? "Turned down" : "Closed"}${a.deciderName ? ` by ${a.deciderName}` : ""}`,
             detail: `${when(a.decidedAt)}${a.decisionNote ? `. "${a.decisionNote}"` : ""}`,
-            tone: (a.status === "approved" ? "ok" : "bad") as Tone,
+            tone: (a.status === "approved" ? "ok" : a.status === "cancelled" ? "mute" : "bad") as Tone,
           },
         ]
-      : [{ id: "waiting", title: "Waiting on a decision", detail: `Since ${ago(a.createdAt)}`, tone: "warn" as Tone }]),
+      : a.status === "cancelled"
+        ? [{ id: "taken", title: `${a.requesterName} took it back`, detail: "Nobody needed to decide it", tone: "mute" as Tone }]
+        : [{ id: "waiting", title: "Waiting on a decision", detail: `Since ${ago(a.createdAt)}`, tone: "warn" as Tone }]),
   ];
 
   return (
@@ -286,7 +310,7 @@ function Detail({ a, others, onDecided }: { a: ApprovalItem; others: string[] | 
         <span className="flex min-w-0 flex-col gap-1">
           <span className="text-[11.5px] font-bold uppercase tracking-[0.14em] text-teal-700">{k.label} request</span>
           <span className="font-heading text-[20px] font-extrabold leading-tight text-ink-heading">
-            {a.amount !== null ? formatGHS(a.amount) : a.days ? daysText(a.days) : k.label}
+            {a.amount !== null ? formatGHS(a.amount) : a.days ? daysText(a.days) : a.hours ? hoursText(a.hours.asked) : k.label}
             {a.receipt ? ` on receipt ${a.receipt}` : ""}
           </span>
           {/* The reason the person gave, which can be any word, "Expired"
@@ -306,6 +330,8 @@ function Detail({ a, others, onDecided }: { a: ApprovalItem; others: string[] | 
         <Fact label="When" value={when(a.createdAt)} sub={ago(a.createdAt)} />
         {a.days ? (
           <Fact label="Days" value={daysText(a.days)} />
+        ) : a.hours ? (
+          <Fact label="Where" value={a.placeName ?? "Whole business"} />
         ) : (
           <Fact label="Amount" value={a.amount !== null ? formatGHS(a.amount) : "No amount"} />
         )}
@@ -362,6 +388,24 @@ function Detail({ a, others, onDecided }: { a: ApprovalItem; others: string[] | 
         <div className="flex flex-col gap-1 rounded-panel bg-neutral-100 px-4 py-3 text-[13px] text-neutral-700">
           <span className="font-semibold text-ink">This request is waiting for another authorized person.</span>
           {a.isOwnRequest && <span>You asked for it, so you cannot approve it yourself.</span>}
+          {a.isOwnRequest && (a.kind === "leave" || a.kind === "attendance") && (
+            <button
+              type="button"
+              onClick={async () => {
+                const ok = await run(a.id, { action: "withdraw_request", approvalId: a.id });
+                if (ok) onDecided("Taken back. Nobody needs to decide it now.");
+              }}
+              disabled={busy === a.id}
+              className="tap flex min-h-[44px] items-center self-start text-[13px] font-bold text-teal-dark disabled:opacity-60"
+            >
+              {busy === a.id ? "Taking it back..." : "Take this request back"}
+            </button>
+          )}
+          {a.isOwnRequest && error && (
+            <span role="alert" className="font-semibold text-danger-ink">
+              {error}
+            </span>
+          )}
           {others && others.length > 0 && <span>{others.join(", ")} can decide it. Let them know it is waiting.</span>}
           {others && others.length === 0 && (
             <span>Nobody on your team can decide it yet. Give an owner or manager approval rights on Team.</span>
