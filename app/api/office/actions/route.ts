@@ -29,7 +29,16 @@ interface Body {
     | "request_purchase"
     | "change_role"
     | "save_location"
-    | "assign_booking";
+    | "assign_booking"
+    | "update_project"
+    | "set_milestone"
+    | "comment_task"
+    | "request_attendance_fix"
+    | "withdraw_request"
+    | "save_shift"
+    | "cancel_shift"
+    | "publish_schedule"
+    | "acknowledge_shifts";
   taskId?: string;
   /** move_task: the column it goes to. */
   status?: "open" | "in_progress" | "blocked" | "done";
@@ -49,6 +58,7 @@ interface Body {
   city?: string;
   bookingId?: string;
   amount?: number;
+  /** expenses; request_leave: annual, sick, family, unpaid, other */
   category?: string;
   detail?: string;
   approvalId?: string;
@@ -66,7 +76,42 @@ interface Body {
   routineId?: string;
   steps?: string[];
   active?: boolean;
+  /** Places and projects on work (0217). null: the whole business / none. */
+  projectId?: string | null;
+  /** update_project */
+  ownerMembershipId?: string | null;
+  projectStatus?: "active" | "done" | "cancelled";
+  /** set_milestone */
+  milestoneId?: string;
+  reached?: boolean;
+  /** comment_task */
+  body?: string;
+  /** schedule */
+  shiftId?: string;
+  roleLabel?: string;
+  leaveOverrideReason?: string;
+  fromDate?: string;
+  toDate?: string;
 }
+
+/** A database refusal said in the business's words, or a calm fallback. */
+function refused(error: { message: string }, said: Record<string, [string, number]>, fallback: string, what: string) {
+  const denied = deniedByDatabase(error as never);
+  if (denied) return denied;
+  const key = Object.keys(said).find((k) => error.message.includes(k));
+  if (key) return NextResponse.json({ error: said[key][0] }, { status: said[key][1] });
+  console.error(`${what} failed:`, error.message);
+  return NextResponse.json({ error: fallback }, { status: 500 });
+}
+
+// Said the same way wherever a place or a project is refused (0217).
+const PLACE_SAID: Record<string, [string, number]> = {
+  outside_your_places: ["That is at a place you do not look after. Ask the owner or the manager there.", 403],
+  not_at_this_place: ["That person does not work at that place. Pick someone who does, or make it for the whole business.", 422],
+  location_not_found: ["Pick one of your places.", 422],
+  project_not_found: ["That project is closed or was not found. Pick an open one.", 422],
+  not_on_this_team: ["That person is not on your team.", 422],
+};
 
 async function handlePOST(request: NextRequest) {
   const personId = await currentPersonId();
@@ -165,27 +210,23 @@ async function handlePOST(request: NextRequest) {
       }
     }
 
-    const { data, error } = await db.rpc("create_linked_task", {
+    // Its place and project are checked in the database (0217): the place is
+    // this business's, the writer and the assignee both work there.
+    const { data, error } = await db.rpc("create_office_task", {
       p: {
         business_id: businessId,
+        actor_membership_id: membershipId,
         title,
         detail: (body.detail ?? "").trim() || null,
         assigned_membership_id: assignee ?? "",
         due_at: body.dueAt || "",
-        created_by: membershipId,
+        location_id: body.locationId ?? "",
+        project_id: body.projectId ?? "",
       },
     });
 
     if (error) {
-
-      const denied = deniedByDatabase(error);
-
-      if (denied) return denied;
-      console.error("create_task failed:", error.message);
-      return NextResponse.json(
-        { error: "We could not save that just now. Tap again in a moment." },
-        { status: 500 }
-      );
+      return refused(error, { ...PLACE_SAID, task_needs_a_title: ["Say what needs doing.", 422] }, "We could not save that just now. Tap again in a moment.", "create_task");
     }
 
     return NextResponse.json({ taskId: data.task_id, duplicate: data.duplicate });
@@ -233,6 +274,16 @@ async function handlePOST(request: NextRequest) {
     ]);
     if (!task) {
       return NextResponse.json({ error: "We could not find that task." }, { status: 404 });
+    }
+    // Work at a place this member does not reach is not theirs to move
+    // (0217). Read on its own so a database before 0217 still moves work.
+    const scope = (membership.location_scope as unknown as string[] | null) ?? null;
+    if (scope && scope.length > 0) {
+      const { data: placed } = await db.from("task").select("location_id").eq("id", task.id).maybeSingle();
+      const loc = (placed as { location_id?: string | null } | null)?.location_id ?? null;
+      if (loc && !scope.includes(loc)) {
+        return NextResponse.json({ error: PLACE_SAID.outside_your_places[0] }, { status: 403 });
+      }
     }
     const roleKey = (me?.role as unknown as { key: string } | null)?.key;
     const runsThePlace = roleKey === "owner" || roleKey === "manager";
@@ -283,21 +334,23 @@ async function handlePOST(request: NextRequest) {
     if (body.assignTo !== undefined) p.assigned_membership_id = body.assignTo ?? "";
     // dueAt null clears the date; absent leaves it.
     if ("dueAt" in body) p.due_at = body.dueAt ?? "";
+    // Where the work is and which project it is part of (0217).
+    if ("locationId" in body) p.location_id = body.locationId ?? "";
+    if ("projectId" in body) p.project_id = body.projectId ?? "";
     const { data, error } = await db.rpc("update_task", { p });
     if (error) {
-      const denied = deniedByDatabase(error);
-      if (denied) return denied;
-      const said: Record<string, [string, number]> = {
-        task_not_found: ["We could not find that task.", 404],
-        not_allowed: ["Only an owner or a manager can change who has a task or when it is due.", 403],
-        task_closed: ["That task is finished. Reopen it first if it needs more work.", 409],
-        task_changed: ["Someone changed this task a moment ago. We have loaded the latest. Check it and try again.", 409],
-        not_on_this_team: ["That person is not on your team.", 422],
-      };
-      const key = Object.keys(said).find((k) => error.message.includes(k));
-      if (key) return NextResponse.json({ error: said[key][0] }, { status: said[key][1] });
-      console.error("update_task failed:", error.message);
-      return NextResponse.json({ error: "We could not save that change just now. Tap again in a moment." }, { status: 500 });
+      return refused(
+        error,
+        {
+          ...PLACE_SAID,
+          task_not_found: ["We could not find that task.", 404],
+          not_allowed: ["Only an owner or a manager can change who has a task, when it is due, or where it is.", 403],
+          task_closed: ["That task is finished. Reopen it first if it needs more work.", 409],
+          task_changed: ["Someone changed this task a moment ago. We have loaded the latest. Check it and try again.", 409],
+        },
+        "We could not save that change just now. Tap again in a moment.",
+        "update_task"
+      );
     }
     return NextResponse.json({ unchanged: Boolean(data.unchanged), updatedAt: data.updated_at });
   }
@@ -332,6 +385,34 @@ async function handlePOST(request: NextRequest) {
       if (a?.from) ids.add(a.from);
       if (a?.to) ids.add(a.to);
     }
+    // Comments (0217), read on their own so the history still opens before
+    // the table exists.
+    const { data: commentRows } = await db
+      .from("task_comment")
+      .select("id, membership_id, body, created_at")
+      .eq("business_id", businessId)
+      .eq("task_id", task.id)
+      .order("created_at", { ascending: true })
+      .limit(200);
+    for (const c of commentRows ?? []) ids.add(c.membership_id as string);
+    // Place and project names for the changes that moved it (0217).
+    const placeIds = new Set<string>();
+    const projectIds = new Set<string>();
+    for (const e of events ?? []) {
+      const pl = (e.payload as { location?: { from?: string | null; to?: string | null }; project?: { from?: string | null; to?: string | null } } | null) ?? {};
+      for (const v of [pl.location?.from, pl.location?.to]) if (v) placeIds.add(v);
+      for (const v of [pl.project?.from, pl.project?.to]) if (v) projectIds.add(v);
+    }
+    const placeNames = new Map<string, string>();
+    const projectNames = new Map<string, string>();
+    if (placeIds.size > 0) {
+      const { data: pl } = await db.from("location").select("id, name").eq("business_id", businessId).in("id", Array.from(placeIds));
+      for (const x of pl ?? []) placeNames.set(x.id as string, (x.name as string | null) ?? "a place");
+    }
+    if (projectIds.size > 0) {
+      const { data: pr } = await db.from("project").select("id, name").eq("business_id", businessId).in("id", Array.from(projectIds));
+      for (const x of pr ?? []) projectNames.set(x.id as string, x.name as string);
+    }
     const names = new Map<string, string>();
     if (ids.size > 0) {
       const { data: people } = await db
@@ -361,6 +442,8 @@ async function handlePOST(request: NextRequest) {
         to?: string;
         assignee?: { from?: string | null; to?: string | null };
         due?: { from?: string | null; to?: string | null };
+        location?: { from?: string | null; to?: string | null };
+        project?: { from?: string | null; to?: string | null };
       };
       const lines: string[] = [];
       if (e.event_type === "office.task.completed") lines.push(`${actor} completed it`);
@@ -376,10 +459,53 @@ async function handlePOST(request: NextRequest) {
           );
         }
         if (p.due) lines.push(`${actor} changed when it is due to ${day(p.due.to) ?? "no date"}${p.due.from ? `, from ${day(p.due.from)}` : ""}`);
+        if (p.location)
+          lines.push(`${actor} moved it to ${p.location.to ? placeNames.get(p.location.to) ?? "another place" : "the whole business"}`);
+        if (p.project)
+          lines.push(
+            p.project.to
+              ? `${actor} put it in the project ${projectNames.get(p.project.to) ?? "another project"}`
+              : `${actor} took it out of its project`
+          );
       }
       for (const text of lines) entries.push({ at: e.occurred_at as string, text });
     }
-    return NextResponse.json({ entries });
+    const comments = (commentRows ?? []).map((c) => ({
+      id: c.id as string,
+      at: c.created_at as string,
+      who: who(c.membership_id) ?? "A team member",
+      mine: c.membership_id === membershipId,
+      body: c.body as string,
+    }));
+    return NextResponse.json({ entries, comments });
+  }
+
+  // A comment on a task (6.2). Who may write one is the database's call
+  // (0217): an owner or manager on any work they reach, anyone else on
+  // work that is theirs, nobody's, or that they wrote.
+  if (body.action === "comment_task") {
+    if (!body.taskId) return NextResponse.json({ error: "Pick a task." }, { status: 422 });
+    const text = (body.body ?? "").trim();
+    if (!text) return NextResponse.json({ error: "Write something first." }, { status: 422 });
+    if (text.length > 1000) return NextResponse.json({ error: "Keep it under 1,000 characters. Split a long note in two." }, { status: 422 });
+    const { data, error } = await db.rpc("add_task_comment", {
+      p: { business_id: businessId, task_id: body.taskId, actor_membership_id: membershipId, body: text },
+    });
+    if (error) {
+      return refused(
+        error,
+        {
+          ...PLACE_SAID,
+          task_not_found: ["We could not find that task.", 404],
+          not_your_task: ["That task is someone else's. Ask them or your manager.", 403],
+          comment_empty: ["Write something first.", 422],
+          comment_too_long: ["Keep it under 1,000 characters. Split a long note in two.", 422],
+        },
+        "We could not post that note just now. Tap again in a moment.",
+        "comment_task"
+      );
+    }
+    return NextResponse.json({ commentId: data.comment_id });
   }
 
   // Fix a forgotten check-out or add hours nothing recorded (8.2). The
@@ -544,6 +670,17 @@ async function handlePOST(request: NextRequest) {
           { status: 409 }
         );
       }
+      // Places, and hours corrections, which change the record on approval (0217).
+      const said: Record<string, [string, number]> = {
+        outside_your_places: ["That request is from a place you do not look after. The owner or the manager there decides it.", 403],
+        attendance_changed: ["Those hours were changed after the request was made. Turn this one down and ask them to send a fresh request.", 409],
+        attendance_overlaps: ["Those times overlap other hours already recorded for them. Turn it down, or correct the other record first on Attendance.", 409],
+        not_allowed: ["Only an owner or a manager can approve a change to someone's hours.", 403],
+        in_the_future: ["Those hours are in the future. Turn it down and ask them to check the times.", 422],
+      };
+      const key = Object.keys(said).find((k) => error.message.includes(k));
+      if (key) return NextResponse.json({ error: said[key][0] }, { status: said[key][1] });
+      console.error("decide_approval failed:", error.message);
       return NextResponse.json(
         { error: "We could not save that decision. Tap again in a moment." },
         { status: 500 }
@@ -604,6 +741,7 @@ async function handlePOST(request: NextRequest) {
         starts_at: body.startsAt,
         ends_at: body.endsAt,
         reason: body.detail ?? "",
+        category: body.category ?? "",
       },
     });
     if (error) {
@@ -614,6 +752,9 @@ async function handlePOST(request: NextRequest) {
           { error: "You already have time off booked over those days." },
           { status: 409 }
         );
+      }
+      if (/leave_category_unknown/.test(error.message)) {
+        return NextResponse.json({ error: "Pick what kind of time off it is." }, { status: 422 });
       }
       if (/leave_ends_before_it_starts/.test(error.message)) {
         return NextResponse.json(
@@ -638,6 +779,8 @@ async function handlePOST(request: NextRequest) {
         detail: body.detail ?? "",
         due_on: body.dueOn ?? "",
         created_by: membershipId,
+        owner_membership_id: body.ownerMembershipId ?? "",
+        location_id: body.locationId ?? "",
         milestones: (body.milestones ?? [])
           .filter((m) => (m.title ?? "").trim())
           .map((m) => ({ title: m.title, due_on: m.dueOn ?? "" })),
@@ -646,16 +789,162 @@ async function handlePOST(request: NextRequest) {
     if (error) {
       const denied = deniedByDatabase(error);
       if (denied) return denied;
-      if (/project_needs_a_name/.test(error.message)) {
-        return NextResponse.json({ error: "Give the job a name." }, { status: 422 });
-      }
-      console.error("create_project failed:", error.message);
-      return NextResponse.json(
-        { error: "We could not save that job. Tap again in a moment." },
-        { status: 500 }
+      return refused(
+        error,
+        {
+          ...PLACE_SAID,
+          project_needs_a_name: ["Give the project a name.", 422],
+          not_allowed: ["Only an owner or a manager can start a project.", 403],
+        },
+        "We could not save that project. Tap again in a moment.",
+        "create_project"
       );
     }
     return NextResponse.json({ projectId: data.project_id, milestones: data.milestones });
+  }
+
+  // Changing a project: its name, date, owner, place, or closing it (6.3).
+  if (body.action === "update_project" || body.action === "set_milestone") {
+    if (!body.projectId) return NextResponse.json({ error: "Pick a project." }, { status: 422 });
+    const p: Record<string, unknown> = { business_id: businessId, actor_membership_id: membershipId, project_id: body.projectId };
+    if (body.action === "update_project") {
+      if (body.name !== undefined) p.name = body.name;
+      if (body.detail !== undefined) p.detail = body.detail;
+      if ("dueOn" in body) p.due_on = body.dueOn ?? "";
+      if ("ownerMembershipId" in body) p.owner_membership_id = body.ownerMembershipId ?? "";
+      if ("locationId" in body) p.location_id = body.locationId ?? "";
+      if (body.projectStatus) p.status = body.projectStatus;
+    } else {
+      p.milestone_id = body.milestoneId ?? "";
+      if (typeof body.reached === "boolean") p.reached = body.reached;
+      p.title = body.title ?? "";
+      p.due_on = body.dueOn ?? "";
+    }
+    const { data, error } = await db.rpc(body.action, { p });
+    if (error) {
+      return refused(
+        error,
+        {
+          ...PLACE_SAID,
+          project_not_found: ["We could not find that project.", 404],
+          not_allowed: ["Only an owner, a manager or the project's owner can change it.", 403],
+          project_needs_a_name: ["Give the project a name.", 422],
+          project_has_open_work: ["Some tasks or milestones in it are still open. Finish them, or move them out, before marking it complete.", 409],
+          project_closed: ["This project is closed. Reopen it to change its milestones.", 409],
+          milestone_needs_a_title: ["Say what the milestone is.", 422],
+          milestone_not_found: ["We could not find that milestone.", 404],
+          status_invalid: ["A project is open, complete or called off.", 422],
+        },
+        "We could not save that just now. Tap again in a moment.",
+        body.action
+      );
+    }
+    return NextResponse.json(data);
+  }
+
+  // Asking for your own hours to be put right (8.2; 0217). The request goes
+  // to Approvals; an owner or a manager approves it.
+  if (body.action === "request_attendance_fix") {
+    const { data, error } = await db.rpc("request_attendance_correction", {
+      p: {
+        business_id: businessId,
+        actor_membership_id: membershipId,
+        record_id: body.recordId ?? "",
+        check_in: body.checkIn ?? "",
+        check_out: body.checkOut ?? "",
+        reason: body.reason ?? "",
+      },
+    });
+    if (error) {
+      return refused(
+        error,
+        {
+          reason_needed: ["Say what happened. Your manager sees it with the request.", 422],
+          check_in_needed: ["Say when you started.", 422],
+          out_before_in: ["The finish time has to be after the start.", 422],
+          in_the_future: ["Those times have not happened yet.", 422],
+          record_not_found: ["We could not find those hours.", 404],
+          not_your_record: ["You can only ask about your own hours.", 403],
+          nothing_to_change: ["Those are the times already recorded. Change one to ask for a fix.", 422],
+          already_asked: ["You have already asked about these hours. Wait for the answer, or take that request back first.", 409],
+          attendance_overlaps: ["Those times overlap other hours already recorded for you. Ask about that record instead.", 409],
+          not_allowed: ["You are not on this team.", 403],
+        },
+        "We could not send that request just now. Tap again in a moment.",
+        "request_attendance_fix"
+      );
+    }
+    return NextResponse.json({ requestId: data.request_id, approvalId: data.approval_id });
+  }
+
+  // Taking back your own request for time off or an hours fix (0217).
+  if (body.action === "withdraw_request") {
+    if (!body.approvalId) return NextResponse.json({ error: "Pick a request." }, { status: 422 });
+    const { error } = await db.rpc("withdraw_request", {
+      p: { business_id: businessId, actor_membership_id: membershipId, approval_id: body.approvalId },
+    });
+    if (error) {
+      return refused(
+        error,
+        {
+          approval_not_found: ["We could not find that request.", 404],
+          not_your_request: ["Only the person who asked can take a request back.", 403],
+          cannot_withdraw_this_kind: ["That kind of request cannot be taken back here.", 422],
+          already_decided: ["Someone has already decided it.", 409],
+        },
+        "We could not take that back just now. Tap again in a moment.",
+        "withdraw_request"
+      );
+    }
+    return NextResponse.json({ withdrawn: true });
+  }
+
+  // Planned shifts (8.3; 0217). Planning is an owner's or a manager's; the
+  // database checks that, the places, overlaps and agreed time off.
+  if (body.action === "save_shift" || body.action === "cancel_shift" || body.action === "publish_schedule" || body.action === "acknowledge_shifts") {
+    const fn = body.action;
+    const p: Record<string, unknown> = { business_id: businessId, actor_membership_id: membershipId };
+    if (fn === "save_shift") {
+      Object.assign(p, {
+        shift_id: body.shiftId ?? "",
+        membership_id: body.membershipId ?? "",
+        location_id: body.locationId ?? "",
+        starts_at: body.startsAt ?? "",
+        ends_at: body.endsAt ?? "",
+        role_label: body.roleLabel ?? "",
+        note: body.note ?? "",
+        leave_override_reason: body.leaveOverrideReason ?? "",
+      });
+    } else if (fn === "cancel_shift") {
+      p.shift_id = body.shiftId ?? "";
+    } else {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(body.fromDate ?? "") || !/^\d{4}-\d{2}-\d{2}$/.test(body.toDate ?? "")) {
+        return NextResponse.json({ error: "Pick the week." }, { status: 422 });
+      }
+      p.from_date = body.fromDate;
+      p.to_date = body.toDate;
+    }
+    const { data, error } = await db.rpc(fn, { p });
+    if (error) {
+      return refused(
+        error,
+        {
+          ...PLACE_SAID,
+          not_allowed: [fn === "acknowledge_shifts" ? "You are not on this team." : "Only an owner or a manager plans shifts.", 403],
+          shift_needs_times: ["Say when the shift starts and ends.", 422],
+          shift_ends_before_it_starts: ["The shift has to end after it starts.", 422],
+          shift_too_long: ["A shift can be up to 16 hours. Split a longer one in two.", 422],
+          shift_overlaps: ["They already have a shift at that time.", 409],
+          on_leave: ["They have agreed time off then. Say why they are needed anyway, or pick someone else.", 409],
+          shift_not_found: ["We could not find that shift.", 404],
+          shift_cancelled: ["That shift was called off. Add a new one instead.", 409],
+          dates_invalid: ["Pick a week to publish.", 422],
+        },
+        "We could not save that just now. Tap again in a moment.",
+        fn
+      );
+    }
+    return NextResponse.json(data);
   }
 
   if (body.action === "request_purchase") {

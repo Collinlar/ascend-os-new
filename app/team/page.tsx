@@ -12,6 +12,7 @@ import {EmptyState} from "@/components/shell/Page";
 import TeamDirectory, { type TeamRow } from "@/components/office/TeamDirectory";
 import { checkPageAccess } from "@/lib/authority/page";
 import { SubNav } from "@/components/office/SubNav";
+import { teamViews } from "@/lib/office/views";
 import { OfferSlot } from "@/components/commercial/OfferSlot";
 import { OperatorAccess } from "@/components/billing/OperatorAccess";
 import { loadAssignments, type Assignment } from "@/lib/billing/setup";
@@ -211,14 +212,8 @@ export default async function Team({ searchParams }: { searchParams: { add?: str
         />
       ) : (
         <div className="flex flex-col gap-4">
-          {data.figures.attendance && data.canManage && (
-            <SubNav
-              label="Team views"
-              items={[
-                { label: "Members", href: "/team", current: true },
-                { label: "Attendance", href: "/team/attendance", current: false },
-              ]}
-            />
+          {data.canManage && (
+            <SubNav label="Team views" items={teamViews({ modules: officeModules(caps), runsThePlace: true }, "/team")} />
           )}
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <Figure

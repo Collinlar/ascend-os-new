@@ -87,6 +87,24 @@ export const OFFICE_ACTIONS: Record<string, readonly string[] | null> = {
   // Manual tasks are free at the foundation (spec v1.0, 12.1; OE09).
   create_task: OFFICE_MODULES.tasks,
   create_project: OFFICE_MODULES.projects,
+  // Projects as their own view (6.3): changing one, its milestones. Paid,
+  // as starting one is (Collins, 12 Dec 2026).
+  update_project: OFFICE_MODULES.projects,
+  set_milestone: OFFICE_MODULES.projects,
+  // Comments are part of a task's record (6.2): free wherever tasks are.
+  comment_task: OFFICE_MODULES.tasks,
+  // Asking for your own hours to be put right is part of basic attendance
+  // corrections (12.1), free wherever attendance is.
+  request_attendance_fix: OFFICE_MODULES.attendance,
+  // Taking back your own request for time off or an hours fix. Earned by
+  // either; the database allows only those two kinds.
+  withdraw_request: ["office.work", "office.basic_attendance"],
+  // Planned shifts (8.3): structured scheduling is part of the Office set,
+  // like the schedule list and time off already are (12.1).
+  save_shift: OFFICE_MODULES.schedule,
+  cancel_shift: OFFICE_MODULES.schedule,
+  publish_schedule: OFFICE_MODULES.schedule,
+  acknowledge_shifts: OFFICE_MODULES.schedule,
   decide_approval: OFFICE_MODULES.approvals,
   request_leave: OFFICE_MODULES.leave,
   request_purchase: OFFICE_MODULES.purchases,

@@ -429,6 +429,17 @@ export const ROUTE_POLICY: Record<string, Partial<Record<Method, Policy>>> = {
         start_routine: { permission: ["tasks.own"], capability: officeCap("start_routine") },
         create_task: { capability: officeCap("create_task"), gap: "No work-management permission yet (work.manage)" },
         create_project: { capability: officeCap("create_project"), gap: "No work-management permission yet (work.manage)" },
+        // Owner or manager, or the project's own owner, checked in the database (0217).
+        update_project: { capability: officeCap("update_project"), gap: "No work-management permission yet (work.manage)" },
+        set_milestone: { capability: officeCap("set_milestone"), gap: "No work-management permission yet (work.manage)" },
+        comment_task: { permission: ["tasks.own"], capability: officeCap("comment_task") },
+        request_attendance_fix: { permission: ["attendance.own"], capability: officeCap("request_attendance_fix") },
+        withdraw_request: { permission: ["attendance.own"], capability: officeCap("withdraw_request") },
+        // Planning shifts: owner or manager, checked in the database (0217).
+        save_shift: { permission: ["staff.manage"], capability: officeCap("save_shift") },
+        cancel_shift: { permission: ["staff.manage"], capability: officeCap("cancel_shift") },
+        publish_schedule: { permission: ["staff.manage"], capability: officeCap("publish_schedule") },
+        acknowledge_shifts: { permission: ["attendance.own"], capability: officeCap("acknowledge_shifts") },
         decide_approval: { permission: ["approvals.decide", "refunds.approve"], capability: officeCap("decide_approval") },
         request_leave: { permission: ["attendance.own"], capability: officeCap("request_leave") },
         request_purchase: { permission: ["tasks.own"], capability: officeCap("request_purchase") },
@@ -502,6 +513,12 @@ export const PAGE_POLICY: Record<string, MemberRule> = {
   "/work/approvals": { capability: ["office.work", "work.approvals", "pos.refunds"] },
   "/work/routines": { capability: ["office.work", "work.core", "office.basic_attendance", "office.basic_shifts", "office.basic_order_assignment", "people.provider_assignment"] },
   "/team/attendance": { permission: ["staff.manage"], capability: ["office.work", "office.basic_attendance"] },
+  // Office spec v1.0, 8.3: everyone sees their own shifts and time off;
+  // planning and deciding is shown only to who runs the place.
+  "/team/schedule": { permission: ["attendance.own"], capability: ["office.work"] },
+  "/team/time-off": { permission: ["attendance.own"], capability: ["office.work"] },
+  // Projects (6.3), part of the Office set.
+  "/work/projects": { capability: ["office.work", "work.core"] },
   "/work/board": { capability: ["office.work", "work.core", "office.basic_attendance", "office.basic_shifts", "office.basic_order_assignment", "people.provider_assignment"] },
   "/work": { capability: ["office.work", "office.basic_attendance", "office.basic_shifts", "office.basic_order_assignment", "people.provider_assignment"] },
   "/promote": { permission: ["campaigns.send"], capability: ["discover.listing"] },

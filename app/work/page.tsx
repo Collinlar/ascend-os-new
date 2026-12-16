@@ -6,6 +6,7 @@ import { EmptyState, primaryAction } from "@/components/shell/Page";
 import { Avatar, StatusPill, Tag, type Tone } from "@/components/shell/Parts";
 import { Icon, type IconName } from "@/components/shell/icons";
 import { AttendanceButton, Shortcuts } from "@/components/office/OfficeForms";
+import MyHours from "@/components/office/MyHours";
 import { MODULES, officeTabs } from "@/lib/nav/modules";
 import { checkPageAccess } from "@/lib/authority/page";
 import { supabaseServer } from "@/lib/supabase";
@@ -18,6 +19,7 @@ import {
   decidersFor,
   loadApprovals,
   loadDeciders,
+  loadMyHours,
   loadAttendance,
   loadMembers,
   loadTasks,
@@ -261,10 +263,15 @@ async function ManagerToday({ ctx }: { ctx: OfficeContext }) {
           <div className="flex flex-col gap-1">
             <span className="text-[13px] text-neutral-600">
               {new Date().toLocaleDateString("en-GB", { timeZone: ACCRA, weekday: "long", day: "numeric", month: "long" })}
-              {/* Office tasks and requests are not kept by place, so these
-                  figures are the whole business whichever place is picked. */}
+              {/* Tasks and requests carry a place (0217). With a place picked
+                  in the top bar, work at other places is left out and
+                  whole-business work stays in. */}
               {" · "}
-              {ctx.places.length > 1 ? "Whole business, every place" : ctx.locationName ?? "Whole business"}
+              {ctx.placeFilter
+                ? `${ctx.places.find((p) => p.id === ctx.placeFilter)?.name ?? ctx.locationName ?? "This place"}, with whole-business work`
+                : ctx.places.length > 1
+                  ? "Whole business, every place"
+                  : ctx.locationName ?? "Whole business"}
             </span>
             <h2 className="font-heading text-[24px] font-extrabold leading-tight text-ink-heading">
               {greeting()}, {first}.
@@ -483,14 +490,16 @@ async function ManagerToday({ ctx }: { ctx: OfficeContext }) {
 
 async function StaffToday({ ctx }: { ctx: OfficeContext }) {
   const m = ctx.modules;
-  const [tasks, approvals, attendance] = await Promise.all([
+  const [tasks, approvals, attendance, hours] = await Promise.all([
     m.tasks ? loadTasks(ctx) : Promise.resolve([] as BoardTask[]),
     m.approvals || m.leave || m.expenses || m.purchases ? loadApprovals(ctx) : Promise.resolve([]),
     m.attendance ? loadAttendance(ctx.businessId) : Promise.resolve(null),
+    m.attendance ? loadMyHours(ctx).catch(() => null) : Promise.resolve(null),
   ]);
   const today = accraDay(new Date());
   const mine = tasks.filter((t) => t.status !== "done");
-  const myRequests = approvals.filter((a) => a.isOwnRequest).slice(0, 8);
+  // Hours fixes are listed under Your hours, beside the times they change.
+  const myRequests = approvals.filter((a) => a.isOwnRequest && a.kind !== "attendance").slice(0, 8);
   const me = attendance?.get(ctx.membershipId);
   const first = ctx.personName.split(/\s+/)[0] || ctx.personName;
 
@@ -510,6 +519,11 @@ async function StaffToday({ ctx }: { ctx: OfficeContext }) {
                 </span>
                 <AttendanceButton checkedIn={Boolean(me?.inSince)} />
               </div>
+              {hours && (
+                <div className="border-t border-neutral-100 pt-3">
+                  <MyHours hours={hours} />
+                </div>
+              )}
             </Card>
           )}
           {m.tasks && (
@@ -554,8 +568,8 @@ async function StaffToday({ ctx }: { ctx: OfficeContext }) {
                     </span>
                     {/* Approved is not done: a refund agreed here is paid at the
                         till (spec v1.0, 9.2). */}
-                    <StatusPill tone={a.status === "approved" ? "ok" : a.status === "rejected" ? "bad" : "warn"}>
-                      {a.status === "approved" ? "Approved" : a.status === "rejected" ? "Turned down" : "Waiting for a decision"}
+                    <StatusPill tone={a.status === "approved" ? "ok" : a.status === "rejected" ? "bad" : a.status === "cancelled" ? "mute" : "warn"}>
+                      {a.status === "approved" ? "Approved" : a.status === "rejected" ? "Turned down" : a.status === "cancelled" ? "Taken back" : "Waiting for a decision"}
                     </StatusPill>
                   </div>
                 ))}

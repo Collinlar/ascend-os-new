@@ -148,17 +148,31 @@ export function officeTabs(
   opts: { runsThePlace?: boolean; waiting?: number } = {}
 ): ModuleTab[] {
   const modules = officeModules(capabilities);
+  // Someone who does not run the place still has a Team of their own when
+  // the business plans shifts or takes time off through Office: their
+  // shifts and their requests (spec v1.0, 8.3; 10, Staff). It opens on
+  // their schedule, or their time off when there is no schedule.
+  const ownTeam = modules.schedule ? "/team/schedule" : modules.leave ? "/team/time-off" : null;
+  const teamHref = opts.runsThePlace === false ? ownTeam : "/team";
   const tabs: Array<{ label: string; href: string; shown: boolean }> = [
     { label: "Overview", href: "/work", shown: earns(capabilities, "/work") },
     { label: "Work", href: "/work/board", shown: modules.tasks },
-    { label: "Team", href: "/team", shown: earns(capabilities, "/team") && opts.runsThePlace !== false },
+    {
+      label: "Team",
+      href: teamHref ?? "/team",
+      shown: opts.runsThePlace === false ? ownTeam !== null : earns(capabilities, "/team"),
+    },
     {
       label: opts.waiting ? `Approvals (${opts.waiting})` : "Approvals",
       href: "/work/approvals",
       shown: modules.approvals,
     },
   ];
-  return tabs.filter((t) => t.shown).map(({ label, href }) => ({ label, href, current: href === current }));
+  // Every Team view is the Team tab, whichever address it opened on.
+  const isTeam = (href: string) => href === "/team" || href.startsWith("/team/");
+  return tabs
+    .filter((t) => t.shown)
+    .map(({ label, href }) => ({ label, href, current: href === current || (isTeam(href) && current === "/team") }));
 }
 
 /** Services (Services spec v1.0, 3.1): four destinations. Overview is

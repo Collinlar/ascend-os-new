@@ -8,7 +8,7 @@ import { Avatar, StatusPill, Tag, type Tone } from "@/components/shell/Parts";
 import { Icon } from "@/components/shell/icons";
 import { primaryAction } from "@/components/shell/Page";
 import { Toast, useToast } from "@/components/shell/Toast";
-import { TaskForm, type TeamOption } from "./OfficeForms";
+import { TaskForm, worksAt, type PlaceOption, type TeamOption } from "./OfficeForms";
 import { fieldClass, useOfficeAction } from "./useOfficeAction";
 
 // Work (Office, People & Operations spec v1.0, 6.1; Modules M2 before it).
@@ -95,6 +95,9 @@ export default function TaskBoard({
   canAdd,
   startAdding = false,
   focus = null,
+  places = [],
+  defaultPlace = "",
+  projects = [],
 }: {
   tasks: BoardTask[];
   team: TeamOption[];
@@ -107,6 +110,12 @@ export default function TaskBoard({
   startAdding?: boolean;
   /** A task to open, from the Overview's "Review task" (?task=). */
   focus?: string | null;
+  /** The places this person can put work at (0217). */
+  places?: PlaceOption[];
+  /** The place chosen in the top bar, or "" for the whole business. */
+  defaultPlace?: string;
+  /** Open projects a task can join. */
+  projects?: Array<{ id: string; name: string }>;
 }) {
   const pathname = usePathname();
   const params = useSearchParams();
@@ -247,7 +256,7 @@ export default function TaskBoard({
           ))}
           {loose && jobs.length > 0 && (
             <button type="button" aria-pressed={job === "none"} onClick={() => setJob(job === "none" ? "all" : "none")} className={chip(job === "none")}>
-              Not part of a job
+              Not in a project
             </button>
           )}
         </div>
@@ -289,6 +298,9 @@ export default function TaskBoard({
       {adding && (
         <TaskForm
           team={team}
+          places={places}
+          defaultPlace={defaultPlace}
+          projects={projects}
           onDone={(m) => {
             setAdding(false);
             toast.show(m);
@@ -305,6 +317,8 @@ export default function TaskBoard({
             actions={moveButtons(current, true)}
             canChange={runsThePlace}
             team={team}
+            places={places}
+            projects={projects}
             onChanged={(m) => toast.show(m)}
           />
         </div>
@@ -327,6 +341,7 @@ export default function TaskBoard({
                       <span className="flex flex-wrap items-center gap-1.5">
                         {sourceTag(t)}
                         {t.projectName && <Tag>{t.projectName}</Tag>}
+                        {places.length > 1 && t.locationName && <Tag>At {t.locationName}</Tag>}
                       </span>
                       <span className="text-[14px] font-semibold text-ink underline-offset-2 hover:underline">{t.title}</span>
                       <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] text-neutral-600">
@@ -460,6 +475,8 @@ function TaskDetail({
   actions,
   canChange,
   team,
+  places,
+  projects,
   onChanged,
 }: {
   t: BoardTask;
@@ -467,6 +484,8 @@ function TaskDetail({
   actions: React.ReactNode;
   canChange: boolean;
   team: TeamOption[];
+  places: PlaceOption[];
+  projects: Array<{ id: string; name: string }>;
   onChanged: (message: string) => void;
 }) {
   const router = useRouter();
@@ -476,7 +495,11 @@ function TaskDetail({
   const [editing, setEditing] = useState(false);
   const [who, setWho] = useState(t.assigneeId ?? "");
   const [due, setDue] = useState(t.dueAt ? accraDay(new Date(t.dueAt)) : "");
+  const [place, setPlace] = useState(t.locationId ?? "");
+  const [project, setProject] = useState(t.projectId ?? "");
   const [history, setHistory] = useState<Array<{ at: string; text: string }> | null>(null);
+  const [comments, setComments] = useState<Comment[]>([]);
+  const [heard, setHeard] = useState(0);
 
   // The history is read when the panel opens and again after any change,
   // without refreshing the page around it.
@@ -489,16 +512,23 @@ function TaskDetail({
       body: JSON.stringify({ action: "task_history", taskId: t.id }),
     })
       .then((r) => (r.ok ? r.json() : null))
-      .then((d) => live && setHistory((d as { entries?: Array<{ at: string; text: string }> } | null)?.entries ?? []))
+      .then((d) => {
+        if (!live) return;
+        const got = d as { entries?: Array<{ at: string; text: string }>; comments?: Comment[] } | null;
+        setHistory(got?.entries ?? []);
+        setComments(got?.comments ?? []);
+      })
       .catch(() => live && setHistory([]));
     return () => {
       live = false;
     };
-  }, [t.id, t.updatedAt, t.status]);
+  }, [t.id, t.updatedAt, t.status, heard]);
   useEffect(() => {
     setWho(t.assigneeId ?? "");
     setDue(t.dueAt ? accraDay(new Date(t.dueAt)) : "");
-  }, [t.assigneeId, t.dueAt]);
+    setPlace(t.locationId ?? "");
+    setProject(t.projectId ?? "");
+  }, [t.assigneeId, t.dueAt, t.locationId, t.projectId]);
 
   async function save() {
     const payload: Record<string, unknown> = { action: "update_task", taskId: t.id, expectedUpdatedAt: t.updatedAt ?? undefined };
@@ -506,7 +536,9 @@ function TaskDetail({
     const was = t.dueAt ? accraDay(new Date(t.dueAt)) : "";
     // A date with no time is the end of that working day, as when adding.
     if (due !== was) payload.dueAt = due ? new Date(`${due}T17:00:00Z`).toISOString() : null;
-    if (!("assignTo" in payload) && !("dueAt" in payload)) {
+    if (place !== (t.locationId ?? "")) payload.locationId = place || null;
+    if (project !== (t.projectId ?? "")) payload.projectId = project || null;
+    if (!["assignTo", "dueAt", "locationId", "projectId"].some((k) => k in payload)) {
       setEditing(false);
       return;
     }
@@ -514,7 +546,7 @@ function TaskDetail({
     if (ok) {
       setEditing(false);
       const name = team.find((m) => m.membershipId === who)?.name;
-      onChanged("assignTo" in payload ? `Now with ${name ?? "anyone on the team"}.` : "Due date changed.");
+      onChanged("assignTo" in payload ? `Now with ${name ?? "anyone on the team"}.` : "Change saved.");
     } else {
       // Someone else's change got there first: show the latest underneath.
       router.refresh();
@@ -527,7 +559,8 @@ function TaskDetail({
     ["State", STATE_LABEL[t.status]],
   ];
   if (t.createdAt) facts.push(["Added", dayTime(t.createdAt)]);
-  if (t.projectName) facts.push(["Job", t.projectName]);
+  if (t.projectName) facts.push(["Project", t.projectName]);
+  if (places.length > 1) facts.push(["Where", t.locationName ?? "Whole business"]);
   const open = t.status !== "done";
   return (
     <section aria-label="Task" className="flex flex-col gap-4 rounded-[20px] border border-teal-brand bg-white px-5 py-5">
@@ -552,7 +585,7 @@ function TaskDetail({
               Who has it
               <select value={who} onChange={(e) => setWho(e.target.value)} className={fieldClass}>
                 <option value="">Anyone on the team</option>
-                {team.map((m) => (
+                {team.filter((m) => worksAt(m, place)).map((m) => (
                   <option key={m.membershipId} value={m.membershipId}>
                     {m.name}
                   </option>
@@ -563,6 +596,41 @@ function TaskDetail({
               Needed by
               <input type="date" value={due} onChange={(e) => setDue(e.target.value)} className={fieldClass} />
             </label>
+            {places.length > 1 && (
+              <label className="flex flex-col gap-1 text-xs font-semibold text-neutral-600">
+                Where
+                <select
+                  value={place}
+                  onChange={(e) => {
+                    setPlace(e.target.value);
+                    const keeps = team.find((m) => m.membershipId === who);
+                    if (keeps && !worksAt(keeps, e.target.value)) setWho("");
+                  }}
+                  className={fieldClass}
+                >
+                  <option value="">The whole business</option>
+                  {places.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      At {p.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {(projects.length > 0 || t.projectId) && (
+              <label className="flex flex-col gap-1 text-xs font-semibold text-neutral-600">
+                Project
+                <select value={project} onChange={(e) => setProject(e.target.value)} className={fieldClass}>
+                  <option value="">Not part of a project</option>
+                  {t.projectId && !projects.some((p) => p.id === t.projectId) && <option value={t.projectId}>{t.projectName ?? "Its project"}</option>}
+                  {projects.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
           </div>
           {error && (
             <p role="alert" className="text-[13px] font-semibold text-danger-ink">
@@ -618,10 +686,12 @@ function TaskDetail({
             onClick={() => setEditing(true)}
             className="tap flex min-h-[44px] items-center justify-center rounded-[10px] border border-line-brand px-3 text-[12.5px] font-bold text-teal-800 hover:border-teal-brand"
           >
-            Reassign or change date
+            Change who, when or where
           </button>
         )}
       </span>
+
+      <Comments taskId={t.id} comments={comments} onPosted={() => setHeard((n) => n + 1)} loading={history === null} />
 
       <div className="flex flex-col gap-1.5 border-t border-neutral-100 pt-3">
         <span className="text-xs font-semibold text-neutral-600">What has happened</span>
@@ -641,5 +711,71 @@ function TaskDetail({
         )}
       </div>
     </section>
+  );
+}
+
+interface Comment {
+  id: string;
+  at: string;
+  who: string;
+  mine: boolean;
+  body: string;
+}
+
+// Notes on a task, oldest first, from whoever is working it (6.2). Kept
+// with the task; nothing is sent anywhere else.
+function Comments({ taskId, comments, onPosted, loading }: { taskId: string; comments: Comment[]; onPosted: () => void; loading: boolean }) {
+  const { run, busy, error, setError } = useOfficeAction();
+  const [text, setText] = useState("");
+  async function post() {
+    if (!text.trim()) return setError("Write something first.");
+    const ok = await run(`comment:${taskId}`, { action: "comment_task", taskId, body: text.trim() });
+    if (ok) {
+      setText("");
+      onPosted();
+    }
+  }
+  return (
+    <div className="flex flex-col gap-2 border-t border-neutral-100 pt-3">
+      <span className="text-xs font-semibold text-neutral-600">Notes{comments.length > 0 ? ` (${comments.length})` : ""}</span>
+      {!loading && comments.length === 0 && <span className="text-[12.5px] text-neutral-600">No notes yet. Add what the next person needs to know.</span>}
+      {comments.length > 0 && (
+        <ol className="flex flex-col gap-2">
+          {comments.map((c) => (
+            <li key={c.id} className={`flex flex-col gap-0.5 rounded-[12px] px-3 py-2 ${c.mine ? "bg-teal-50" : "bg-neutral-100"}`}>
+              <span className="text-xs text-neutral-600">
+                <strong className="font-semibold text-ink">{c.mine ? "You" : c.who}</strong> · {dayTime(c.at)}
+              </span>
+              <span className="whitespace-pre-wrap break-words text-[13.5px] text-ink">{c.body}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+      <label className="sr-only" htmlFor={`note-${taskId}`}>
+        Add a note to this task
+      </label>
+      <textarea
+        id={`note-${taskId}`}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        rows={2}
+        maxLength={1000}
+        placeholder="What should the team know about this?"
+        className={fieldClass}
+      />
+      {error && (
+        <p role="alert" className="text-[13px] font-semibold text-danger-ink">
+          {error}
+        </p>
+      )}
+      <button
+        type="button"
+        onClick={post}
+        disabled={busy === `comment:${taskId}`}
+        className="tap flex min-h-[44px] items-center justify-center self-start rounded-[10px] border border-line-brand px-3.5 text-[13px] font-bold text-teal-800 hover:border-teal-brand disabled:opacity-60"
+      >
+        {busy === `comment:${taskId}` ? "Posting your note..." : "Post note"}
+      </button>
+    </div>
   );
 }
