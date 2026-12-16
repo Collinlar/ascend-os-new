@@ -8,6 +8,7 @@ import { randomUUID } from "node:crypto";
 import { currentPersonId } from "@/lib/auth/session";
 import { supabaseServer } from "@/lib/supabase";
 import { withAuthority } from "@/lib/authority/with-authority";
+import { isLayout } from "@/lib/shop/look";
 import { isAccent } from "@/lib/shop/appearance";
 
 export const dynamic = "force-dynamic";
@@ -19,6 +20,7 @@ interface Body {
   removeLogo?: boolean;
   coverBase64?: string;
   removeCover?: boolean;
+  layout?: string;
   accent?: string;
   summary?: string;
   expectedPublishedAt?: string | null;
@@ -110,6 +112,12 @@ async function handlePOST(request: NextRequest) {
     draft.cover_url = url;
   } else if (body.removeCover) draft.cover_url = null;
 
+  if (body.layout !== undefined) {
+    if (!isLayout(body.layout)) return bad("Choose a storefront layout.");
+    const { error: unavailable } = await db.from("shop_settings").select("storefront_layout").eq("business_id", body.businessId).maybeSingle();
+    if (unavailable) return bad("Layout choices need the latest Shop update.", 503);
+    draft.storefront_layout = body.layout;
+  }
   if (body.accent !== undefined) {
     if (!isAccent(body.accent)) return bad("Pick one of the colours shown.");
     draft.accent = body.accent;

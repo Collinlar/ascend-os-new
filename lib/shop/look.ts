@@ -15,7 +15,17 @@ export const ACCENTS = {
 export type AccentKey = keyof typeof ACCENTS;
 export const isAccent = (v: unknown): v is AccentKey => typeof v === "string" && v in ACCENTS;
 
+export const LAYOUTS = {
+  auto: "Automatic",
+  visual: "Large product photos",
+  services: "Services first",
+} as const;
+export type Layout = keyof typeof LAYOUTS;
+export const isLayout = (v: unknown): v is Layout =>
+  typeof v === "string" && Object.prototype.hasOwnProperty.call(LAYOUTS, v);
+
 export interface Look {
+  layout?: Layout;
   logoUrl: string | null;
   coverUrl: string | null;
   accent: AccentKey;

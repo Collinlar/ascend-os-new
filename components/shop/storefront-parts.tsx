@@ -88,7 +88,7 @@ export function Photo({
         loading="lazy"
         decoding="async"
         sizes={sizeHint}
-        className={`${rounded} h-full w-full object-cover ${className}`}
+        className={`${rounded} h-full w-full object-contain ${className}`}
       />
     );
   }

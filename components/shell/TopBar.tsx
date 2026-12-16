@@ -142,6 +142,7 @@ const TONE: Record<AttentionRow["tone"], string> = {
 
 /** What is waiting on the owner: Home's attention list, counted. */
 export function Bell() {
+  const [partial, setPartial] = useState(false);
   const [rows, setRows] = useState<AttentionRow[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [open, setOpen] = useState(false);
@@ -152,10 +153,12 @@ export function Bell() {
     try {
       const res = await fetch("/api/attention", { cache: "no-store" });
       if (!res.ok) throw new Error(String(res.status));
-      const body = (await res.json()) as { rows: AttentionRow[] };
+      const body = (await res.json()) as { rows: AttentionRow[]; partial: boolean };
+      setPartial(body.partial);
       setRows(body.rows);
       setFailed(false);
     } catch {
+      setRows(null);
       setFailed(true);
     }
   }, []);
@@ -192,9 +195,10 @@ export function Bell() {
         <div
           role="dialog"
           aria-label="Needs you"
-          className="absolute right-0 top-[calc(100%+6px)] z-50 w-[min(340px,calc(100vw-32px))] overflow-hidden rounded-panel border border-neutral-100 bg-white shadow-float"
+          className="absolute right-0 top-[calc(100%+6px)] z-50 w-[min(340px,calc(100vw-32px))] max-h-[75vh] overflow-y-auto rounded-panel border border-neutral-100 bg-white shadow-float"
         >
           <p className="px-4 pb-2 pt-3.5 font-heading text-[15px] font-bold text-ink-heading">Needs you</p>
+          {partial && rows && <p className="px-4 pb-2 text-xs text-neutral-600">Some checks are unavailable.</p>}
           {failed && rows === null ? (
             <div className="border-t border-neutral-100 px-4 py-3.5 text-sm text-neutral-600">
               We could not check just now.{" "}
@@ -205,7 +209,7 @@ export function Bell() {
           ) : rows === null ? (
             <p className="border-t border-neutral-100 px-4 py-3.5 text-sm text-neutral-600">Looking at what is waiting...</p>
           ) : rows.length === 0 ? (
-            <p className="border-t border-neutral-100 px-4 py-3.5 text-sm text-neutral-600">Nothing is waiting on you right now.</p>
+            <p className="border-t border-neutral-100 px-4 py-3.5 text-sm text-neutral-600">No items from the checks available.</p>
           ) : (
             rows.map((row) => (
               <Link
@@ -218,7 +222,7 @@ export function Bell() {
                   <Icon name={row.icon} size={16} />
                 </span>
                 <span className="flex min-w-0 flex-1 flex-col gap-px">
-                  <span className="text-[13px] font-semibold text-ink">{row.title}</span>
+                  <span className="text-[13px] font-semibold text-ink">{row.tone === "red" && "Urgent · "}{row.title}</span>
                   <span className="text-xs font-medium text-teal-dark">{row.action}</span>
                 </span>
               </Link>
@@ -283,7 +287,7 @@ export function BalanceShortcut({ businessId, compact = false }: { businessId: s
     >
       <Icon name="wallet" size={18} />
       {!compact && (
-        <span className="num text-[13.5px] font-bold text-ink">{amount ?? (state === "failed" ? "Balance unavailable" : "Balance")}</span>
+        <span className="num text-[13.5px] font-bold text-ink">{amount && "Available · "}{amount ?? (state === "failed" ? "Balance unavailable" : "Balance")}</span>
       )}
     </Link>
   );
@@ -297,7 +301,7 @@ export default function TopBar({ places, current, bell, balanceFor = null }: { p
       <span className="flex-1" />
       <PlaceSwitcher places={places} current={current} />
       {balanceFor && <BalanceShortcut key={balanceFor} businessId={balanceFor} />}
-      {bell && <Bell />}
+      {bell && <Bell key={current} />}
       <div id={ACTION_SLOT} className="flex flex-none items-center gap-2" />
     </div>
   );

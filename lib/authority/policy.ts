@@ -487,6 +487,7 @@ export const ROUTE_POLICY: Record<string, Partial<Record<Method, Policy>>> = {
 
   // ----- growth and readiness -----
   "discover/promote": { POST: member("active", { permission: ["campaigns.send"], capability: ["discover.listing"] }) },
+  "discover/visibility": { POST: member("active", { permission: ["campaigns.send"], capability: ["discover.listing", "services.bookings", "shop.storefront"] }) },
   "readiness/mot": { POST: member("active", { permission: ["reports.view"], capability: ["readiness.score"] }) },
   sharing: {
     // Sharing the business record outside it needs a fresh code (step-up).
@@ -548,7 +549,7 @@ export const PAGE_POLICY: Record<string, MemberRule> = {
   // start campaigns on a business with Discover; the overview also for an
   // owner whose business is not on Discover yet, who gets the free steps.
   "/growth/campaigns": { permission: ["campaigns.send"], capability: ["discover.listing"] },
-  "/growth/visibility": { permission: ["campaigns.send"], capability: ["discover.listing"] },
+  "/growth/visibility": { permission: ["campaigns.send"], capability: ["discover.listing", "services.bookings", "shop.storefront"] },
   "/readiness": { permission: ["reports.view"], capability: ["readiness.score"] },
   "/sharing": { permission: ["external_access.authorize"], capability: ["readiness.score"] },
   "/billing": { permission: ["business.settings"] },

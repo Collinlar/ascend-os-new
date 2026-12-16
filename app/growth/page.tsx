@@ -105,7 +105,9 @@ export default async function GrowthOverview() {
   return (
     <ModulePage
       identity={MODULES.growth}
-      tabs={canCampaign ? growthTabs("/growth") : []}
+      tabs={canCampaign ? growthTabs("/growth") : permissions.has("campaigns.send") &&
+        (workspace.capabilities.has("services.bookings") || workspace.capabilities.has("shop.storefront"))
+          ? growthTabs("/growth").filter(tab => tab.href !== "/growth/campaigns") : []}
       action={
         fresh?.eligible ? (
           <Link href="/growth/campaigns/new" className={primaryAction}>

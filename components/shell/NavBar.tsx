@@ -289,7 +289,7 @@ export default function NavBar({
           <span className="flex-1" />
           <PlaceSwitcher places={places} current={locationId} compact />
           {desktop === false && balanceFor && <BalanceShortcut key={balanceFor} businessId={balanceFor} compact />}
-          {desktop === false && <Bell />}
+          {desktop === false && <Bell key={locationId} />}
         </div>
       </header>
 

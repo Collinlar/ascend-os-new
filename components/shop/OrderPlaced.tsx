@@ -57,7 +57,7 @@ export default function OrderPlaced({
     },
     {
       title: "Handed over and paid",
-      meta: `${total !== null ? formatGHS(total) : "The total"} on the day`,
+      meta: delivering && deliveryFee === null ? `${total !== null ? formatGHS(total) : "Product subtotal"} plus agreed delivery` : `${total !== null ? formatGHS(total) : "The total"} on the day`,
       done: false,
     },
   ];

@@ -1,3 +1,5 @@
+import { fitsWindow, hoursFields } from "@/lib/services/public-hours";
+import { businessStatus } from "@/lib/authority/business-status";
 // Free slots for a service on a date. Public: a customer choosing a time
 // has no account (SRV-005). Returns only future, unbooked slots.
 
@@ -30,13 +32,13 @@ async function handleGET(request: NextRequest) {
   // gated like every other door into Services.
   const { data: item } = await db
     .from("catalogue_item")
-    .select("business_id")
+    .select("business_id, service_attributes")
     .eq("id", itemId)
     .eq("kind", "service")
     .eq("active", true)
     .maybeSingle();
 
-  if (!item) {
+  if (!item || item.service_attributes?.archived || await businessStatus(item.business_id) !== "active") {
     return NextResponse.json({ error: "That service is not available." }, { status: 404 });
   }
 
@@ -48,21 +50,22 @@ async function handleGET(request: NextRequest) {
     );
   }
 
-  // "Anybody" means every provider who has published hours. Their free
-  // times are merged, and each slot remembers who could actually take it,
-  // so the booking that follows names a real person rather than hoping.
-  let providers: string[];
-  if (membershipId === "any") {
-    const { data: rows } = await db
-      .from("staff_availability")
-      .select("membership_id")
-      .eq("business_id", item.business_id);
-    providers = Array.from(
-      new Set((rows ?? []).map((r) => r.membership_id as string))
-    );
-  } else {
-    providers = [membershipId];
+  const location = params.get("locationId") || null;
+  const day = new Date(date + "T00:00:00Z");
+  if (!Number.isFinite(day.getTime()) || day.toISOString().slice(0, 10) !== date)
+    return NextResponse.json({ error: "Choose a valid day." }, { status: 422 });
+  if (location) {
+    const { data } = await db.from("location").select("id").eq("business_id", item.business_id)
+      .eq("active", true).eq("id", location).maybeSingle();
+    if (!data) return NextResponse.json({ error: "Choose an available location." }, { status: 422 });
   }
+  const attrs = item.service_attributes ?? {};
+  const { data: windows, error } = await db.from("staff_availability").select(hoursFields)
+    .eq("business_id", item.business_id).eq("member.status", "active").eq("day_of_week", day.getUTCDay());
+  if (error) return NextResponse.json({ error: "Could not load the schedule." }, { status: 502 });
+  const providers = Array.from(new Set((windows ?? []).map(w => w.membership_id as string)))
+    .filter(id => (membershipId === "any" || membershipId === id) &&
+      (!attrs.provider_ids?.length || attrs.provider_ids.includes(id)));
 
   if (providers.length === 0) return NextResponse.json({ slots: [] });
 
@@ -89,8 +92,11 @@ async function handleGET(request: NextRequest) {
   const merged = new Map<string, { start: string; end: string; membershipIds: string[] }>();
   for (const result of results) {
     for (const slot of result.slots) {
+      if (!windows?.some(w => w.membership_id === result.id && fitsWindow(w, location, slot.slot_start, attrs))) continue;
       const existing = merged.get(slot.slot_start);
-      if (existing) existing.membershipIds.push(result.id);
+      if (existing) {
+        if (!existing.membershipIds.includes(result.id)) existing.membershipIds.push(result.id);
+      }
       else
         merged.set(slot.slot_start, {
           start: slot.slot_start,

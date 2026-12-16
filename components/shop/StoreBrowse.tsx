@@ -1,21 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { formatShelfGHS } from "@/lib/money";
 import { Photo, type StorefrontProduct } from "./storefront-parts";
 import ReportProblem from "@/components/risk/ReportProblem";
 import { DEFAULT_SETTINGS, fulfilmentFacts, promoLive, type ShopSettings } from "@/lib/shop/settings";
 import { ACCENTS, DEFAULT_LOOK, type Look } from "@/lib/shop/look";
-
-// The store front page, on the v3 Discover design's shop front: a banner,
-// who this shop is and what it sells, and beside it who you are buying
-// from. Every line in the side column is a fact Ascend holds; the design's
-// ratings, labels and opening hours wait until they are real.
-//
-// A customer arrives from a WhatsApp link knowing only the name they were
-// sent. The hero has to answer "whose shop is this and can I trust it"
-// before the grid answers "what do they have", because a stranger who
-// cannot place the shop does not scroll.
 
 export default function StoreBrowse({
   slug,
@@ -33,8 +23,6 @@ export default function StoreBrowse({
   promoLink = null,
   services = [],
   serviceCount = 0,
-  category: categoryProp,
-  onCategory,
   look = DEFAULT_LOOK,
   collections = [],
 }: {
@@ -53,23 +41,18 @@ export default function StoreBrowse({
   promoLink?: { kind: "product" | "service"; id: string } | null;
   services?: Array<{ id: string; name: string; price: number; minutes: number | null; deposit: number | null }>;
   serviceCount?: number;
-  /** The aisle, when the storefront holds it (round 4, S1). */
-  category?: string | null;
-  onCategory?: (c: string | null) => void;
   /** The published look and collections (0209). */
   look?: Look;
   collections?: Array<{ id: string; name: string; featured: boolean; itemIds: string[] }>;
 }) {
-  const tint = look.accent !== "teal" ? (ACCENTS[look.accent] ?? ACCENTS.teal).tint : null;
+  const accent = ACCENTS[look.accent] ?? ACCENTS.teal;
   const [collectionId, setCollectionId] = useState<string | null>(null);
   const picked = collections.find((c) => c.id === collectionId) ?? null;
-  const featured = collections.find((c) => c.featured) ?? null;
+  const retail = products.length > 0;
   const facts = fulfilmentFacts(settings, places.length > 1 ? places.map((p) => p.name) : []);
   const promoProduct = promoLink?.kind === "product" ? products.find((p) => p.id === promoLink.id) ?? null : null;
   const [query, setQuery] = useState("");
-  const [ownCategory, setOwnCategory] = useState<string | null>(null);
-  const category = categoryProp !== undefined ? categoryProp : ownCategory;
-  const setCategory = (c: string | null) => (onCategory ? onCategory(c) : setOwnCategory(c));
+  const [category, setCategory] = useState<string | null>(null);
   // Search filters (round 2, R4): sort, a price ceiling, in stock.
   const [sort, setSort] = useState<"popular" | "low" | "high" | "new">("popular");
   const [maxPrice, setMaxPrice] = useState<number | null>(null);
@@ -118,214 +101,132 @@ export default function StoreBrowse({
     if (sort === "low") sorted.sort((a, b) => priceOf(a) - priceOf(b));
     else if (sort === "high") sorted.sort((a, b) => priceOf(b) - priceOf(a));
     else if (sort === "new") sorted.sort((a, b) => (b.added ?? "").localeCompare(a.added ?? ""));
-    else sorted.sort((a, b) => (b.sold ?? 0) - (a.sold ?? 0));
+    // Products arrive in popularity order, without sales volumes.
     // Sold out last, whatever the order.
     return sorted.sort((a, b) => Number(a.left === 0) - Number(b.left === 0));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [products, query, category, sort, maxPrice, inStock, picked]);
 
-  const pictured = products.filter((p) => p.image).slice(0, 5);
+  const [limit, setLimit] = useState(40);
+  useEffect(() => setLimit(40), [query, category, sort, maxPrice, inStock, picked]);
 
   const since = memberSince
     ? new Date(memberSince).toLocaleDateString("en-GH", { month: "long", year: "numeric" })
     : null;
 
-  return (
-    <div className="mx-auto max-w-[1280px] px-4 pb-28 pt-5 sm:px-8 sm:pb-16">
-      {/* The banner: the shop's own shelf. A shop's pictures are its
-          products, so they are shown whole, side by side, rather than one
-          packshot blown up and cropped into a shop front it is not. */}
-      {look.coverUrl ? (
-        // The Shop's own cover picture, chosen and published by the owner (0209).
-        <div className="h-[150px] overflow-hidden rounded-[28px] bg-neutral-100 sm:h-[260px]">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={look.coverUrl} alt={businessName} className="h-full w-full object-cover" />
-        </div>
-      ) : (
-      <div className="flex h-[150px] items-stretch gap-3 overflow-hidden rounded-[28px] bg-teal-50 p-4 sm:h-[240px] sm:gap-4 sm:p-6" style={tint ? { background: tint } : undefined}>
-        {pictured.length > 0 ? (
-          pictured.map((p, i) => (
-            <button
-              key={p.id}
-              type="button"
-              onClick={() => onOpen(p)}
-              aria-label={`Open ${p.name}`}
-              className={`tap aspect-square h-full flex-none overflow-hidden rounded-[18px] bg-white p-2 ${i >= 3 ? "hidden sm:block" : ""}`}
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={p.image as string} alt="" loading="lazy" className="h-full w-full object-contain" />
-            </button>
-          ))
-        ) : (
-          // @contrast-ignore a decorative initial standing in for a banner picture, hidden from screen readers
-          <span aria-hidden className="flex flex-1 items-center justify-center font-heading text-[48px] font-extrabold text-teal-700/40">
-            {businessName.slice(0, 1)}
-          </span>
-        )}
+  function reset() {
+    setQuery("");
+    setCategory(null);
+    setCollectionId(null);
+    setMaxPrice(null);
+    setInStock(false);
+    setSort("popular");
+  }
+
+  const servicesFirst = bookable && (!retail || look.layout === "services");
+  const bookingSection = services.length > 0 && (
+    <section id="services" className="mt-9 scroll-mt-24">
+      <h2 className="font-heading text-[20px] font-extrabold text-ink-heading">Book with us</h2>
+      <p className="mt-1 text-[14px] text-neutral-600">Pick a time on the booking page.</p>
+      <div className="mt-3 flex flex-col rounded-[20px] border border-neutral-100">
+        {services.map((sv) => (
+          <a key={sv.id} href={`/b/${slug}?service=${sv.id}`} className="tap flex items-center gap-3 border-b border-neutral-100 px-4 py-3 last:border-b-0 hover:bg-teal-50">
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="truncate text-[14.5px] font-bold text-ink">{sv.name}</span>
+              <span className="text-[12.5px] text-neutral-600">
+                {[
+                  sv.minutes ? (sv.minutes >= 60 ? `${Math.round((sv.minutes / 60) * 10) / 10} hour${sv.minutes === 60 ? "" : "s"}` : `${sv.minutes} minutes`) : null,
+                  sv.deposit ? `deposit ${formatShelfGHS(sv.deposit)} secures your slot` : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ") || "Book a time"}
+              </span>
+            </span>
+            <span className="num flex-none text-[14px] font-extrabold text-ink">{formatShelfGHS(sv.price)}</span>
+            <span className="flex-none rounded-full bg-teal-50 px-3 py-1.5 text-[13px] font-bold text-teal-800">Book</span>
+          </a>
+        ))}
       </div>
+      {serviceCount > services.length && <a className="tap inline-flex items-center font-bold" href={`/b/${slug}`}>View all {serviceCount} services →</a>}
+    </section>
+  );
+
+  const cover = look.coverUrl ?? products.find((p) => p.image)?.image;
+  return (
+    <main className="mx-auto max-w-[1280px] px-4 pb-10 pt-4 sm:px-8">
+      <section className="flex overflow-hidden rounded-[22px]" style={{ background: accent.tint }}>
+        <div className="min-w-0 flex-1 self-center p-4 sm:p-8">
+          <h1 className="break-words font-heading text-2xl font-extrabold leading-tight tracking-tight sm:text-4xl" style={{ color: accent.hex }}>{businessName}</h1>
+          {look.summary && <p className="mt-2 line-clamp-3 text-sm text-ink sm:text-base">{look.summary}</p>}
+          <a href={servicesFirst ? "#services" : "#products"} style={{ background: accent.hex }}
+            className="mt-3 inline-flex min-h-[44px] items-center rounded-full bg-teal px-5 text-sm font-bold text-white">
+            {servicesFirst ? "Book a service" : "Shop now"} →
+          </a>
+        </div>
+        {cover && (
+          <div className="relative w-2/5 sm:w-1/2">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={cover} alt="" className={`absolute inset-0 h-full w-full ${look.coverUrl ? "object-cover" : "object-contain p-3"}`} />
+          </div>
+        )}
+      </section>
+      <nav aria-label="Explore" className="flex gap-5 overflow-x-auto whitespace-nowrap text-sm font-semibold lg:hidden">
+        {bookable && retail && <a className="py-3.5" href="#services">Services</a>}
+        <a className="py-3.5" href="#about">About</a>
+        {retail && <a className="py-3.5" href={`/s/${slug}/track`}>Track order</a>}
+      </nav>
+      {promoLive(settings) && (
+        // @contrast-ignore white on the deep navy ground (#0F172A), 17:1
+        <div className="mt-4 flex flex-col gap-1.5 rounded-[22px] bg-navy-deep px-5 py-5 text-white sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+          <span className="flex min-w-0 flex-col gap-1">
+            <span className="text-lg font-extrabold">{settings.promo.headline}</span>
+            {settings.promo.body && <span className="text-sm leading-snug">{settings.promo.body}</span>}
+          </span>
+          {promoLink?.kind === "service" && (
+            <a href={`/b/${slug}?service=${promoLink.id}`} className="tap mt-2 inline-flex min-h-[44px] flex-none items-center self-start rounded-full bg-white px-5 text-[14px] font-bold text-ink sm:mt-0 sm:self-auto">
+              Book now
+            </a>
+          )}
+          {promoProduct && (
+            <button type="button" onClick={() => onOpen(promoProduct)} className="tap mt-2 inline-flex min-h-[44px] flex-none items-center self-start rounded-full bg-white px-5 text-[14px] font-bold text-ink sm:mt-0 sm:self-auto">
+              See it
+            </button>
+          )}
+        </div>
       )}
 
-      <div className="mt-6 grid items-start gap-7 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <div className="min-w-0">
-          <h1 className="font-heading text-[30px] font-extrabold leading-[1.1] text-ink-heading sm:text-[34px]">{businessName}</h1>
-          <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[15px] text-neutral-600">
-            {verified && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-teal-100 px-2.5 py-0.5 text-[12.5px] font-bold text-teal-800">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                  <path d="M9 12l2 2 4-4" />
-                </svg>
-                Verified business
-              </span>
+      {servicesFirst && bookingSection}
+      {retail && (
+        <section id="products" className="scroll-mt-24 pt-3 lg:pt-6">
+          <div className="flex flex-wrap items-center gap-2">
+            <input type="search" aria-label="Search products" placeholder="Search products, categories or sizes"
+              className="h-12 min-w-0 basis-full sm:basis-60 grow rounded-full border border-neutral-200 bg-surface px-4 text-base text-ink"
+              value={query} onChange={(e) => setQuery(e.target.value)} />
+            {collections.length > 0 && (
+              <select aria-label="Collection" className="h-12 max-w-full sm:max-w-[45%] rounded-full border border-line bg-white px-3 text-sm font-semibold"
+                value={collectionId ?? ""} onChange={(e) => { reset(); setCollectionId(e.target.value || null); }}>
+                <option value="">All collections</option>
+                {collections.map((c) => <option key={c.id} value={c.id}>{c.featured ? "★ " : ""}{c.name}</option>)}
+              </select>
             )}
-            <span>
-              {[
-                places.length > 1 ? places.map((pl) => pl.name).join(" and ") : city,
-                categories.slice(0, 3).join(", "),
-                products.length > 0 ? `${products.length} ${products.length === 1 ? "item" : "items"}` : null,
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-            </span>
-          </p>
-          {look.summary && <p className="mt-2 max-w-xl text-[16px] font-semibold leading-relaxed text-ink">{look.summary}</p>}
-          <p className="mt-1.5 max-w-xl text-[15px] leading-relaxed text-neutral-700">
-            {products.length > 0
-              ? `Pick what you need and order in a minute. The shop confirms on WhatsApp, and you ${
-                  facts.pickup && facts.delivery ? "collect it or have it brought to you" : facts.delivery ? "have it brought to you" : "collect it"
-                }.`
-              : "This shop is open. Nothing is listed on the page just yet."}
-          </p>
-
-          {/* How it reaches you, said before anything is in the basket (R3). */}
-          {settings.saved && (facts.pickup || facts.delivery) && (
-            <div className="mt-4 grid gap-2.5 sm:grid-cols-2">
-              {facts.pickup && <WayToGet title={facts.pickup.title} detail={facts.pickup.detail} />}
-              {facts.delivery && <WayToGet title={facts.delivery.title} detail={facts.delivery.detail} />}
+          </div>
+          {categories.length > 8 || (products.length > 80 && categories.length > 1) ? (
+            <select aria-label="Category" className="mt-3 h-11 max-w-full rounded-full border border-line bg-white px-3 text-sm"
+              value={category ?? ""} onChange={(e) => setCategory(e.target.value || null)}>
+              <option value="">All categories</option>
+              {categories.map((c) => <option key={c}>{c}</option>)}
+            </select>
+          ) : categories.length > 1 && (
+            <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
+              <Chip label="All" active={!category} onClick={() => setCategory(null)} />
+              {categories.map((c) => <Chip key={c} label={c} active={category === c} onClick={() => setCategory(category === c ? null : c)} />)}
             </div>
           )}
-
-          {/* The shop's one promotion (decision 5). */}
-          {promoLive(settings) && (
-            // @contrast-ignore white on the deep navy ground (#0F172A), 17:1
-            <div className="mt-4 flex flex-col gap-1.5 rounded-[22px] bg-navy-deep px-5 py-5 text-white sm:flex-row sm:items-center sm:justify-between sm:gap-6">
-              <span className="flex min-w-0 flex-col gap-1">
-                <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-teal-mint-bright">{settings.promo.headline}</span>
-                {settings.promo.body && <span className="font-heading text-[17px] font-bold leading-snug">{settings.promo.body}</span>}
-              </span>
-              {promoLink?.kind === "service" && (
-                <a href={`/b/${slug}`} className="tap mt-2 inline-flex min-h-[44px] flex-none items-center self-start rounded-full bg-white px-5 text-[14px] font-bold text-ink sm:mt-0 sm:self-auto">
-                  Book now
-                </a>
-              )}
-              {promoProduct && (
-                <button type="button" onClick={() => onOpen(promoProduct)} className="tap mt-2 inline-flex min-h-[44px] flex-none items-center self-start rounded-full bg-white px-5 text-[14px] font-bold text-ink sm:mt-0 sm:self-auto">
-                  See it
-                </button>
-              )}
-            </div>
-          )}
-
-          {/* The featured collection, picked by the owner (0209). */}
-          {featured && !collectionId && !query.trim() && (
-            <section className="mt-6" aria-labelledby="featured-collection">
-              <span className="flex items-baseline justify-between gap-3">
-                <h2 id="featured-collection" className="font-heading text-[20px] font-extrabold text-ink-heading">{featured.name}</h2>
-                {featured.itemIds.length > 4 && (
-                  <button type="button" onClick={() => setCollectionId(featured.id)} className="tap min-h-[44px] text-[14px] font-semibold text-teal-700">
-                    See all {featured.itemIds.length}
-                  </button>
-                )}
-              </span>
-              <div className="mt-3 grid grid-cols-2 gap-3.5 md:grid-cols-4 lg:gap-5">
-                {featured.itemIds
-                  .map((id) => products.find((p) => p.id === id))
-                  .filter((p): p is StorefrontProduct => Boolean(p))
-                  .slice(0, 4)
-                  .map((p) => (
-                    <Tile key={p.id} product={p} inBasket={basket[p.id] ?? 0} onOpen={() => onOpen(p)} onAdd={() => onAdd(p)} />
-                  ))}
-              </div>
-            </section>
-          )}
-
-          {products.length > 0 && (
-            <>
-              {collections.length > 0 && (
-                <div className="-mx-4 mt-5 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0 [&::-webkit-scrollbar]:hidden" aria-label="Collections">
-                  <Chip label="All products" active={collectionId === null} onClick={() => setCollectionId(null)} />
-                  {collections.map((c) => (
-                    <Chip key={c.id} label={c.name} active={collectionId === c.id} onClick={() => setCollectionId(collectionId === c.id ? null : c.id)} />
-                  ))}
-                </div>
-              )}
-
-              {/* Search earns its place once there is more here than fits on
-                  one screen of a phone. Below that it is a box in the way. */}
-              {products.length > 6 && (
-                <label className="mt-5 flex h-12 items-center gap-2.5 rounded-full border-[1.5px] border-neutral-200 px-4 text-neutral-500 focus-within:border-teal">
-                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden>
-                    <circle cx="7" cy="7" r="5" stroke="currentColor" strokeWidth="1.6" />
-                    <line x1="11" y1="11" x2="14.5" y2="14.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-                  </svg>
-                  <input
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                    aria-label={`Search ${businessName}`}
-                    placeholder="What do you need?"
-                    className="min-w-0 flex-1 bg-transparent text-[16px] text-ink placeholder:text-neutral-500 focus:outline-none"
-                  />
-                </label>
-              )}
-
-              {(categories.length > 1 || bookable) && (
-                <div className="-mx-4 mt-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0 [&::-webkit-scrollbar]:hidden">
-                  {categories.length > 1 && <Chip label="Everything" active={category === null} onClick={() => setCategory(null)} />}
-                  {categories.length > 1 &&
-                    categories.map((c) => <Chip key={c} label={c} active={category === c} onClick={() => setCategory(category === c ? null : c)} />)}
-                  {/* Services are booked on their own page, with a time. */}
-                  {bookable && (
-                    <a
-                      href={`/b/${slug}`}
-                      className="tap flex flex-none items-center gap-1.5 whitespace-nowrap rounded-full border-[1.5px] border-teal-200 bg-teal-50 px-4 text-[14px] font-semibold text-teal-800"
-                    >
-                      Book a service
-                    </a>
-                  )}
-                </div>
-              )}
-
-              {/* On a laptop, the aisles as tiles with how much is in each
-                  (round 4, S1). */}
-              {category === null && !query.trim() && !filtering && categories.length > 1 && (
-                <div className="mt-5 hidden gap-3 lg:grid lg:grid-cols-4">
-                  {categories.slice(0, bookable ? 3 : 4).map((c) => (
-                    <button
-                      key={c}
-                      type="button"
-                      onClick={() => setCategory(c)}
-                      className="tap flex flex-col items-start gap-1 rounded-[18px] border border-neutral-100 bg-teal-50 px-4 py-4 text-left hover:border-teal-brand"
-                    >
-                      <span className="font-heading text-[16px] font-bold text-ink-heading">{c}</span>
-                      <span className="text-[13px] text-neutral-600">
-                        {products.filter((p) => p.category === c).length} product{products.filter((p) => p.category === c).length === 1 ? "" : "s"}
-                      </span>
-                    </button>
-                  ))}
-                  {bookable && (
-                    <a href={`/b/${slug}`} className="tap flex flex-col items-start gap-1 rounded-[18px] border border-neutral-100 bg-gold-light px-4 py-4 hover:border-teal-brand">
-                      <span className="font-heading text-[16px] font-bold text-ink-heading">Book a service</span>
-                      <span className="text-[13px] text-neutral-600">
-                        {serviceCount} service{serviceCount === 1 ? "" : "s"}
-                        {places.length > 1 ? `, ${places.length} locations` : ""}
-                      </span>
-                    </a>
-                  )}
-                </div>
-              )}
-
-              {products.length > 3 && (
-                <div className="-mx-4 mt-3 flex items-center gap-2 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0 [&::-webkit-scrollbar]:hidden">
+          <div className="relative my-3 flex items-center justify-between gap-2">
+            <h2 aria-live="polite" className="font-heading text-lg font-bold">{picked?.name ?? "Shop products"} <span className="text-sm text-neutral-600">({shown.length})</span></h2>
+            <details className="flex-none">
+              <summary className="cursor-pointer py-3 text-sm font-bold">Sort &amp; filter{filtering ? " •" : ""}</summary>
+              <div className="absolute right-0 z-20 flex w-full max-w-xs flex-wrap gap-2 rounded-panel border border-line bg-white p-3 shadow-card">
                   <label className="flex h-11 flex-none items-center gap-1.5 rounded-full border-[1.5px] border-neutral-200 bg-white pl-4 pr-2 text-[14px] font-semibold text-ink">
                     <span className="text-neutral-600">Sort</span>
                     <select
@@ -341,124 +242,41 @@ export default function StoreBrowse({
                     </select>
                   </label>
                   {ceilings.map((c) => (
-                    <Chip key={c} label={`Under GHS ${c}`} active={maxPrice === c} onClick={() => setMaxPrice(maxPrice === c ? null : c)} />
+                    <Chip key={c} label={`Up to GHS ${c}`} active={maxPrice === c} onClick={() => setMaxPrice(maxPrice === c ? null : c)} />
                   ))}
                   {counted && <Chip label="In stock" active={inStock} onClick={() => setInStock(!inStock)} />}
-                  {filtering && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSort("popular");
-                        setMaxPrice(null);
-                        setInStock(false);
-                      }}
-                      className="tap flex h-11 flex-none items-center px-2 text-[14px] font-semibold text-teal-700"
-                    >
-                      Clear
-                    </button>
-                  )}
-                </div>
-              )}
 
-              <h2 id="shop-all" className="mt-7 scroll-mt-20 font-heading text-[20px] font-extrabold text-ink-heading">
-                {picked && !category && !query.trim() && !filtering ? picked.name : category ?? (query.trim() || filtering ? `${shown.length} ${shown.length === 1 ? "result" : "results"}${query.trim() ? ` for "${query.trim()}"` : ""}` : "Everything we sell")}
-              </h2>
-
-              {shown.length === 0 ? (
-                <p className="py-14 text-center text-neutral-600">
-                  Nothing here matches {query ? `"${query}"` : "that"}. Try another word.
-                </p>
-              ) : (
-                <div className="mt-4 grid grid-cols-2 gap-3.5 md:grid-cols-3 xl:grid-cols-4 lg:gap-5">
-                  {shown.map((p) => (
-                    <Tile key={p.id} product={p} inBasket={basket[p.id] ?? 0} onOpen={() => onOpen(p)} onAdd={() => onAdd(p)} />
-                  ))}
-                </div>
-              )}
-            </>
-          )}
-
-          {/* Services are booked with a time on the booking page (R4). */}
-          {services.length > 0 && (
-            <section className="mt-9">
-              <h2 className="font-heading text-[20px] font-extrabold text-ink-heading">Book with us</h2>
-              <p className="mt-1 text-[14px] text-neutral-600">Pick a time on the booking page.</p>
-              <div className="mt-3 flex flex-col rounded-[20px] border border-neutral-100">
-                {services.map((sv) => (
-                  <a key={sv.id} href={`/b/${slug}`} className="tap flex items-center gap-3 border-b border-neutral-100 px-4 py-3 last:border-b-0 hover:bg-teal-50">
-                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                      <span className="truncate text-[14.5px] font-bold text-ink">{sv.name}</span>
-                      <span className="text-[12.5px] text-neutral-600">
-                        {[
-                          sv.minutes ? (sv.minutes >= 60 ? `${Math.round((sv.minutes / 60) * 10) / 10} hour${sv.minutes === 60 ? "" : "s"}` : `${sv.minutes} minutes`) : null,
-                          sv.deposit ? `deposit ${formatShelfGHS(sv.deposit)} secures your slot` : null,
-                        ]
-                          .filter(Boolean)
-                          .join(" · ") || "Book a time"}
-                      </span>
-                    </span>
-                    <span className="num flex-none text-[14px] font-extrabold text-ink">{formatShelfGHS(sv.price)}</span>
-                    <span className="flex-none rounded-full bg-teal-50 px-3 py-1.5 text-[13px] font-bold text-teal-800">Book</span>
-                  </a>
-                ))}
+                <button className="tap text-sm font-semibold" onClick={reset}>Clear all</button>
               </div>
-            </section>
-          )}
-
-          {/* Why a stranger can trust this page: only what Ascend holds (R4). */}
-          <div className="mt-9 grid grid-cols-2 gap-2.5 lg:grid-cols-4">
-            {verified && <Trust title="Verified business" detail="Checked by Ascend" />}
-            <Trust title="Confirmed on WhatsApp" detail="Nothing moves until the shop confirms" />
-            {settings.saved && facts.returns && <Trust title={settings.returnsDays ? `${settings.returnsDays}-day returns` : "Returns"} detail={settings.returnsNote || facts.returns} />}
-            {settings.contactLine ? <Trust title="Real people" detail={settings.contactLine} /> : <Trust title="Pay on the day" detail="When you collect it or it reaches you" />}
+            </details>
           </div>
-        </div>
-
-        {/* Who you are buying from. A stranger who arrived from a forwarded
-            link decides here whether to trust the shop. */}
-        <aside className="flex flex-col gap-3.5">
-          <div className="rounded-[20px] border border-neutral-100">
-            <p className="px-4 pb-1.5 pt-3.5 font-heading text-[16px] font-bold text-ink-heading">Who you are buying from</p>
-            <Fact k="Business" v={businessName} />
-            {verified && <Fact k="Checked by Ascend" v="Who runs this business has been verified" />}
-            {city && <Fact k="Where" v={`${city}, Ghana`} />}
-            {since && <Fact k="On Ascend since" v={since} />}
-            <Fact k="Your order" v="Confirmed by the shop on WhatsApp" />
-            {settings.saved ? (
-              <>
-                {facts.pickup && <Fact k={facts.pickup.title} v={facts.pickup.detail} />}
-                {facts.delivery && <Fact k={facts.delivery.title} v={[facts.delivery.detail, settings.deliveryNote].filter(Boolean).join(". ")} />}
-                {facts.returns && <Fact k="Returns" v={facts.returns} />}
-                {settings.contactLine && <Fact k="Reach them" v={settings.contactLine} />}
-              </>
-            ) : (
-              <Fact k="Getting it" v="Collect it, or the shop brings it to you" />
-            )}
-          </div>
-          {places.length > 1 && (
-            <div className="rounded-[20px] border border-neutral-100">
-              <p className="px-4 pb-1.5 pt-3.5 font-heading text-[16px] font-bold text-ink-heading">Their shops</p>
-              {places.map((pl, i) => (
-                <Fact key={i} k={pl.name} v={pl.city ?? ""} />
+          {shown.length ? (
+            <div className={`grid grid-cols-2 gap-x-3 gap-y-6 md:gap-x-5 ${look.layout === "visual" ? "lg:grid-cols-3" : "sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5"}`}>
+              {shown.slice(0, limit).map((product) => (
+                <Tile key={product.id} product={product} slug={slug} inBasket={basket[product.id] ?? 0}
+                  onOpen={() => onOpen(product)} onAdd={() => onAdd(product)} />
               ))}
             </div>
+          ) : (
+            <div className="py-8 text-center">No matching products. <button className="tap font-bold underline" onClick={reset}>Clear search and filters</button></div>
           )}
-          <p className="text-[12.5px] leading-relaxed text-neutral-600">
-            The shop sets its prices and handles delivery, returns and support. Ascend runs the page and keeps it safe.
-          </p>
-          <ReportProblem source="shop" slug={slug} businessName={businessName} />
-        </aside>
-      </div>
-    </div>
-  );
-}
-
-function Fact({ k, v }: { k: string; v: string }) {
-  return (
-    <div className="flex flex-col gap-0.5 border-t border-neutral-100 px-4 py-2.5">
-      <span className="text-[12.5px] text-neutral-600">{k}</span>
-      <span className="text-[14px] font-semibold text-ink">{v}</span>
-    </div>
+          {shown.length > limit && (
+            <button className="tap mx-auto mt-6 block rounded-full border border-line px-5 font-bold"
+              onClick={() => setLimit(limit + 40)}>Show more products ({shown.length - limit} left)</button>
+          )}
+        </section>
+      )}
+      {!servicesFirst && bookingSection}
+      <section id="about" className="mt-10 scroll-mt-24 rounded-panel p-5" style={{ background: accent.tint }}>
+        <h2 className="font-heading text-lg font-bold">About {businessName}</h2>
+        <p className="mb-2 text-sm">{[city, since && `On Ascend since ${since}`, verified && "Verified by AscendSME"].filter(Boolean).join(" · ")}</p>
+        {look.summary && <p className="mb-3 text-sm">{look.summary}</p>}
+        {retail && <div className="mb-3 flex flex-wrap gap-4 text-sm">
+          {[facts.pickup, facts.delivery].map((fact) => fact && <p key={fact.title}><strong>{fact.title}</strong><br />{fact.detail}</p>)}
+        </div>}
+        <ReportProblem source="shop" slug={slug} businessName={businessName} />
+      </section>
+    </main>
   );
 }
 
@@ -475,9 +293,10 @@ function Chip({
     <button
       type="button"
       onClick={onClick}
+      style={active ? { background: "var(--brand)" } : undefined}
       aria-pressed={active}
       className={`tap flex flex-none items-center whitespace-nowrap rounded-full border-[1.5px] px-4 text-[14px] font-semibold ${
-        active ? "border-teal bg-teal text-white" : "border-neutral-200 bg-white text-ink"
+        active ? "border-transparent bg-teal text-white" : "border-neutral-200 bg-white text-ink"
       }`}
     >
       {label}
@@ -487,11 +306,13 @@ function Chip({
 
 function Tile({
   product,
+  slug,
   inBasket,
   onOpen,
   onAdd,
 }: {
   product: StorefrontProduct;
+  slug: string;
   inBasket: number;
   onOpen: () => void;
   onAdd: () => void;
@@ -499,7 +320,7 @@ function Tile({
   const soldOut = product.left === 0;
   const full = product.left !== undefined && inBasket >= product.left;
   return (
-    <div className="relative">
+    <div className="relative flex min-w-0 flex-col">
       <div className="relative aspect-square w-full overflow-hidden rounded-[18px]">
         <Photo product={product} sizeHint="(min-width: 1024px) 240px, (min-width: 768px) 30vw, 45vw" />
         {!soldOut && product.bestseller && (
@@ -508,74 +329,23 @@ function Tile({
         {soldOut && (
           <span className="absolute left-2 top-2 z-10 rounded-full bg-white/95 px-2.5 py-1 text-[12px] font-bold text-danger-ink">Sold out</span>
         )}
-
-        {/* Adding is one tap from the grid. Opening the product is for
-            somebody who wants to read before they commit, which is a
-            different customer to the one restocking a weekly shop. It sits
-            above the stretched open target so the two never fight. */}
-        {!soldOut && (
-        <button
-          type="button"
-          onClick={onAdd}
-          disabled={full}
-          aria-label={full ? `All the ${product.name} left are in your basket` : `Add ${product.name} to your basket`}
-          className={`tap absolute bottom-2 right-2 z-10 flex h-11 w-11 items-center justify-center rounded-control shadow-card ${
-            inBasket > 0 ? "bg-teal text-white" : "bg-white/95 text-teal-dark"
-          }`}
-        >
-          {inBasket > 0 ? (
-            <span className="num text-sm font-extrabold">{inBasket}</span>
-          ) : (
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden>
-              <path
-                d="M12 5v14M5 12h14"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-              />
-            </svg>
-          )}
-        </button>
-        )}
       </div>
-
-      <button
-        type="button"
-        onClick={onOpen}
-        className="mt-2 block w-full text-left"
-      >
-        {/* Stretched over the whole tile, so the photo opens the product
-            without needing a second control that says the same thing. */}
-        <span aria-hidden className="absolute inset-0" />
-        <span className="block text-[14.5px] font-semibold leading-snug text-ink">
-          {product.name}
-        </span>
-        <span className="num mt-0.5 block font-heading text-[16px] font-extrabold text-ink-heading">
-          {product.sizes?.length ? "from " : ""}
-          {formatShelfGHS(product.sizes?.length ? Math.min(...product.sizes.map((z) => z.price)) : product.price)}
-        </span>
-        {product.left !== undefined && product.left > 0 && product.left <= 5 && (
-          <span className="mt-0.5 block text-[12.5px] font-semibold text-gold-700">Only {product.left} left</span>
-        )}
+      <h3 className="mt-3 break-words text-sm font-semibold leading-5 sm:text-base">
+        <a className="after:absolute after:inset-0" href={`/s/${slug}?product=${product.id}`}
+          onClick={(e) => {
+            if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+            e.preventDefault();
+            onOpen();
+          }}><span className="line-clamp-2">{product.name}</span></a>
+      </h3>
+      <p className="mt-auto pt-2 text-base font-extrabold">
+        {product.sizes?.length ? `From ${formatShelfGHS(Math.min(...product.sizes.map((s) => s.price)))}` : formatShelfGHS(product.price)}
+      </p>
+      <button type="button" onClick={onAdd} disabled={full || soldOut}
+        aria-label={`${product.sizes?.length ? "Choose options for" : "Add to basket"} ${product.name}`}
+        className="relative mt-2 min-h-[44px] rounded-full bg-[color:var(--brand)] px-2 text-sm font-bold text-white disabled:bg-neutral-600">
+        {soldOut ? "Sold out" : full ? "All in basket" : product.sizes?.length ? "Choose options" : inBasket ? `Add another · ${inBasket} in basket` : "+ Add to basket"}
       </button>
-    </div>
-  );
-}
-
-function WayToGet({ title, detail }: { title: string; detail: string }) {
-  return (
-    <div className="flex flex-col gap-0.5 rounded-[16px] border border-neutral-100 bg-teal-50 px-4 py-3">
-      <span className="text-[14px] font-bold text-teal-800">{title}</span>
-      <span className="text-[13px] text-neutral-700">{detail}</span>
-    </div>
-  );
-}
-
-function Trust({ title, detail }: { title: string; detail: string }) {
-  return (
-    <div className="flex flex-col gap-0.5 rounded-[16px] bg-neutral-50 px-3.5 py-3">
-      <span className="text-[13.5px] font-bold text-ink">{title}</span>
-      <span className="text-[12.5px] leading-snug text-neutral-600">{detail}</span>
     </div>
   );
 }

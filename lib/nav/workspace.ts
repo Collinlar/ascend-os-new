@@ -166,7 +166,7 @@ const DESTINATIONS: Array<NavItem & { requires: string | string[] }> = [
   },
   // Growth (Growth spec v1.0, 4.1): the destination is Growth. It sits with
   // Sell rather than alone under a "Grow" heading that would repeat it.
-  { href: "/growth", label: "Growth", short: "Growth", icon: "target", group: "sell", rank: 13, requires: "discover.listing" },
+  { href: "/growth", label: "Growth", short: "Growth", icon: "target", group: "sell", rank: 13, requires: ["discover.listing", "services.bookings", "shop.storefront"] },
   {
     href: "/readiness",
     label: "Investment readiness",

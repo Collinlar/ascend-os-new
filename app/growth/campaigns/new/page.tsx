@@ -28,6 +28,14 @@ export default async function CreateCampaignPage({ searchParams }: { searchParam
       </ModulePage>
     );
   }
+  if (process.env.DISCOVER_PAID_ENABLED !== "true") {
+    return (
+      <ModulePage identity={MODULES.growth} title="Campaigns">
+        <EmptyState title="New paid placements are on hold" detail="We’re checking audience reach. Eligible listings can still appear on Discover for free."
+          action={<Link href="/growth/visibility" className="font-semibold text-teal-800">Review visibility</Link>} />
+      </ModulePage>
+    );
+  }
   const note = growthNote(searchParams.from, searchParams.why);
   const db = supabaseServer();
   const authority = await resolveAuthority(workspace.personId, workspace.businessId).catch(() => null);

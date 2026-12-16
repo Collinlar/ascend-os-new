@@ -14,9 +14,10 @@ export type RouteKey = "new" | "existing";
 
 /** Why a route is not available, carried to the other route's page when
  *  Growth goes straight there. Keys only, never anything about a person. */
-export type Why = "no_shop" | "nothing_listed" | "cannot_send" | "no_consent";
+export type Why = "no_shop" | "nothing_listed" | "cannot_send" | "no_consent" | "pilot";
 
 export const WHY: Record<Why, string> = {
+  pilot: "New paid placements are on hold while we check audience reach. Eligible listings can still appear for free.",
   no_shop: "Your Shop is not switched on yet, so there is nothing new customers can find.",
   nothing_listed: "Nothing of yours is showing on Discover yet, so a campaign for new customers has nothing to show.",
   cannot_send: "Your role cannot start campaigns for new customers. The owner can.",
@@ -53,7 +54,8 @@ export async function growthRoutes(businessId: string, capabilities: Set<string>
     line: "Get your products, services or business in front of people looking on Ascend Discover. You set the budget and approve the spend.",
     action: { label: "Find new customers", href: "/growth/campaigns/new" },
   };
-  if (!hasDiscover) Object.assign(fresh, { why: "no_shop", prerequisite: { label: "Add your Shop", href: "/grow" } });
+  if (process.env.DISCOVER_PAID_ENABLED !== "true") Object.assign(fresh, { why: "pilot" });
+  else if (!hasDiscover) Object.assign(fresh, { why: "no_shop", prerequisite: { label: "Add your Shop", href: "/grow" } });
   else if (!permissions.has("campaigns.send")) Object.assign(fresh, { why: "cannot_send" });
   else if (items === 0) Object.assign(fresh, { why: "nothing_listed", prerequisite: { label: "Open my Shop", href: "/shop" } });
   else fresh.eligible = true;

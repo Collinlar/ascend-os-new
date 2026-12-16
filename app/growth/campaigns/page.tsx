@@ -52,7 +52,7 @@ export default async function CampaignsPage({ searchParams }: { searchParams: { 
       identity={MODULES.growth}
       title="Campaigns"
       tabs={growthTabs("/growth/campaigns")}
-      action={
+      action={process.env.DISCOVER_PAID_ENABLED === "true" &&
         <Link href="/growth/campaigns/new" className={primaryAction}>
           Create campaign
         </Link>
@@ -64,7 +64,7 @@ export default async function CampaignsPage({ searchParams }: { searchParams: { 
         <EmptyState
           title="No campaigns yet."
           detail="A campaign shows something you sell to people looking for it on Ascend Discover. You set the budget, see the total before you submit, and Ascend reviews it before it runs."
-          action={
+          action={process.env.DISCOVER_PAID_ENABLED === "true" &&
             <Link href="/growth/campaigns/new" className={primaryAction}>
               Create campaign
             </Link>

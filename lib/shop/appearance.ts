@@ -9,7 +9,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { redirect } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase";
 
-import { ACCENTS, DEFAULT_LOOK, isAccent, type AccentKey, type Collection, type Look } from "./look";
+import { ACCENTS, DEFAULT_LOOK, isAccent, isLayout, type AccentKey, type Collection, type Look } from "./look";
 export { ACCENTS, DEFAULT_LOOK, isAccent };
 export type { AccentKey, Collection, Look };
 
@@ -45,23 +45,25 @@ function draftFrom(raw: unknown): Partial<Look> | null {
   const out: Partial<Look> = {};
   if ("logo_url" in d) out.logoUrl = (d.logo_url as string | null) || null;
   if ("cover_url" in d) out.coverUrl = (d.cover_url as string | null) || null;
+  if (isLayout(d.storefront_layout)) out.layout = d.storefront_layout;
   if ("accent" in d) out.accent = isAccent(d.accent) ? d.accent : "teal";
   if ("public_summary" in d) out.summary = (d.public_summary as string | null) || null;
   return Object.keys(out).length ? out : null;
 }
 
 export async function loadAppearance(db: SupabaseClient, businessId: string): Promise<Appearance> {
-  const { data, error } = await db
-    .from("shop_settings")
-    .select("logo_url, cover_url, accent, public_summary, storefront_draft, published_at, paused, paused_note, unanswered_cancel_days, unanswered_cancel_from")
-    .eq("business_id", businessId)
-    .maybeSingle();
+  const fields = "logo_url, cover_url, accent, public_summary, storefront_draft, published_at, paused, paused_note, unanswered_cancel_days, unanswered_cancel_from";
+  const fetchLook = (columns: string) => db.from("shop_settings").select(columns).eq("business_id", businessId).maybeSingle();
+  const result = await fetchLook(fields + ", storefront_layout");
+  // Keep live branding and pause settings intact during rollout of 0218.
+  const { data, error } = result.error ? await fetchLook(fields) : result;
   if (error) return EMPTY; // before 0209
   if (!data) return { ...EMPTY, available: true };
-  const r = data as Record<string, unknown>;
+  const r = data as unknown as Record<string, unknown>;
   return {
     available: true,
     live: {
+      layout: isLayout(r.storefront_layout) ? r.storefront_layout : "auto",
       logoUrl: (r.logo_url as string | null) ?? null,
       coverUrl: (r.cover_url as string | null) ?? null,
       accent: isAccent(r.accent) ? r.accent : "teal",

@@ -101,6 +101,7 @@ export default function Checkout({
           ? `${sendingName} does not have all of it`
           : delivering && areas.length > 0 && deliveryFee === null
           ? "Pick your delivery area"
+          : delivering && areas.length === 0 ? "Request order · delivery fee pending"
           : `Place my order · ${formatGHS(total)}`}
     </button>
   );
@@ -314,7 +315,7 @@ export default function Checkout({
             </svg>
             <p className="text-[12.5px] font-medium leading-snug text-teal-dark">
               You pay nothing now. {businessName} messages you on WhatsApp to
-              confirm, and you settle when you collect it or when it reaches you.
+              confirm. Pay on {delivering ? "delivery" : "collection"}.
             </p>
           </div>
 
@@ -337,7 +338,7 @@ export default function Checkout({
             />
             <div className="mt-1 flex items-baseline justify-between border-t border-line pt-2.5">
               <span className="text-[14.5px] font-extrabold text-ink">
-                To pay on the day
+                {delivering && (areas.length === 0 || deliveryFee === null) ? "Product subtotal" : "To pay on the day"}
               </span>
               <span className="num text-xl font-extrabold text-ink">
                 {formatGHS(total)}

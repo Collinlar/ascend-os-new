@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { primaryAction, secondaryAction } from "@/components/shell/Page";
-import { ACCENTS, type AccentKey, type Look } from "@/lib/shop/look";
+import { LAYOUTS, isLayout, ACCENTS, type AccentKey, type Look } from "@/lib/shop/look";
 
 // The Shop's look as a draft (Shop spec v1.0, 6.1, SHX-08). Picking a logo
 // or a colour saves a draft straight away; nothing reaches customers until
@@ -85,6 +85,7 @@ export default function AppearanceEditor({
   const fromRow = (d: Record<string, unknown>): Partial<Look> => ({
     ...("logo_url" in d ? { logoUrl: (d.logo_url as string | null) ?? null } : {}),
     ...("cover_url" in d ? { coverUrl: (d.cover_url as string | null) ?? null } : {}),
+    ...(isLayout(d.storefront_layout) ? { layout: d.storefront_layout } : {}),
     ...("accent" in d ? { accent: d.accent as AccentKey } : {}),
     ...("public_summary" in d ? { summary: (d.public_summary as string | null) ?? null } : {}),
   });
@@ -156,6 +157,14 @@ export default function AppearanceEditor({
           )}
         </div>
         {look.summary && <p className="bg-white px-3.5 py-2.5 text-[13px] text-neutral-700">{look.summary}</p>}
+        <label className="flex flex-wrap items-center justify-between gap-2 p-4 text-sm font-bold">
+          Homepage layout
+          <select value={look.layout ?? "auto"} disabled={busy !== null}
+            onChange={(event) => saveDraft({ layout: event.target.value }, "layout")}
+            className="min-h-[44px] rounded-control border border-line bg-white px-3">
+            {Object.entries(LAYOUTS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          </select>
+        </label>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2">

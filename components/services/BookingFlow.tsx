@@ -1,19 +1,13 @@
 "use client";
 
-import { discoverRef } from "@/lib/discover/ref";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { discoverRef, takeDiscoverRef } from "@/lib/discover/ref";
+import { useEffect, useMemo, useState } from "react";
 import { formatGHS } from "@/lib/money";
 import { newClientRef } from "@/lib/ids";
 import { TILE_TINTS } from "@/lib/brand/tints";
 
-// Customer booking page (round 4, S1), from the Ascend Services customer
-// designs: the business up front with when it is open and the next free
-// time, services by category, then one question a screen: the service,
-// who and when (mornings and afternoons), your details, booked.
-//
-// Paying the deposit online waits for Paystack (decision 7): the deposit is
-// told as paid to the business, on the day or directly, never collected
-// behind a button that does not work.
+import { ACCENTS, type Look } from "@/lib/shop/look";
+import ServiceStorefront, { paymentLabel, ShareService } from "./ServiceStorefront";
 
 export interface BookableService {
   id: string;
@@ -33,6 +27,9 @@ export interface BookableService {
   /** "From" for a starting price (Services spec v1.0, 5.3). Never GHS 0
    *  for a quotation, and Free says so. */
   priceFrom?: boolean;
+  providerIds?: string[];
+  terms?: string[];
+  fullPayment?: boolean;
 }
 
 export interface ClassOption {
@@ -138,17 +135,15 @@ export default function BookingFlow({
   businessName,
   verified,
   about,
-  openUntil,
-  nextFree,
+  contact,
+  look,
+  shop,
   places,
   services,
-  providers,
+  providers: team,
   windowHours = null,
-  terms = null,
   initialServiceId = null,
 }: {
-  /** The booking terms in the customer's words (0213); null before it. */
-  terms?: string[] | null;
   /** Free changes until this many hours before (round 4, S2). */
   windowHours?: number | null;
   /** "Book your next visit" opens on the service (round 4, S2). */
@@ -157,18 +152,25 @@ export default function BookingFlow({
   businessName: string;
   verified: boolean;
   about: string;
-  /** "8pm", from the team's hours today; null when nobody works today. */
-  openUntil: string | null;
-  /** The earliest free time across the services, if any in the next days. */
-  nextFree: string | null;
+  contact?: string;
+  look: Look;
+  shop: boolean;
   places: BookingPlace[];
   services: BookableService[];
   providers: Provider[];
 }) {
   const initial = initialServiceId ? services.find((s) => s.id === initialServiceId) ?? null : null;
   const [step, setStep] = useState<Step>(initial ? "service" : "services");
-  const [category, setCategory] = useState<string>("All");
-  const [service, setService] = useState<BookableService | null>(initial);
+  const service = initial;
+  const terms = service?.terms;
+  useEffect(() => {
+    const ref = takeDiscoverRef(slug);
+    if (ref) void fetch("/api/discover/attribute", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ref, slug }), keepalive: true,
+    }).catch(() => {});
+  }, [slug]);
+  const providers = team.filter(p => !service?.providerIds?.length || service.providerIds.includes(p.membershipId));
   const [wishing, setWishing] = useState(false);
   // Round 4, S3: at the customer's home, a class and its seats.
   const [atHome, setAtHome] = useState(false);
@@ -189,14 +191,8 @@ export default function BookingFlow({
   const [offers, setOffers] = useState(false);
   const [placing, setPlacing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [confirmed, setConfirmed] = useState<{ id: string; start: string; end: string; reference: string; manage: string | null; requested?: boolean } | null>(null);
+  const [confirmed, setConfirmed] = useState<{ id: string; start: string; end: string; reference: string; manage: string | null; requested?: boolean; deposit: number; price?: number | null; holdUntil?: string } | null>(null);
   const [clientRef] = useState(() => newClientRef("book"));
-
-  const categories = useMemo(() => {
-    const set = Array.from(new Set(services.map((s) => s.category).filter((c): c is string => Boolean(c))));
-    return set.length > 1 ? ["All", ...set] : [];
-  }, [services]);
-  const shown = category === "All" ? services : services.filter((s) => s.category === category);
 
   // Two weeks is as far as most people plan a visit.
   const days = useMemo(() => {
@@ -218,30 +214,34 @@ export default function BookingFlow({
     window.scrollTo({ top: 0 });
   }, [step]);
 
-  const loadSlots = useCallback(async () => {
-    if (!service || !date) return;
+  const locationId = atHome ? "" : place?.id ?? "";
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    if (step !== "time" || !service || service.model === "class_session" || !date) return;
+    const controller = new AbortController();
+    const params = new URLSearchParams({ itemId: service.id, membershipId: provider?.membershipId ?? "any", date, locationId });
     setLoadingSlots(true);
     setSlots([]);
     setSlot(null);
-    try {
-      const res = await fetch(`/api/services/slots?itemId=${service.id}&membershipId=${provider?.membershipId ?? "any"}&date=${date}`);
-      const data = await res.json().catch(() => null);
-      setSlots(res.ok ? (data.slots ?? []) : []);
-      if (!res.ok) setError(data?.error ?? "We could not load the times just now. Tap the day again.");
-    } catch {
-      setError("We could not load the times just now. Tap the day again.");
-    } finally {
-      setLoadingSlots(false);
-    }
-  }, [service, date, provider]);
-
-  useEffect(() => {
-    if (step === "time" && date) loadSlots();
-  }, [step, date, loadSlots]);
+    setError(null);
+    fetch(`/api/services/slots?${params}`, { signal: controller.signal, cache: "no-store" })
+      .then(async res => {
+        const data = await res.json();
+        if (!res.ok || !Array.isArray(data.slots)) throw new Error();
+        if (!controller.signal.aborted) setSlots(data.slots);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setError("We could not load the times just now.");
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoadingSlots(false);
+      });
+    return () => controller.abort();
+  }, [step, service, date, provider, locationId, retry]);
 
   const morning = slots.filter((s) => accraHour(s.start) < 12);
   const afternoon = slots.filter((s) => accraHour(s.start) >= 12);
-  const who = provider?.name ?? (slot ? providers.find((p) => slot.membershipIds.includes(p.membershipId))?.name : null) ?? "First one free";
+  const who = provider?.name ?? (slot ? providers.find((p) => slot.membershipIds[0] === p.membershipId)?.name : null) ?? "First one free";
   const isClass = service?.model === "class_session";
   const home = atHome && service?.home ? service.home : null;
   const whereL = home ? "At your home" : isClass ? session?.place ?? "" : place ? [place.name, place.city].filter(Boolean).join(", ") : "";
@@ -281,7 +281,10 @@ export default function BookingFlow({
       setConfirmed({
         id: data.bookingId,
         start: data.scheduledStart ?? slot.start,
-        end: slot.end,
+        end: data.scheduledEnd ?? slot.end,
+        price: data.price,
+        deposit: data.depositRequired,
+        holdUntil: data.holdUntil,
         reference: data.reference ?? `BK-${String(data.bookingId).replace(/-/g, "").slice(0, 6).toUpperCase()}`,
         manage: typeof data.managePath === "string" ? data.managePath : null,
         requested: data.status === "requested",
@@ -294,14 +297,14 @@ export default function BookingFlow({
     }
   }
 
-  const deposit = isClass ? null : service?.depositAmount ?? null;
+  const deposit = confirmed ? confirmed.deposit : isClass ? null : service?.depositAmount ?? null;
   // A class is priced per seat; a home visit carries the travel fee.
-  const total = service && service.price !== null ? service.price * (isClass ? seats : 1) + (home ? home.travelFee : 0) : null;
-  const later = total !== null ? total - (deposit ?? 0) : null;
+  const total = confirmed?.price !== undefined ? confirmed.price : service && service.price !== null ? service.price * (isClass ? seats : 1) + (home ? home.travelFee : 0) : null;
+  const later = total !== null ? Math.max(0, total - (deposit ?? 0)) : null;
 
   // ---------------------------------------------------------------- done --
   if (step === "done" && confirmed && service) {
-    const address = place ? [place.address, place.name, place.city].filter(Boolean).join(", ") : "";
+    const address = home ? "" : isClass ? session?.place ?? "" : place ? [place.address, place.name, place.city].filter(Boolean).join(", ") : "";
     return (
       <div className="mx-auto flex max-w-md flex-col gap-3.5 px-5 pb-16 pt-6 lg:max-w-lg">
         <div className="flex flex-col items-center gap-2.5 text-center">
@@ -311,10 +314,10 @@ export default function BookingFlow({
             </svg>
           </span>
           <h1 className="font-heading text-[23px] font-extrabold text-ink-heading">
-            {confirmed.requested ? "Request sent" : isClass ? `You have ${seats} seat${seats === 1 ? "" : "s"}` : "You are booked"}
+            {confirmed.requested ? "Request sent" : confirmed.holdUntil && deposit ? "Time held for payment" : isClass ? `You have ${seats} seat${seats === 1 ? "" : "s"}` : "You are booked"}
           </h1>
           <p className="text-[14px] leading-relaxed text-neutral-600">
-            {longDay(confirmed.start)}, {clock(confirmed.start)}
+            {longDay(confirmed.start)}, {clock(confirmed.start)} – {clock(confirmed.end)} GMT
             <br />
             {teacherOrWho}
             {whereL ? ` · ${whereL}` : ""}
@@ -326,10 +329,11 @@ export default function BookingFlow({
 
         <div className="rounded-[16px] border border-neutral-200 bg-white">
           <Line k="Booking" v={`${confirmed.reference} · ${service.name}`} />
+          {confirmed.holdUntil && !!deposit && <Line k="Hold expires" v={whenShort(confirmed.holdUntil)} />}
           {home && <Line k="Travel to you" v={formatGHS(home.travelFee)} />}
           {total !== null && (
             <>
-              {deposit ? <Line k="Deposit to hold it" v={formatGHS(deposit)} /> : null}
+              {deposit ? <Line k={service.fullPayment ? "Upfront payment" : "Deposit required"} v={formatGHS(deposit)} /> : null}
               <Line k={service.priceFrom ? (deposit ? "Rest after your visit, from" : "To pay on the day, from") : deposit ? "Rest after your visit" : "To pay on the day"} v={formatGHS(later ?? total)} last />
             </>
           )}
@@ -337,9 +341,8 @@ export default function BookingFlow({
 
         <div className="flex flex-col gap-2 rounded-[16px] bg-neutral-50 px-4 py-3.5 text-[13px] text-ink">
           <strong>What happens next</strong>
-          {!confirmed.requested && <span>{businessName} confirms on WhatsApp.</span>}
-          {deposit ? <span>Pay the {formatGHS(deposit)} deposit to {businessName} as they tell you. Nothing was taken here.</span> : <span>You pay {businessName} on the day. Nothing was taken here.</span>}
-          {!home && <span>Please arrive 10 minutes early.</span>}
+          <span>{total === 0 ? "No payment required." : deposit ? `Arrange the ${formatGHS(deposit)} ${service.fullPayment ? "payment" : "deposit"} directly with ${businessName}. Nothing was taken here.` : "Pay on the day. Nothing was taken here."}</span>
+          {contact && <span>Contact {businessName} · {contact}</span>}
           {confirmed.manage && windowHours !== null && (
             <span>
               Change or cancel for free until{" "}
@@ -349,7 +352,7 @@ export default function BookingFlow({
           )}
         </div>
 
-        <div className="flex gap-2">
+        {!confirmed.requested && <div className="flex gap-2">
           <a
             href={calendarFile(`${service.name} at ${businessName}`, confirmed.start, confirmed.end, address, `Booking ${confirmed.reference} with ${who}.`)}
             download={`${confirmed.reference}.ics`}
@@ -367,146 +370,21 @@ export default function BookingFlow({
               Directions
             </a>
           )}
-        </div>
+        </div>}
         {confirmed.manage && (
           <a href={confirmed.manage} className="tap flex min-h-[48px] items-center justify-center rounded-[14px] bg-teal font-bold text-white">
             Manage booking
           </a>
         )}
-        {confirmed.manage && <p className="text-center text-[12.5px] text-neutral-600">Keep this page: it is your own link to the booking.</p>}
-        <button
-          type="button"
-          onClick={() => {
-            setService(null);
-            setSlot(null);
-            setProvider(null);
-            setDate("");
-            setConfirmed(null);
-            setSession(null);
-            setSeats(1);
-            setAtHome(false);
-            setStep("services");
-          }}
-          className={`tap flex min-h-[48px] items-center justify-center rounded-[14px] font-bold ${confirmed.manage ? "border-[1.5px] border-line-brand bg-white text-teal-800" : "bg-teal text-white"}`}
-        >
-          Book something else
-        </button>
+        {!confirmed.manage && <p>Keep your reference and ask {businessName} for your private link.</p>}
+        {confirmed.manage && <p className="text-center text-[12.5px] text-neutral-600">Save your private management link before leaving this page.</p>}
+        <a href={`/b/${slug}`} className="py-3 text-center font-bold text-teal-800">Book something else</a>
       </div>
     );
   }
 
-  // ------------------------------------------------------------ services --
-  if (step === "services") {
-    return (
-      <div className="mx-auto flex max-w-md flex-col gap-3.5 pb-10 pt-4 lg:max-w-5xl">
-        {/* @contrast-surface #007A6F */}
-        <div className="mx-4 overflow-hidden rounded-[22px] bg-gradient-to-br from-teal-800 to-teal-700 text-white">
-          <div className="flex flex-col gap-2 px-[18px] pb-4 pt-[18px] lg:px-7 lg:py-6">
-            <span className="flex items-center gap-2.5">
-              <span className="flex h-11 w-11 flex-none items-center justify-center rounded-[13px] bg-white font-heading font-extrabold text-teal-800">{initials(businessName)}</span>
-              <span className="flex min-w-0 flex-col">
-                <h1 className="font-heading text-[18px] font-bold leading-tight lg:text-[22px]">{businessName}</h1>
-                {verified && (
-                  <span className="flex items-center gap-1 text-[12px] font-bold text-mint-bright">
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                      <path d="M9 12l2 2 4-4" />
-                    </svg>
-                    Verified business
-                  </span>
-                )}
-              </span>
-            </span>
-            {about && <p className="text-[13px] leading-snug text-white/90">{about}</p>}
-            {(openUntil || nextFree) && (
-              <span className="flex flex-wrap gap-1.5">
-                {openUntil && <span className="rounded-full bg-white/15 px-2.5 py-1 text-[12px] font-semibold">Open today until {openUntil}</span>}
-                {nextFree && <span className="rounded-full bg-white/15 px-2.5 py-1 text-[12px] font-semibold">Next free: {whenShort(nextFree)}</span>}
-              </span>
-            )}
-          </div>
-        </div>
-
-        {/* @contrast-surface white */}
-        {categories.length > 0 && (
-          <div className="flex gap-1.5 overflow-x-auto px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="group" aria-label="Show">
-            {categories.map((c) => (
-              <button
-                key={c}
-                type="button"
-                onClick={() => setCategory(c)}
-                aria-pressed={category === c}
-                className={`tap min-h-[36px] flex-none rounded-full border-[1.5px] px-3.5 text-[13px] font-semibold ${
-                  category === c ? "border-teal-700 bg-teal-700 text-white" : "border-neutral-200 bg-white text-neutral-700"
-                }`}
-              >
-                {c}
-              </button>
-            ))}
-          </div>
-        )}
-
-        <div className="grid grid-cols-1 gap-2.5 px-4 lg:grid-cols-2">
-          {services.length === 0 ? (
-            <p className="py-16 text-center text-sm font-medium text-neutral-600">Nothing is bookable here just yet. Check back soon.</p>
-          ) : (
-            shown.map((s) => {
-              const tint = tintFor(s.id);
-              return (
-                <button
-                  key={s.id}
-                  type="button"
-                  onClick={() => {
-                    setService(s);
-                    setStep("service");
-                  }}
-                  className="tap flex items-center gap-3 rounded-[16px] border border-neutral-200 bg-white p-2.5 text-left"
-                >
-                  {s.photo ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={s.photo} alt="" width={72} height={72} loading="lazy" className="h-[72px] w-[72px] flex-none rounded-[12px] object-cover" />
-                  ) : (
-                    <span aria-hidden style={{ backgroundColor: tint.bg, color: tint.ink }} className="flex h-[72px] w-[72px] flex-none items-center justify-center rounded-[12px]">
-                      <span className="mono text-lg font-semibold">{initials(s.name)}</span>
-                    </span>
-                  )}
-                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <strong className="text-[14px] text-ink">{s.name}</strong>
-                    <span className="text-[12.5px] text-neutral-600">{duration(s.durationMinutes)}</span>
-                    <span className="flex items-center justify-between gap-1.5">
-                      <strong className="num text-[13.5px] text-ink">{s.model === "quote_first" ? (s.price ? `From ${formatGHS(s.price)}` : "Price on quotation") : s.price === null ? "Price on asking" : s.price === 0 ? "Free" : `${s.priceFrom ? "From " : ""}${formatGHS(s.price)}${s.model === "class_session" ? " a seat" : ""}`}</strong>
-                      {s.model === "quote_first" ? (
-                        <span className="rounded-full bg-gold-light px-2 py-0.5 text-[11.5px] font-bold text-gold-ink">Quote first</span>
-                      ) : s.model === "class_session" ? (
-                        <span className="rounded-full bg-info-light px-2 py-0.5 text-[11.5px] font-bold text-info-ink">
-                          {s.sessions?.length ? `Class · ${Math.max(...s.sessions.map((c) => c.seatsLeft))} seats left` : "No classes yet"}
-                        </span>
-                      ) : s.depositAmount ? (
-                        <span className="rounded-full bg-teal-50 px-2 py-0.5 text-[11.5px] font-bold text-teal-800">Deposit {formatGHS(s.depositAmount)}</span>
-                      ) : (
-                        <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11.5px] font-bold text-neutral-700">{s.home ? "Also at your home" : "Pay on the day"}</span>
-                      )}
-                    </span>
-                  </span>
-                </button>
-              );
-            })
-          )}
-        </div>
-
-        <div className="mx-4 flex flex-col gap-2 rounded-[16px] bg-neutral-50 px-3.5 py-3.5 text-[12.5px] text-neutral-700">
-          <span>Book in a minute. No account needed.</span>
-          <span>A deposit, where there is one, holds your time. The rest is paid after.</span>
-          {terms && terms.length > 0 ? (
-            terms.map((t) => <span key={t}>{t}</span>)
-          ) : windowHours !== null && (
-            <span>Free changes up to {windowHours === 0 ? "the start" : windowHours % 24 === 0 ? `${windowHours / 24 === 1 ? "24 hours" : `${windowHours / 24} days`} before` : `${windowHours} hours before`}, from your booking link.</span>
-          )}
-          <span>{businessName} confirms your booking on WhatsApp.</span>
-        </div>
-        <p className="text-center text-[12px] text-neutral-600">Bookings powered by AscendSME</p>
-      </div>
-    );
+  if (!service || step === "services") {
+    return <ServiceStorefront {...{ slug, businessName, verified, contact, look, shop, services, places, duration }} />;
   }
 
   // ------------------------------------------------------------- the rest --
@@ -526,7 +404,7 @@ export default function BookingFlow({
           type="button"
           onClick={() => {
             setError(null);
-            if (step === "service") setStep("services");
+            if (step === "service") window.location.assign(`/b/${slug}`);
             else if (step === "time") setStep("service");
             else setStep("time");
           }}
@@ -540,30 +418,36 @@ export default function BookingFlow({
         <strong className="min-w-0 flex-1 truncate text-center text-[15.5px] text-ink">
           {step === "service" ? businessName : step === "time" ? "Choose a time" : "Your details"}
         </strong>
-        <span className="w-11" />
+        <ShareService name={service.name} />
       </div>
-      <div className="flex gap-1.5 pb-3" aria-label={`Step ${stepIndex} of 3`}>
+      <p className="pb-3 text-center text-sm text-neutral-600">{quoteFirst ? "Request a quote" : `Step ${stepIndex} of 3 · ${["Choose", "Schedule · Ghana time (GMT)", "Confirm"][stepIndex-1]}`} · No account needed</p>
+      {!quoteFirst && <div className="flex gap-1.5 pb-3" aria-label={`Step ${stepIndex} of 3`}>
         {[1, 2, 3].map((i) => (
           <span key={i} className={`h-1 flex-1 rounded-full ${i <= stepIndex ? "bg-teal-700" : "bg-neutral-200"}`} />
         ))}
-      </div>
+      </div>}
 
       {error && <p role="alert" className="mb-3 rounded-[14px] bg-gold-light px-4 py-3 text-sm font-semibold text-gold-ink">{error}</p>}
 
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div className={step === "service" ? "mx-auto max-w-xl" : "grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_320px]"}>
         <div className="flex min-w-0 flex-col gap-3.5">
           {step === "service" && service && (
             <>
-              <h2 className="font-heading text-[24px] font-extrabold text-ink-heading">{service.name}</h2>
+              {service.photo && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={service.photo} alt="" className="max-h-80 w-full rounded-2xl object-cover" />
+              )}
+              <h1 className="font-heading text-[24px] font-extrabold text-ink-heading">{service.name}</h1>
+              {about && <details className="text-sm"><summary className="cursor-pointer py-2 font-bold">About {businessName}</summary>{about}</details>}
               <p className="text-[13.5px] text-neutral-600">
-                {duration(service.durationMinutes)}
+                {quoteFirst ? "Request a quote" : duration(service.durationMinutes)}
                 {service.price !== null && !(service.model === "quote_first" && service.price === 0) ? ` · ${service.price === 0 ? "Free" : `${service.priceFrom || service.model === "quote_first" ? "From " : ""}${formatGHS(service.price)}`}` : ""}
               </p>
               {service.description && <p className="text-[14px] leading-relaxed text-neutral-700">{service.description}</p>}
 
               {quoteFirst && <QuoteRequest slug={slug} businessName={businessName} service={service} />}
 
-              {!quoteFirst && !isClass && (places.length > 1 || service.home) && (
+              {!quoteFirst && !isClass && (places.length > 0 || service.home) && (
                 <>
                   <span className="text-[11px] font-bold uppercase tracking-eyebrow text-neutral-600">Where</span>
                   <div className="grid grid-cols-2 gap-2">
@@ -579,7 +463,7 @@ export default function BookingFlow({
                         className={`tap flex min-h-[52px] flex-col justify-center rounded-[14px] border-[1.5px] px-3 py-2 text-left ${!atHome && place?.id === p.id ? "border-teal-700 bg-teal-50" : "border-neutral-200 bg-white"}`}
                       >
                         <span className="text-[13.5px] font-bold text-ink">{p.name}</span>
-                        {p.address && <span className="text-[12px] text-neutral-600">{p.address}</span>}
+                        <span className="text-[12px] text-neutral-600">{[p.address, p.city].filter(Boolean).join(", ")}</span>
                       </button>
                     ))}
                     {service.home && (
@@ -606,15 +490,15 @@ export default function BookingFlow({
 
               {service.price !== null && !quoteFirst && !isClass && (
                 <div className="flex flex-col gap-1 rounded-[14px] border border-teal-200 bg-teal-50 px-4 py-3 text-[13px] text-teal-800">
-                  <strong>{deposit ? `${formatGHS(deposit)} deposit holds your time` : "Pay on the day"}</strong>
-                  <span>
-                    {deposit
-                      ? `The rest${service.priceFrom ? ", from" : ","} ${formatGHS(later ?? 0)}, is paid after your visit. You pay ${businessName} directly.`
-                      : `You pay ${businessName} after your visit. Nothing is taken now.`}
-                    {service.priceFrom ? ` ${formatGHS(service.price ?? 0)} is the starting price. ${businessName} agrees the final price with you.` : ""}
-                  </span>
+                  <strong>{paymentLabel(service)}</strong>
+                  {total !== 0 && <span>Pay {businessName} directly. No payment is taken here.</span>}
+                  {deposit && later ? <span>Balance after deposit{service.priceFrom ? ", from" : ""} {formatGHS(later)}</span> : null}
                 </div>
               )}
+              {!quoteFirst && !!terms?.length && <details className="text-sm">
+                <summary className="cursor-pointer py-3 font-bold">Booking and cancellation policy</summary>
+                {terms.map(t => <p key={t} className="mb-2">{t}</p>)}
+              </details>}
 
               {providers.length > 0 && !quoteFirst && !isClass && (
                 <>
@@ -702,8 +586,7 @@ export default function BookingFlow({
                           key={p?.membershipId ?? "any"}
                           type="button"
                           onClick={() => {
-                            setProvider(p);
-                            setSlot(null);
+                            if (!on) { setProvider(p); setSlots([]); setSlot(null); }
                           }}
                           aria-pressed={on}
                           className={`tap flex min-w-[92px] flex-1 flex-col items-center gap-1 rounded-[14px] border-[1.5px] px-2 py-2.5 ${on ? "border-teal-700 bg-teal-50" : "border-neutral-200 bg-white"}`}
@@ -729,7 +612,7 @@ export default function BookingFlow({
                     <button
                       key={d.iso}
                       type="button"
-                      onClick={() => setDate(d.iso)}
+                      onClick={() => { if (date !== d.iso) { setSlot(null); setSlots([]); setDate(d.iso); } }}
                       aria-pressed={on}
                       aria-label={`${d.dow} ${d.day}`}
                       className={`tap flex w-[52px] flex-none flex-col items-center gap-0.5 rounded-[14px] border-[1.5px] py-2 ${on ? "border-teal-700 bg-teal-700 text-white" : "border-neutral-200 bg-white text-ink"}`}
@@ -745,6 +628,8 @@ export default function BookingFlow({
                 <p className="text-[13.5px] text-neutral-600">Pick a day and we show what is free.</p>
               ) : loadingSlots ? (
                 <p className="text-[13.5px] text-neutral-600">Checking the diary for that day.</p>
+              ) : error ? (
+                <button className="min-h-11 font-bold" onClick={() => setRetry(n => n + 1)}>Try again</button>
               ) : slots.length === 0 ? (
                 <p className="rounded-[14px] border border-neutral-200 bg-neutral-50 px-4 py-4 text-[13.5px] text-neutral-700">Nothing free that day{provider ? ` with ${provider.name.split(" ")[0]}` : ""}. Try another day.</p>
               ) : (
@@ -818,7 +703,7 @@ export default function BookingFlow({
                   value={note}
                   onChange={(e) => setNote(e.target.value.slice(0, 300))}
                   rows={2}
-                  placeholder="Like your hair length, or a colour you want"
+                  placeholder="Any preferences or questions?"
                   className="rounded-[14px] border-[1.5px] border-neutral-200 bg-white px-4 py-3 text-[16px] text-ink outline-none placeholder:text-neutral-500 focus:border-teal"
                 />
               </label>
@@ -836,13 +721,13 @@ export default function BookingFlow({
           <aside className="flex flex-col gap-2 rounded-[16px] border border-neutral-200 bg-white px-4 py-3.5 lg:sticky lg:top-4">
             <span className="text-[11px] font-bold uppercase tracking-eyebrow text-neutral-600">Your booking</span>
             <Line k="Service" v={service.name} bare />
+            <Line k="Payment" v={paymentLabel(service)} bare />
             <Line k="When" v={slot ? `${longDay(slot.start)}, ${clock(slot.start)}` : "Pick a time"} bare />
             <Line k={isClass ? "Teacher" : "With"} v={teacherOrWho} bare />
             {whereL && <Line k="Where" v={whereL} bare />}
             {isClass && session && <Line k="Seats" v={String(seats)} bare />}
             {home && <Line k="Travel to you" v={formatGHS(home.travelFee)} bare />}
             {total !== null && <Line k={service.priceFrom ? "Starting price" : isClass || home ? "Total" : "Price"} v={formatGHS(total)} bare />}
-            {deposit ? <Line k="Deposit, paid to the business" v={formatGHS(deposit)} bare /> : null}
             {step === "details" && terms && terms.length > 0 && (
               <span className="mt-1 flex flex-col gap-1 border-t border-neutral-100 pt-2.5 text-[12.5px] leading-snug text-neutral-700">
                 <span className="font-semibold text-ink">The terms you book under</span>
@@ -855,10 +740,11 @@ export default function BookingFlow({
         )}
       </div>
 
-      <div className={`fixed inset-x-0 bottom-0 z-20 border-t border-neutral-100 bg-white px-4 pb-6 pt-3 ${quoteFirst && step === "service" ? "hidden" : ""}`}>
+      {!quoteFirst && <div className="fixed inset-x-0 bottom-0 z-20 border-t border-neutral-100 bg-white px-4 pb-6 pt-3">
         <div className="mx-auto max-w-md lg:max-w-4xl">
           <button
             type="button"
+            style={{ background: ACCENTS[look.accent].hex }}
             disabled={placing || !canGo}
             onClick={() => {
               setError(null);
@@ -887,7 +773,7 @@ export default function BookingFlow({
                       : "Book this time"}
           </button>
         </div>
-      </div>
+      </div>}
     </div>
   );
 }
@@ -1047,7 +933,7 @@ const OCCASIONS = ["Wedding", "Engagement", "Photo shoot", "Corporate", "Birthda
 // with up to three inspiration photos. Nothing is paid until the customer
 // accepts the quotation on their booking link.
 function QuoteRequest({ slug, businessName, service }: { slug: string; businessName: string; service: BookableService }) {
-  const [occasion, setOccasion] = useState("Wedding");
+  const [occasion, setOccasion] = useState("");
   const [date, setDate] = useState("");
   const [people, setPeople] = useState("");
   const [where, setWhere] = useState("");
@@ -1057,7 +943,7 @@ function QuoteRequest({ slug, businessName, service }: { slug: string; businessN
   const [phone, setPhone] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [sent, setSent] = useState<string | null>(null);
+  const [sent, setSent] = useState<{ link: string | null; reference: string } | null>(null);
   const [clientRef] = useState(() => newClientRef("quote"));
   const today = new Date().toLocaleDateString("en-CA", { timeZone: ACCRA });
 
@@ -1097,35 +983,36 @@ function QuoteRequest({ slug, businessName, service }: { slug: string; businessN
       <div className="flex flex-col gap-3 rounded-[16px] bg-success-tint px-4 py-4">
         <strong className="font-heading text-[18px] text-success-ink">Request sent</strong>
         <p className="text-[13.5px] text-ink">{businessName} sends your quotation on WhatsApp. Nothing is paid until you accept it.</p>
-        <a href={sent} className="tap flex min-h-[46px] items-center justify-center rounded-[14px] bg-teal font-bold text-white">
+        <span>{sent.reference}</span>
+        {sent.link ? <a href={sent.link} className="tap flex min-h-[46px] items-center justify-center rounded-[14px] bg-teal font-bold text-white">
           See my request
-        </a>
+        </a> : <p>Keep this reference and ask {businessName} for your private link.</p>}
       </div>
     );
   }
-  const ok = date >= today && name.trim().length >= 2 && phone.replace(/\D/g, "").length >= 9;
+  const ok = (date ? date >= today : Boolean(note.trim())) && name.trim().length >= 2 && phone.replace(/\D/g, "").length >= 9;
   return (
     <div className="flex flex-col gap-3.5">
-      <p className="text-[13.5px] leading-relaxed text-neutral-700">Tell us about the day. {businessName} replies with a quotation. No payment until you accept it.</p>
-      <span className="text-[13px] font-semibold text-neutral-700">What is the occasion?</span>
+      <p className="text-[13.5px] leading-relaxed text-neutral-700">Describe the project or choose an event date. {businessName} replies with a quotation. No payment until you accept it.</p>
+      <span className="text-[13px] font-semibold text-neutral-700">Occasion (optional)</span>
       <div className="flex flex-wrap gap-1.5" role="group" aria-label="Occasion">
         {OCCASIONS.map((o) => (
-          <button key={o} type="button" aria-pressed={occasion === o} onClick={() => setOccasion(o)} className={`tap min-h-[40px] rounded-full border-[1.5px] px-3 text-[13px] font-semibold ${occasion === o ? "border-teal-700 bg-teal-50 text-teal-800" : "border-neutral-200 text-neutral-700"}`}>
+          <button key={o} type="button" aria-pressed={occasion === o} onClick={() => setOccasion(occasion === o ? "" : o)} className={`tap min-h-[40px] rounded-full border-[1.5px] px-3 text-[13px] font-semibold ${occasion === o ? "border-teal-700 bg-teal-50 text-teal-800" : "border-neutral-200 text-neutral-700"}`}>
             {o}
           </button>
         ))}
       </div>
       <div className="grid grid-cols-2 gap-2.5">
         <label className="flex flex-col gap-1.5">
-          <span className="text-[13px] font-semibold text-neutral-700">Date</span>
+          <span className="text-[13px] font-semibold text-neutral-700">Preferred date (optional)</span>
           <input type="date" min={today} value={date} onChange={(e) => setDate(e.target.value)} className="h-12 rounded-[14px] border-[1.5px] border-neutral-200 bg-white px-3 text-[16px] text-ink focus:border-teal focus:outline-none" />
         </label>
-        <Field id="q-people" label="How many people" value={people} onChange={setPeople} placeholder="Bride and 4" />
+        <Field id="q-people" label="How many people" value={people} onChange={setPeople} placeholder="Optional" />
       </div>
-      <Field id="q-where" label="Where" value={where} onChange={setWhere} placeholder="Your home, a hall, or the salon" />
+      <Field id="q-where" label="Where (optional)" value={where} onChange={setWhere} placeholder="Location or online" />
       <label htmlFor="q-note" className="flex flex-col gap-1.5">
         <span className="text-[13px] font-semibold text-neutral-700">What do you need?</span>
-        <textarea id="q-note" value={note} onChange={(e) => setNote(e.target.value.slice(0, 500))} rows={3} placeholder={`Like makeup and hair for the bride, makeup for 4, a trial before`} className="rounded-[14px] border-[1.5px] border-neutral-200 bg-white px-4 py-3 text-[16px] text-ink outline-none placeholder:text-neutral-500 focus:border-teal" />
+        <textarea id="q-note" value={note} onChange={(e) => setNote(e.target.value.slice(0, 500))} rows={3} placeholder="Describe what you need, quantities and timing" className="rounded-[14px] border-[1.5px] border-neutral-200 bg-white px-4 py-3 text-[16px] text-ink outline-none placeholder:text-neutral-500 focus:border-teal" />
       </label>
       <div className="flex flex-wrap items-center gap-2">
         {photos.map((p, i) => (
@@ -1170,7 +1057,7 @@ function QuoteRequest({ slug, businessName, service }: { slug: string; businessN
             });
             const data = await res.json().catch(() => ({}));
             if (!res.ok) return setError(data.error ?? "That did not go through. Tap again.");
-            setSent(typeof data.managePath === "string" ? data.managePath : "#");
+            setSent({ link: data.managePath ?? null, reference: data.reference });
           } catch {
             setError("We could not reach the business just now. Tap again in a moment.");
           } finally {

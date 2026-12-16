@@ -6,7 +6,7 @@
 import { NextResponse } from "next/server";
 import { currentPersonId } from "@/lib/auth/session";
 import { currentWorkspace } from "@/lib/nav/workspace";
-import { loadAttention } from "@/lib/reporting/attention";
+import { loadDashboard } from "@/lib/reporting/dashboard";
 import { withAuthority } from "@/lib/authority/with-authority";
 
 export const dynamic = "force-dynamic";
@@ -20,11 +20,11 @@ async function handleGET() {
   if (!workspace) {
     return NextResponse.json({ error: "You do not have access to a business yet." }, { status: 403 });
   }
-  const rows = await loadAttention(personId, workspace.businessId, workspace.capabilities);
-  if (!rows) {
+  const overview = await loadDashboard(workspace, "bell");
+  if (!overview) {
     return NextResponse.json({ error: "We could not check what needs you just now." }, { status: 503 });
   }
-  return NextResponse.json({ rows }, { headers: { "Cache-Control": "no-store" } });
+  return NextResponse.json({ rows: overview.rows, partial: overview.missing.length > 0 }, { headers: { "Cache-Control": "no-store" } });
 }
 
 export const GET = withAuthority("attention", "GET", handleGET);

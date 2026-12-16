@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { fitsWindow, hoursFields } from "@/lib/services/public-hours";
 // Public booking from Customer Web. No account, no download (SRV-005).
 // The slot is held by a database exclusion constraint, so a customer who
 // loses a race is told plainly rather than silently double-booked.
@@ -92,15 +94,48 @@ async function handlePOST(request: NextRequest) {
     );
   }
 
-  // The place they picked, if it is one of this business's; otherwise the
-  // first, as before.
-  const { data: places } = await db
-    .from("location")
-    .select("id")
-    .eq("business_id", business.id)
-    .eq("active", true)
-    .order("created_at");
-  const location = (places ?? []).find((p) => p.id === body.locationId) ?? (places ?? [])[0] ?? null;
+  const { data: item } = await db.from("catalogue_item").select("service_attributes")
+    .eq("business_id", business.id).eq("id", body.itemId).eq("kind", "service").eq("active", true).maybeSingle();
+  const attrs = item?.service_attributes ?? {};
+  const expected = kind === "class" ? "class_session" : kind === "quote" ? "quote_first" : "fixed_slot";
+  if (!item || attrs.archived || (attrs.booking_model ?? "fixed_slot") !== expected ||
+      (kind === "home" && !attrs.home?.enabled)) {
+    return NextResponse.json({ error: "This service has changed. Please choose again." }, { status: 409 });
+  }
+  if (kind === "class") {
+    const { data: session } = await db.from("class_session").select("id").eq("business_id", business.id)
+      .eq("item_id", body.itemId).eq("id", body.classSessionId ?? "").maybeSingle();
+    if (!session) return NextResponse.json({ error: "Choose a class for this service." }, { status: 409 });
+  }
+  // Match the displayed branch window before the RPC rechecks time off,
+  // conflicts and duration and acquires the database reservation.
+  if (expected === "fixed_slot") {
+    const start = new Date(body.scheduledStart ?? "");
+    if (!Number.isFinite(start.getTime()) || !body.membershipId ||
+        (attrs.provider_ids?.length && !attrs.provider_ids.includes(body.membershipId)))
+      return NextResponse.json({ error: "Choose an available time." }, { status: 422 });
+    const location = kind === "home" ? null : body.locationId || null;
+    if (!kind) {
+      const { data: places, error } = await db.from("location").select("id")
+        .eq("business_id", business.id).eq("active", true);
+      if (error || (location ? !places?.some(p => p.id === location) : places?.length))
+        return NextResponse.json({ error: "Choose an available location." }, { status: 409 });
+    }
+    const { data: hours, error } = await db.from("staff_availability").select(hoursFields)
+      .eq("business_id", business.id).eq("member.status", "active").eq("membership_id", body.membershipId)
+      .eq("day_of_week", start.getUTCDay());
+    if (error) return NextResponse.json({ error: "Could not check the schedule. Try again." }, { status: 502 });
+    if (!hours?.some(w => fitsWindow(w, location, start.toISOString(), attrs)))
+      return NextResponse.json({ error: "That time is unavailable. Choose another time." }, { status: 409 });
+  }
+
+  if (kind === "quote" && !body.detail?.date && !body.detail?.note?.trim())
+    return NextResponse.json({ error: "Describe the project or choose a date." }, { status: 422 });
+
+  // A public retry must be scoped to the guest and service before it
+  // can retrieve a private management link from the shared booking RPCs.
+  const clientRef = body.clientRef ? "guest_" + createHash("sha256")
+    .update(JSON.stringify([business.id, body.itemId, phone.e164, kind, body.clientRef])).digest("hex") : null;
 
   // Inspiration photos for a quotation request go to the private reports
   // bucket, filed under the business, before the request names them.
@@ -124,7 +159,7 @@ async function handlePOST(request: NextRequest) {
     }
   }
 
-  const common = { business_id: business.id, item_id: body.itemId, customer_name: name, customer_phone: phone.e164, client_ref: body.clientRef ?? null };
+  const common = { business_id: business.id, item_id: body.itemId, customer_name: name, customer_phone: phone.e164, client_ref: clientRef };
   const { data, error } =
     kind === "class"
       ? await db.rpc("book_class_seats", { p: { ...common, class_session_id: body.classSessionId ?? "", seats: Number(body.seats) || 1 } })
@@ -149,17 +184,17 @@ async function handlePOST(request: NextRequest) {
           : await db.rpc("book_service", {
               p: {
                 business_id: business.id,
-                location_id: location?.id ?? "",
+                location_id: body.locationId ?? "",
                 item_id: body.itemId,
                 membership_id: body.membershipId ?? "",
                 scheduled_start: body.scheduledStart,
                 customer_name: name,
                 customer_phone: phone.e164,
                 service_address: body.serviceAddress ?? null,
-                client_ref: body.clientRef ?? null,
+                client_ref: clientRef,
               },
             });
-  if (error && uploaded.length) await db.storage.from("reports").remove(uploaded.map((u) => u.path));
+  if ((error || data?.duplicate) && uploaded.length) await db.storage.from("reports").remove(uploaded.map((u) => u.path));
 
   if (error) {
     const s3: Array<[RegExp, string, number]> = [
@@ -168,7 +203,8 @@ async function handlePOST(request: NextRequest) {
       [/seats_out_of_range/, "Book between 1 and 20 seats.", 422],
       [/no_home_service/, "This service is not done at home. Pick one of the places.", 409],
       [/address_needed/, "Tell them where to come: your address, GhanaPost GPS or a landmark.", 422],
-      [/date_needed/, "Pick the date of the day, today or later.", 422],
+      [/date_needed/, "Choose today or a later date.", 422],
+      [/brief_needed/, "Describe the project or choose a date.", 422],
       [/not_quote_first/, "This service is booked with a time. Go back and pick one.", 409],
       [/too_many_photos|photo_not_ours/, "One of the photos did not go through. Pick it again and send.", 422],
       [/function .* does not exist|Could not find the function/, "This kind of booking switches on after this week's update. Message the business on WhatsApp for now.", 503],
@@ -211,6 +247,12 @@ async function handlePOST(request: NextRequest) {
     );
   }
 
+  const { data: record } = await db.from("service_booking")
+    .select("status, scheduled_start, scheduled_end, price_quoted, deposit_required, hold_expires_at")
+    .eq("id", data.booking_id).eq("business_id", business.id).eq("item_id", body.itemId).maybeSingle();
+  if (!record && data.duplicate)
+    return NextResponse.json({ error: "Check your previous booking link before trying again." }, { status: 409 });
+
   // Where it came from (0211): the booking page. Never in the way of the
   // booking itself, and harmless before 0211 adds the column.
   if (data.booking_id) {
@@ -220,10 +262,10 @@ async function handlePOST(request: NextRequest) {
   // What they told us, and the offers opt-in with the booking as its
   // evidence. Neither is ever in the way of the booking itself.
   const note = typeof body.note === "string" ? body.note.trim().slice(0, 300) : "";
-  if (note && data.booking_id) {
+  if (note && data.booking_id && !data.duplicate) {
     await db.from("service_booking").update({ staff_notes: `From the customer: ${note}` }).eq("id", data.booking_id).then(() => null, () => null);
   }
-  if (body.marketingOptIn === true && data.booking_id) {
+  if (body.marketingOptIn === true && data.booking_id && !data.duplicate) {
     const { data: booked } = await db.from("service_booking").select("customer_id").eq("id", data.booking_id).maybeSingle();
     if (booked?.customer_id) {
       await db
@@ -260,9 +302,12 @@ async function handlePOST(request: NextRequest) {
   return NextResponse.json({
     bookingId: data.booking_id,
     managePath,
-    status: data.status,
-    scheduledStart: data.scheduled_start,
-    depositRequired: Number(data.deposit_required ?? 0),
+    status: record?.status ?? data.status,
+    scheduledStart: record?.scheduled_start ?? data.scheduled_start,
+    scheduledEnd: record?.scheduled_end ?? data.scheduled_end,
+    holdUntil: record?.hold_expires_at,
+    price: record ? record.price_quoted === null ? null : Number(record.price_quoted) : undefined,
+    depositRequired: Number(record ? record.deposit_required ?? 0 : data.deposit_required ?? (kind === "home" ? attrs.deposit_amount : 0) ?? 0),
     reference: `BK-${String(data.booking_id).replace(/-/g, "").slice(0, 6).toUpperCase()}`,
     businessName: business.name,
   });

@@ -14,10 +14,10 @@ export default function Loading() {
       </header>
       <div className="mx-auto max-w-[1280px] px-4 pb-16 pt-7 sm:px-8">
         <h1 className="font-heading text-[clamp(32px,4vw,52px)] font-extrabold leading-[1.05] tracking-[-0.02em] text-ink-heading">
-          What do you need near you today?
+          Whatever you need. Find it here.
         </h1>
         <p className="sr-only" role="status">
-          Finding shops near you
+          Finding products, services and businesses
         </p>
         <div className="mt-4 flex gap-2 overflow-hidden">
           {["w-24", "w-28", "w-20", "w-32", "w-24"].map((w) => (

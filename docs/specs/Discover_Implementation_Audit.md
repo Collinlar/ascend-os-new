@@ -1,0 +1,20 @@
+# Discover launch audit
+
+The December 2026 implementation targets a small organic pilot. This is a repository audit. It does not establish live traffic, funding, campaign obligations, moderation response times or deployment status.
+
+## Sources and decisions
+
+- Migration 0148 refreshed Shop listings only. Migration 0220 keeps the same listing IDs and moderation states. Existing product inclusion continues by default. Services require a decision in Growth → Visibility. The latest decision stores actor and time. Legal acceptance history and per-offer switches remain open.
+- The server reads discover_supply for both /discover and GET /api/discover. The projection applies current capabilities, restrictions, active branch, channel visibility, stock and booking configuration. Service quotes can have no fixed price. Staff availability indicates a configured path, not a free slot. Class sessions require a remaining seat. The first qualifying branch supplies the displayed city. Named delivery areas can also match. No distance, nationwide coverage or availability guarantee is inferred.
+- Search v1 uses exact matches, substring, token, synonym and single-edit matches in that order. Equal scores rotate daily with merchant interleaving. Price sort bypasses paid insertion. Intent and filters live in the URL. The server ranks the whole public supply in memory, so measure latency and payloads before expanding. Move filtering and pagination into the database for scale.
+- Only live public brand fields reach cards. Product and service links open /s and /b with the existing product or service parameter. Merchant pages own final price, availability, ordering, booking and payments. Reports go through the existing business report workflow. Item-specific case evidence and urgent takedown response times need operational validation.
+- The browser submits signed, expiring card events. A half-visible card for one continuous second counts as an impression. A receipt prevents double recording per action per card. The existing seven-day attribution path handles visits, orders and bookings. Discover search events contain intent, result count and two booleans. They omit query text, area and identity. These are page observations, not unique people. Exclude browse and pagination when analysing search success. Unique audience, fraud controls across reloads, quote conversion, refunds and retention jobs are outstanding.
+
+## Release checks
+
+1. Apply 0220 in staging after 0219. Check current participation, suspended listings, service-only accounts, branch coverage and Growth eligibility against real merchant configuration. Review terms and removal handling before rollout.
+2. Run node scripts/check-discover.mjs, node scripts/check-public-services.mjs, node scripts/check-storefront.mjs and TypeScript. Run scripts/check-discover.sql in a disposable migrated database. Check mobile and desktop layouts, keyboard use, slow connections, the report queue and anonymous merchant handoffs with staging accounts.
+3. Leave DISCOVER_PAID_ENABLED unset. Inventory existing campaigns and agree how to handle outstanding obligations before switching traffic. The pilot limits insertion to one per full group of five eligible cards. Only untargeted item campaigns qualify. Radius, interests, branch targeting and business campaigns need separate validation. Review funding, abuse prevention, spend reconciliation and audience capacity before any paid pilot. No budget or refund policy changes are included.
+4. If a problem occurs, disable paid delivery first. For a supply or privacy incident suspend affected listings and take Discover out of rotation. Do not expose the old search RPC as a fallback because it lacks the live eligibility and consent checks. Keep merchant commerce running independently. Preserve event and consent records during recovery.
+
+Deferred work includes editorial collections and Spotlight, saved accounts, order aggregation, reviews, recommendations, precise location and multi-merchant checkout.

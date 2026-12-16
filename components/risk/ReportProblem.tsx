@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { callApi } from "@/lib/http";
 import { REPORT_REASONS, type ReportSource } from "@/lib/risk/reports";
 
@@ -13,12 +13,15 @@ export default function ReportProblem({
   token,
   slug,
   businessName,
+  compact = false,
 }: {
   source: ReportSource;
   token?: string;
   slug?: string;
   businessName: string;
+  compact?: boolean;
 }) {
+  const id = useId();
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState<string>("");
   const [detail, setDetail] = useState("");
@@ -61,21 +64,21 @@ export default function ReportProblem({
 
   if (!open) {
     return (
-      <div className="mt-8 text-center">
+      <div className={compact ? "" : "mt-8 text-center"}>
         <button
           type="button"
           onClick={() => setOpen(true)}
           className="tap inline-flex min-h-[44px] items-center px-2 text-sm font-medium text-ink-muted underline underline-offset-4 hover:text-ink"
         >
-          Report a problem with this business
+          {compact ? "Report a problem" : "Report a problem with this business"}
         </button>
       </div>
     );
   }
 
   return (
-    <section aria-labelledby="report-heading" className="mt-8 border-t border-line pt-5 text-left">
-      <h2 id="report-heading" className="text-base font-semibold text-ink">
+    <section aria-labelledby={id} className="mt-4 border-t border-line py-5 text-left">
+      <h2 id={id} className="text-base font-semibold text-ink">
         What went wrong with {businessName}?
       </h2>
       <p className="mt-1 text-sm text-ink-muted">
@@ -94,7 +97,7 @@ export default function ReportProblem({
             >
               <input
                 type="radio"
-                name="report-reason"
+                name={id + "-reason"}
                 value={r.key}
                 checked={reason === r.key}
                 onChange={() => setReason(r.key)}
@@ -106,11 +109,11 @@ export default function ReportProblem({
         </div>
       </fieldset>
 
-      <label htmlFor="report-detail" className="mt-4 block text-sm font-medium text-ink">
+      <label htmlFor={id + "-detail"} className="mt-4 block text-sm font-medium text-ink">
         Tell us what happened
       </label>
       <textarea
-        id="report-detail"
+        id={id + "-detail"}
         value={detail}
         onChange={(e) => setDetail(e.target.value.slice(0, 600))}
         rows={3}
@@ -119,11 +122,11 @@ export default function ReportProblem({
       />
       <p className="mt-1 text-right text-xs text-ink-muted">{600 - detail.length} left</p>
 
-      <label htmlFor="report-phone" className="mt-2 block text-sm font-medium text-ink">
+      <label htmlFor={id + "-phone"} className="mt-2 block text-sm font-medium text-ink">
         Your WhatsApp number, if you want us to reply
       </label>
       <input
-        id="report-phone"
+        id={id + "-phone"}
         type="tel"
         inputMode="tel"
         autoComplete="tel"

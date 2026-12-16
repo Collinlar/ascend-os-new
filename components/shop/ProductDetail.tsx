@@ -14,6 +14,7 @@ import { fulfilmentFacts, type ShopSettings } from "@/lib/shop/settings";
 // basket.
 
 export default function ProductDetail({
+  previewing,
   product,
   inBasket,
   businessName,
@@ -26,6 +27,7 @@ export default function ProductDetail({
   onBuyNow,
   onOpenOther,
 }: {
+  previewing?: boolean;
   product: StorefrontProduct;
   /** Of this product, all sizes together: they share its stock. */
   inBasket: number;
@@ -40,6 +42,19 @@ export default function ProductDetail({
   onBuyNow?: (quantity: number, sizeId?: string) => void;
   onOpenOther: (product: StorefrontProduct) => void;
 }) {
+  const [shareStatus, setShareStatus] = useState("");
+  async function share() {
+    const url = new URL(`/s/${slug}?product=${product.id}`, window.location.origin).href;
+    try {
+      if (navigator.share) await navigator.share({ title: product.name, url });
+      else {
+        await navigator.clipboard.writeText(url);
+        setShareStatus("Link copied");
+      }
+    } catch (error) {
+      if ((error as Error).name !== "AbortError") setShareStatus(url);
+    }
+  }
   const sizes = product.sizes ?? [];
   const [quantity, setQuantity] = useState(1);
   const [sizeId, setSizeId] = useState<string | null>(sizes.length === 1 ? sizes[0].id : null);
@@ -78,6 +93,8 @@ export default function ProductDetail({
             {[product.category, businessName].filter(Boolean).join(" · ")}
           </p>
           <h1 className="mt-1 text-[22px] font-extrabold leading-tight tracking-[-0.02em] text-ink md:text-[30px]">{product.name}</h1>
+          {!previewing && <button type="button" className="tap text-sm font-bold underline" onClick={share}>Share product</button>}
+          <span role="status" className="ml-2 break-all text-sm">{shareStatus}</span>
           <p className="mt-2 flex flex-wrap items-center gap-2.5">
             <span className="num text-[22px] font-extrabold text-teal-dark md:text-[26px]">
               {sizes.length && !size ? "from " : ""}
@@ -151,7 +168,7 @@ export default function ProductDetail({
             ) : (
               <Way title="Collect it, or have it brought" detail="The shop confirms the delivery cost with you on WhatsApp before anything moves." />
             )}
-            <Way title={`Sold and delivered by ${businessName}`} detail="Confirmed by the shop on WhatsApp. You pay on the day." />
+            <Way title={`Sold by ${businessName}`} detail="Confirmed by the shop on WhatsApp. You pay on the day." />
           </div>
           <div className="mt-3">
             <ReportProblem source="shop" slug={slug} businessName={businessName} />

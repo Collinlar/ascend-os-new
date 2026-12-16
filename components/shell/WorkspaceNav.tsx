@@ -59,6 +59,7 @@ export default async function WorkspaceNav({ children }: { children: React.React
 
   return (
     <NavBar
+      key={workspace.businessId}
       items={workspace.items}
       businessName={workspace.businessName}
       locationName={workspace.allPlaces ? "All places" : workspace.locationName}

@@ -36,7 +36,7 @@ export default async function BookingLinkPage({ params }: { params: { token: str
     db
       .from("service_booking")
       .select(
-        "id, status, scheduled_start, scheduled_end, price_quoted, deposit_required, cancelled_by, cancellation_reason, deposit_to_return, deposit_returned_at, deposit_return_method, assigned_membership_id, item_id, item:item_id(name), location:location_id(name, address, city), provider:assigned_membership_id(person:person_id(full_name))"
+        "id, status, scheduled_start, scheduled_end, price_quoted, deposit_required, cancelled_by, cancellation_reason, deposit_to_return, deposit_returned_at, deposit_return_method, assigned_membership_id, item_id, location_id, item:item_id(name), location:location_id(name, address, city), provider:assigned_membership_id(person:person_id(full_name))"
       )
       .eq("id", link.bookingId)
       .maybeSingle(),
@@ -88,6 +88,7 @@ export default async function BookingLinkPage({ params }: { params: { token: str
     end: (b.scheduled_end as string) ?? null,
     serviceId: (b.item_id as string) ?? null,
     serviceName: (b.item as unknown as { name: string } | null)?.name ?? "Your booking",
+    locationId: b.location_id ?? null,
     providerId: (b.assigned_membership_id as string) ?? null,
     providerName: (b.provider as unknown as { person: { full_name: string } | null } | null)?.person?.full_name ?? null,
     place: place ? [place.name, place.city].filter(Boolean).join(", ") : null,

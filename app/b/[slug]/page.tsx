@@ -1,3 +1,6 @@
+import { cache } from "react";
+import { loadAppearance } from "@/lib/shop/appearance";
+import { businessStatus } from "@/lib/authority/business-status";
 import { loadBookingTerms, termsLines } from "@/lib/services/terms";
 import type { Metadata, Viewport } from "next";
 import { notFound } from "next/navigation";
@@ -25,7 +28,7 @@ export const viewport: Viewport = {
 // Customer Web booking page, opened from a WhatsApp link or QR code. No
 // account, no download (SRV-005, CHN-004).
 
-async function load(slug: string) {
+const load = cache(async (slug: string) => {
   try {
     const db = supabaseServer();
     const { data: business } = await db
@@ -33,7 +36,7 @@ async function load(slug: string) {
       .select("id, name, shop_slug, identity_verification")
       .eq("shop_slug", slug)
       .maybeSingle();
-    if (!business) return null;
+    if (!business || await businessStatus(business.id) !== "active") return null;
 
     // A booking page is public because its owner asked for one. Every
     // business got a shop_slug the moment it was created, and nothing here
@@ -55,7 +58,7 @@ async function load(slug: string) {
       address: (l.address as string) ?? null,
       city: (l.city as string) ?? null,
     }));
-    const location = places[0] ?? null;
+
 
     const { data: items } = await db
       .from("catalogue_item")
@@ -67,7 +70,7 @@ async function load(slug: string) {
     // Only staff with published availability can be booked (SRV-004).
     const { data: availability } = await db
       .from("staff_availability")
-      .select("membership_id, day_of_week, end_time, effective_from, effective_to")
+      .select("membership_id")
       .eq("business_id", business.id);
 
     const providerIds = Array.from(
@@ -79,6 +82,7 @@ async function load(slug: string) {
       const { data: memberships } = await db
         .from("business_membership")
         .select("id, person:person_id(full_name)")
+        .eq("business_id", business.id)
         .in("id", providerIds)
         .eq("status", "active");
       providers = (memberships ?? []).map((m) => ({
@@ -88,7 +92,7 @@ async function load(slug: string) {
       }));
     }
 
-    const services: BookableService[] = (items ?? []).map((item) => {
+    const services: BookableService[] = (items ?? []).filter(i => !i.service_attributes?.archived).map((item) => {
       const attrs = (item.service_attributes ?? {}) as Record<string, unknown>;
       return {
         id: item.id,
@@ -99,6 +103,8 @@ async function load(slug: string) {
         depositAmount: attrs.deposit_amount ? Number(attrs.deposit_amount) : null,
         category: (item.category as string) || null,
         photo: (item.photo_url as string) || null,
+        providerIds: Array.isArray(attrs.provider_ids) ? attrs.provider_ids : [],
+        fullPayment: attrs.deposit_mode === "full",
         priceFrom: attrs.price_mode === "from",
         // How it is booked, and home service (round 4, S3).
         model: (["class_session", "quote_first"].includes(String(attrs.booking_model)) ? attrs.booking_model : "fixed_slot") as BookableService["model"],
@@ -122,58 +128,27 @@ async function load(slug: string) {
       }));
     }
 
-    // "Open today until 8pm": the latest anybody works today (round 4, S1).
-    // Ascend keeps no opening hours, so the team's own hours say it.
-    const today = new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Accra" });
-    const dow = new Date(`${today}T12:00:00Z`).getUTCDay();
-    const ends = (availability ?? [])
-      .filter((a) => a.day_of_week === dow && (!a.effective_from || a.effective_from <= today) && (!a.effective_to || a.effective_to >= today) && a.end_time)
-      .map((a) => String(a.end_time).slice(0, 5))
-      .sort();
-    const last = ends[ends.length - 1];
-    const openUntil = last ? hourLabel(last) : null;
-
-    // The next free time: the shortest service, anybody, today and the next
-    // few days. A handful of lookups, so the page stays quick.
-    let nextFree: string | null = null;
-    const shortest = services.filter((s) => s.model === "fixed_slot").sort((a, b) => a.durationMinutes - b.durationMinutes)[0];
-    if (shortest && providers.length > 0) {
-      for (let i = 0; i < 4 && !nextFree; i += 1) {
-        const day = new Date(Date.now() + i * 864e5).toLocaleDateString("en-CA", { timeZone: "Africa/Accra" });
-        const found = await Promise.all(
-          providers.slice(0, 6).map((p) =>
-            db
-              .rpc("available_slots", { p_item_id: shortest.id, p_membership_id: p.membershipId, p_date: day })
-              .then((r) => ((r.data ?? []) as Array<{ slot_start: string }>).map((s) => s.slot_start), () => [] as string[])
-          )
-        );
-        const soonest = found.flat().filter((s) => new Date(s).getTime() > Date.now()).sort()[0];
-        if (soonest) nextFree = soonest;
-      }
-    }
-
-    const cities = Array.from(new Set(places.map((p) => p.city).filter(Boolean)));
-    const cats = Array.from(new Set(services.map((s) => s.category).filter(Boolean))).slice(0, 4);
-    const about = [cats.length ? cats.join(", ") : null, places.length > 1 ? places.map((p) => p.name).join(", ") : cities.join(", ")]
-      .filter(Boolean)
-      .join(". ");
-
+    const [appearance, contact] = await Promise.all([
+      loadAppearance(db, business.id),
+      db.from("shop_settings").select("contact_line").eq("business_id", business.id).maybeSingle(),
+    ]);
     // The free-change window (round 4, S2); null before 0151. The full
     // terms (0213), in the customer's words, when they exist.
     const windowHours = await db.rpc("booking_change_window", { p_business: business.id }).then((r) => (r.error ? null : Number(r.data)), () => null);
     const bt = await loadBookingTerms(business.id).catch(() => null);
-    const terms = bt?.ready ? termsLines(bt, services.some((s) => (s.depositAmount ?? 0) > 0)) : null;
+    for (const service of services) {
+      service.terms = bt?.ready ? termsLines(bt, service.model !== "class_session" && Boolean(service.depositAmount)) : [];
+    }
 
     return {
       windowHours,
-      terms,
+      look: appearance.live,
+      shop: access.capabilities.has("shop.storefront") && !appearance.paused,
       businessName: business.name,
-      city: location?.city ?? null,
+      contact: contact.data?.contact_line ?? "",
       slug: business.shop_slug as string,
       verified: business.identity_verification === "verified",
-      about: about ? `${about}.` : "",
-      openUntil,
-      nextFree,
+      about: appearance.live.summary ?? "",
       places,
       services,
       providers,
@@ -181,30 +156,27 @@ async function load(slug: string) {
   } catch {
     return null;
   }
-}
+});
 
 // Almost every visit starts as a link pasted into WhatsApp, where the
 // preview card is the first thing anybody sees of this business.
 export async function generateMetadata({
-  params,
+  params, searchParams,
 }: {
+  searchParams: { service?: string };
   params: { slug: string };
 }): Promise<Metadata> {
   const data = await load(params.slug);
   if (!data) return { title: "Booking page not found" };
 
-  const where = data.city ? ` in ${data.city}` : "";
-  const description =
-    data.services.length > 0
-      ? `Book ${data.businessName}${where}. ${data.services.length} ${
-          data.services.length === 1 ? "service" : "services"
-        }, confirmed on WhatsApp.`
-      : `${data.businessName}${where} takes bookings online.`;
-
+  const selected = data.services.find(s => s.id === searchParams.service);
+  if (searchParams.service && !selected) notFound();
+  const title = [selected?.name ?? "Services", data.businessName].join(" · ");
+  const description = selected?.description || data.about || `Explore services at ${data.businessName}. No account needed.`;
+  const image = selected?.photo || data.look.coverUrl || data.look.logoUrl;
   return {
-    title: `${data.businessName} · Book a time`,
-    description,
-    openGraph: { title: data.businessName, description, type: "website" },
+    title, description,
+    openGraph: { title, description, type: "website", images: image ? [image] : undefined },
     robots: { index: true, follow: true },
   };
 }
@@ -217,7 +189,7 @@ export default async function BookingPage({
   searchParams: { service?: string };
 }) {
   const data = await load(params.slug);
-  if (!data) notFound();
+  if (!data || (searchParams.service && !data.services.some(s => s.id === searchParams.service))) notFound();
 
   return (
     <main className="min-h-screen bg-white">
@@ -226,13 +198,13 @@ export default async function BookingPage({
         businessName={data.businessName}
         verified={data.verified}
         about={data.about}
-        openUntil={data.openUntil}
-        nextFree={data.nextFree}
+        contact={data.contact}
+        look={data.look}
+        shop={data.shop}
         places={data.places}
         services={data.services}
         providers={data.providers}
         windowHours={data.windowHours}
-        terms={data.terms}
         initialServiceId={searchParams.service ?? null}
       />
       {/* Clear of the booking button, which is fixed to the foot of the page. */}
@@ -241,12 +213,4 @@ export default async function BookingPage({
       </div>
     </main>
   );
-}
-
-/** "20:00" to "8pm", "17:30" to "5:30pm". */
-function hourLabel(hhmm: string): string {
-  const [h, m] = hhmm.split(":").map(Number);
-  const suffix = h >= 12 ? "pm" : "am";
-  const h12 = h % 12 === 0 ? 12 : h % 12;
-  return m ? `${h12}:${String(m).padStart(2, "0")}${suffix}` : `${h12}${suffix}`;
 }

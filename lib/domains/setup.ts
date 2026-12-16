@@ -109,6 +109,10 @@ export async function setupPath(
       : Promise.resolve({ count: 0 }),
   ]);
 
+  // A failed read cannot establish that a setup step is unfinished.
+  if ([items, priced, tills, pins, movements, serviceItems, availability, bookings, issued].some(r => r.count === null)) {
+    throw new Error("setup_unavailable");
+  }
   const itemCount = items.count ?? 0;
   const serviceCount = serviceItems.count ?? 0;
   const pricedCount = priced.count ?? 0;

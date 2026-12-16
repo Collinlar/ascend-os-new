@@ -1,80 +1,45 @@
-// Public Discover search, and click recording. No account required: this is
-// how customers find businesses (DSC-003).
-
 import { NextRequest, NextResponse } from "next/server";
 import { randomBytes } from "crypto";
 import { supabaseServer } from "@/lib/supabase";
 import { withAuthority } from "@/lib/authority/with-authority";
+import { marketplace, verify } from "@/lib/discover/marketplace";
 
 export const dynamic = "force-dynamic";
 
 async function handleGET(request: NextRequest) {
-  const params = request.nextUrl.searchParams;
-  const db = supabaseServer();
-
-  const { data, error } = await db.rpc("discover_search", {
-    p_query: params.get("q") || null,
-    p_city: params.get("city") || null,
-    p_category: params.get("category") || null,
-    p_limit: 20,
-  });
-
-  if (error) {
-    return NextResponse.json(
-      { error: "We could not search just now. Try again in a moment." },
-      { status: 502 }
-    );
+  try {
+    const { shelves, ...response } = await marketplace(Object.fromEntries(request.nextUrl.searchParams));
+    return NextResponse.json(response, { headers: { "Cache-Control": "private, no-store" } });
+  } catch {
+    return NextResponse.json({ error: "Search is temporarily unavailable." }, { status: 503 });
   }
-
-  // Impressions are recorded for the promoted rows the customer was
-  // actually shown, so merchants can see reach they paid for.
-  const promoted = (data ?? []).filter(
-    (r: { promoted: boolean; campaign_id: string | null }) => r.promoted && r.campaign_id
-  );
-  if (promoted.length > 0) {
-    await db.from("discover_event").insert(
-      promoted.map((r: { listing_id: string; campaign_id: string }) => ({
-        listing_id: r.listing_id,
-        campaign_id: r.campaign_id,
-        interaction: "impression",
-        was_promoted: true,
-      }))
-    );
-  }
-
-  return NextResponse.json({ results: data ?? [] });
 }
 
 async function handlePOST(request: NextRequest) {
-  let body: { listingId?: string; campaignId?: string; sessionRef?: string };
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: "That did not go through." }, { status: 400 });
-  }
-  if (!body.listingId) {
-    return NextResponse.json({ error: "Missing listing." }, { status: 422 });
-  }
-
-  // The click's private reference, made here so a page cannot invent one.
-  // It rides on the link to the shop so what follows can be counted for
-  // the promotion (round 3, P1).
-  const ref = randomBytes(16).toString("hex");
+  const body = await request.json().catch(() => null);
+  const event = verify(body?.ticket);
+  if (!event) return NextResponse.json({ recorded: false }, { status: 400 });
   const db = supabaseServer();
-  const { error } = await db.rpc("record_discover_click", {
-    p: {
-      listing_id: body.listingId,
-      campaign_id: body.campaignId ?? "",
-      session_ref: ref,
-    },
-  });
-
-  // A click that fails to record must never block the customer from
-  // reaching the business they chose.
-  if (error) {
-    return NextResponse.json({ recorded: false });
+  if (event.intent && body.action === "search") {
+    const { id, intent, has_query, has_area, results } = event;
+    const { error } = await db.from("discover_search_event").insert({ id, intent, has_query, has_area, results });
+    return NextResponse.json({ recorded: !error });
   }
-  return NextResponse.json({ recorded: true, ref });
+  if (
+    !event.listing ||
+    !["click", "impression"].includes(body.action) ||
+    (event.campaign && process.env.DISCOVER_PAID_ENABLED !== "true")
+  )
+    return NextResponse.json({ recorded: false });
+  const ref = randomBytes(16).toString("hex");
+  const { data } = await db.rpc("discover_interact", {
+    p_card: event.id,
+    p_listing: event.listing,
+    p_campaign: event.campaign,
+    p_action: body.action,
+    p_ref: ref,
+  });
+  return NextResponse.json({ recorded: data === true, ref: data && body.action === "click" ? ref : undefined });
 }
 
 export const GET = withAuthority("discover", "GET", handleGET);

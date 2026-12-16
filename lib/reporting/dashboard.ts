@@ -1,291 +1,155 @@
-// Business Pulse: an operational read of today, not a formal readiness
-// score (REP-012). Actions and exceptions come first, totals second
-// (OFF-008), and every figure states what it counts so "sales" and "money
-// received" are never confused (REP-003).
-
+import "server-only";
 import { supabaseServer } from "@/lib/supabase";
-import { activeMembership } from "@/lib/auth/active-business";
-import { effectiveAccess } from "@/lib/domains/entitlements";
-import type { UUID } from "@/lib/domains/types";
-import { coreDashboardFigures, coreSettlementFigures } from "@/lib/reporting/core-readers";
+import { resolveAuthority } from "@/lib/authority/context";
+import { stockPage, expirySummary } from "@/lib/domains/inventory";
+import { loadDevices } from "@/lib/devices/load";
+import { issuesOf, needsReview } from "@/lib/devices/states";
+import { loadAttention as salesAttention } from "@/lib/sales/workspace";
+import { coreDashboardFigures } from "./core-readers";
+import { loadOwed } from "./money";
+import { CHANNEL_LABEL, loadHomeFigures } from "./home";
+import { homeAccess, shortcuts } from "./home-rules";
+import { priorities } from "./attention";
+import { formatGHS } from "@/lib/money";
+import type { Workspace } from "@/lib/nav/workspace";
+import type { AttentionRow } from "@/components/shell/AttentionList";
 
-export interface AttentionItem {
-  id: string;
-  label: string;
-  action: string;
-  href: string;
-  tone: "gold" | "teal";
-  /**
-   * What a business must be able to do for this to be worth telling them.
-   * Legacy records outlive entitlements, and a business that no longer
-   * takes orders online still has old ones sitting in the table: sending
-   * a till merchant to a shop queue is asking them to act on something
-   * they do not have. Undefined means it applies to everyone.
-   */
-  requires?: string;
-}
+type Activity = { at: string; label: string; detail: string; href: string };
+type Metric = { label: string; value: string; sub: string; href: string };
 
-export interface DashboardData {
-  businessName: string;
-  locationName: string | null;
-  attention: AttentionItem[];
-  // Revenue earned today, counted once at the point it was earned.
-  salesToday: number;
-  saleCount: number;
-  // Money actually received today, which is a different question.
-  receivedToday: number;
-  verifiedReceived: number;
-  owed: number;
-  owedCustomers: number;
-  oldestOwedDays: number | null;
-  /** The commerce core could not be read: the money figures are not known. */
-  moneyUnavailable: boolean;
-  /** Paid online, still with the payment provider on its way to the merchant (0092). */
-  onItsWay: number;
-  /** Paid out to the merchant's account today (0092). */
-  paidOutToday: number;
-  balance: number;
-  unsyncedSales: number;
-  lastDeviceSync: string | null;
-  /** Tills with an open shift right now, which is what "selling" means. */
-  tillsSelling: number;
-  /** When the first till of the day opened, if one has. */
-  openedAt: string | null;
-}
-
-function today(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
-export async function loadDashboard(
-  personId: UUID,
-  /** The place chosen at the top, or null for every place. Sales, money
-   *  and tills follow it; orders waiting, the Ascend Balance and online
-   *  payouts belong to the whole business and do not. Nor does the
-   *  overdue reminder: invoices carry no place, so it is read for the
-   *  whole business whichever place is chosen. */
-  placeId: UUID | null = null
-): Promise<DashboardData | null> {
+export async function loadDashboard(w: Workspace, period: 7 | 14 | 30 | "bell") {
+  const { businessId, placeFilter: place } = w;
+  const ctx = await resolveAuthority(w.personId, businessId).catch(() => null);
+  if (!ctx || ctx.businessId !== businessId) return null;
+  const a = homeAccess(ctx, place);
+  if (!a) return null;
+  const home = period !== "bell";
   const db = supabaseServer();
-
-  const membership = await activeMembership<{ business_id: string; business: { name: string } | null }>(personId, "business_id, business:business_id(name)");
-  if (!membership) return null;
-
-  const businessId = membership.business_id as string;
-  const businessName =
-    (membership.business as unknown as { name: string } | null)?.name ?? "Your business";
-  const day = today();
-
-  const [location, pendingOrders, balanceRows, devices, blockedMessages, core, settlement, wholeCore] = await Promise.all([
-    placeId
-      ? db.from("location").select("name").eq("business_id", businessId).eq("id", placeId).maybeSingle()
-      : db
-          .from("location")
-          .select("name")
-          .eq("business_id", businessId)
-          .eq("active", true)
-          .order("created_at")
-          .limit(1)
-          .maybeSingle(),
-    // Orders waiting to be accepted: an action for the owner, not a money
-    // figure, so it is read from the orders themselves.
-    db
-      .from("shop_order")
-      .select("id, placed_at")
-      .eq("business_id", businessId)
-      .eq("status", "pending"),
-    db.from("balance_entry").select("amount").eq("business_id", businessId),
-    (placeId
-      ? db
-          .from("device_registration")
-          .select("label, last_sync_at, pending_transaction_count, status")
-          .eq("business_id", businessId)
-          .eq("status", "active")
-          .eq("location_id", placeId)
-      : db
-          .from("device_registration")
-          .select("label, last_sync_at, pending_transaction_count, status")
-          .eq("business_id", businessId)
-          .eq("status", "active")),
-    db
-      .from("message")
-      .select("id")
-      .eq("business_id", businessId)
-      .eq("status", "blocked_no_balance")
-      .limit(5),
-    // Every money figure comes from the commerce core (Phase 2, steps 2d.4
-    // and 2d.5): sales earned today on every channel less what was given
-    // back, money received less refunds, and what customers have committed
-    // to and not paid (lib/reporting/core-readers.ts, 0087).
-    coreDashboardFigures(businessId, day, placeId),
-    // Where online payments have got to: still with the provider, or paid
-    // out to the merchant today (0092).
-    coreSettlementFigures(businessId, day),
-    // With a place chosen, the whole business's figures as well, for the
-    // overdue reminder only: an invoice belongs to no one place, so the
-    // place's own figures never count it, and the reminder would vanish
-    // the moment a shop is picked.
-    placeId ? coreDashboardFigures(businessId, day) : Promise.resolve(null),
+  const now = new Date();
+  const day = now.toISOString().slice(0, 10); // Accra is UTC year-round
+  const start = day + "T00:00:00Z";
+  const end = new Date(Date.parse(start) + 86400000).toISOString();
+  const scope = place ? w.locationName ?? "Selected location" : "Whole business";
+  const missing = new Set<string>();
+  async function read<T>(enabled: boolean, label: string, query: () => PromiseLike<T | null>) {
+    if (!enabled) return null;
+    try {
+      const result = await query();
+      if (result != null) return result;
+    } catch { /* Other domains remain usable. */ }
+    missing.add(label);
+    return null;
+  }
+  const count = { count: "exact", head: true } as const;
+  async function exact(q: PromiseLike<{ count: number | null; error: unknown }>) {
+    const r = await q;
+    return r.error ? null : r.count;
+  }
+  const bookings = (mode: "count" | "recent" | "trend" = "count") => {
+    const options = mode === "count" ? count : mode === "trend" ? { count: "exact" as const } : {};
+    let q = db.from("service_booking").select("created_at,status,scheduled_start", options).eq("business_id", businessId);
+    if (place) q = q.eq("location_id", place);
+    if (a.own) q = q.eq("assigned_membership_id", a.own);
+    return q;
+  };
+  const orders = () => db.from("shop_order").select("id", count).eq("business_id", businessId);
+  const docs = () => db.from("document").select("issued_at,number").eq("business_id", businessId).eq("type", "invoice").not("issued_at", "is", null);
+  const money = a.money && a.reports;
+  const scheduledIn = (from: string, mode: "count" | "trend") => bookings(mode)
+    .gte("scheduled_start", from).lt("scheduled_start", end).in("status", ["confirmed", "in_progress", "completed"]);
+  const bookingTrend = a.bookings && (!a.sales || (!a.orders && !a.pos && !a.docs));
+  const [core, aging, figures, stock, expiry, devices, sales, pending, ready, progress, requests, scheduled, messages, recentOrders, recentBookings, invoices, schedule] = await Promise.all([
+    read(home && (money || a.sales), "Daily totals", () => coreDashboardFigures(businessId, day, place)),
+    read(money, "Receivables", () => loadOwed(businessId, a.docs ? null : place)),
+    read(period !== "bell" && a.sales, "Sales history", () => loadHomeFigures(businessId, day, place, period === "bell" ? 14 : period)),
+    read(a.inventory, "Stock", async () => {
+      const placeIds = place ? [place] : w.places.map(p => p.id);
+      if (!placeIds.length) return null;
+      return stockPage({ businessId, placeIds, placeMarks: ctx.capabilities.has("inventory.purchasing"), limit: 1 });
+    }),
+    read(a.expiry, "Expiry", () => expirySummary(businessId)),
+    read(a.devices, "Devices", () => loadDevices({ businessId, placeFilter: place, locationScope: ctx.locationScope?.length ? ctx.locationScope : null })),
+    read(a.sales && a.money, "Payment reviews", () => salesAttention(businessId, place)),
+    read(a.orders, "Orders", () => exact(orders().eq("status", "pending"))),
+    read(a.orders, "Orders", () => exact(orders().eq("status", "ready"))),
+    read(a.orders, "Orders", () => exact(orders().in("status", ["confirmed", "preparing"]))),
+    read(a.bookings, "Booking requests", () => exact(bookings().eq("status", "requested"))),
+    read(home && a.bookings, "Schedule", () => exact(scheduledIn(start, "count"))),
+    read(a.settings, "Messages", () => exact(db.from("message").select("id", count).eq("business_id", businessId).eq("status", "blocked_no_balance"))),
+    read(home && a.orders, "Order activity", async () => (await db.from("shop_order").select("placed_at,status").eq("business_id", businessId).order("placed_at", { ascending: false }).limit(5)).data),
+    read(home && a.bookings, "Booking activity", async () => (await bookings("recent").order("created_at", { ascending: false }).limit(5)).data),
+    read(home && a.docs, "Invoices", async () => (await docs().order("issued_at", { ascending: false }).limit(5)).data),
+    read(home && bookingTrend, "Booking trend", async () => {
+      if (period === "bell") return null;
+      const first = Date.parse(end) - period * 86400000;
+      const result = await scheduledIn(new Date(first).toISOString(), "trend");
+      // Never plot a partial page as a complete schedule.
+      if (!result.data || result.count !== result.data.length) return null;
+      const buckets = Array.from({ length: period }, (_, i) => ({
+        day: new Date(first + i * 86400000).toISOString().slice(0, 10), count: 0,
+      }));
+      for (const r of result.data) buckets[Math.floor((Date.parse(r.scheduled_start) - first) / 86400000)].count++;
+      return buckets;
+    }),
   ]);
 
-  // There is no second source to fall back to. If the core cannot be read,
-  // the money cards say so rather than showing figures from somewhere else.
-  const moneyUnavailable = core === null;
-  const shown = core ?? {
-    salesToday: 0,
-    saleCount: 0,
-    receivedToday: 0,
-    verifiedReceived: 0,
-    owed: 0,
-    owedCustomers: 0,
-    overdueCount: 0,
-    overdueAmount: 0,
-    oldestOwedDays: null,
-  };
-
-  const balance = round2(
-    (balanceRows.data ?? []).reduce((n, b) => n + Number(b.amount), 0)
-  );
-
-  const unsyncedSales = (devices.data ?? []).reduce(
-    (n, d) => n + (d.pending_transaction_count ?? 0),
-    0
-  );
-  // Who is actually behind a till right now, and when the day started.
-  // The design says "3 tills selling" and "opened 7:20am", and both are
-  // real: an open shift is a person at a counter, not a paired device
-  // sitting in a drawer.
-  let shiftQuery = db
-    .from("pos_shift")
-    .select("device_id, opened_at")
-    .eq("business_id", businessId)
-    .eq("status", "open");
-  if (placeId) shiftQuery = shiftQuery.eq("location_id", placeId);
-  const { data: openShifts } = await shiftQuery;
-
-  const tillsSelling = new Set(
-    (openShifts ?? []).map((r) => r.device_id).filter(Boolean)
-  ).size;
-  const openedAt =
-    (openShifts ?? [])
-      .map((r) => r.opened_at as string)
-      .sort()[0] ?? null;
-
-  const lastDeviceSync =
-    (devices.data ?? [])
-      .map((d) => d.last_sync_at as string | null)
-      .filter(Boolean)
-      .sort()
-      .reverse()[0] ?? null;
-
-  // Decisions the owner should make, most time-sensitive first.
-  const attention: AttentionItem[] = [];
-
-  const pending = pendingOrders.data ?? [];
-  if (pending.length > 0) {
-    const oldest = pending
-      .map((o) => new Date(o.placed_at as string).getTime())
-      .sort()[0];
-    const waitedMinutes = Math.floor((Date.now() - oldest) / 60000);
-    attention.push({
-      id: "pending-orders",
-      label:
-        pending.length === 1
-          ? `A customer is waiting on you to confirm their order${waitedMinutes > 30 ? `, ${humanMinutes(waitedMinutes)} now` : ""}`
-          : `${pending.length} orders are waiting for you to confirm them${(() => {
-              // Requests 3 days old or more need a fresh price and stock check (Shop spec 9.1).
-              const old = pending.filter((o) => Date.now() - new Date(o.placed_at as string).getTime() >= 3 * 864e5).length;
-              return old > 0 ? `, ${old} for 3 days or more` : "";
-            })()}`,
-      action: "Open orders",
-      href: "/orders",
-      tone: "gold",
-      requires: "shop.orders",
-    });
+  const rows: AttentionRow[] = [];
+  function add(id: string, title: string, action: string, href: string, icon: AttentionRow["icon"], critical = false) {
+    rows.push({ id, title, action, href, icon, tone: critical ? "red" : "gold" });
   }
-
-  // Overdue is business-wide whatever place is chosen (see wholeCore).
-  const overdue = placeId ? wholeCore : core;
-  if (overdue && overdue.overdueCount > 0) {
-    attention.push({
-      id: "overdue",
-      label: `${overdue.overdueCount} invoice${overdue.overdueCount === 1 ? "" : "s"} past the due date, ${formatShort(
-        overdue.overdueAmount
-      )} in total${placeId ? ", across all your places" : ""}`,
-      action: "See who owes you",
-      href: "/documents",
-      tone: "gold",
-      requires: "documents.issue",
-    });
+  const wide = place ? " · Whole business" : "";
+  const bookingScope = a.own ? "Your bookings" : scope;
+  if (pending) add("orders", `Awaiting confirmation · ${pending} Shop ${pending === 1 ? "order" : "orders"}${wide}`, "Review orders", "/orders", "inbox");
+  if (ready) add("ready", `Ready for handover · ${ready}${wide}`, "Check orders", "/orders", "inbox");
+  if (progress) add("fulfil", `Orders in preparation · ${progress}${wide}`, "Manage orders", "/orders", "inbox");
+  if (requests) add("requests", `Booking requests · ${requests}${a.own ? " assigned to you" : ""}`, "Review requests", "/bookings?view=requests", "calendar");
+  // Match Money for place totals. Invoices without a location still need
+  // a business-wide route to Documents without repeating them in Money.
+  const local = aging?.filter(r => !place || r.locationId === place);
+  const sum = (items: NonNullable<typeof aging>) => items.reduce((n,r) => n + Math.round(r.outstanding * 100), 0) / 100;
+  const pastDue = (items: NonNullable<typeof aging>) => sum(items.filter(r => (r.daysOverdue ?? 0) > 0));
+  const overdue = local ? pastDue(local) : 0;
+  if (overdue) add("overdue", `${formatGHS(overdue)} past due`, "Review receivables", "/money/owed", "money");
+  if (a.docs && place && aging) {
+    const invoicesDue = pastDue(aging.filter(r => !r.locationId && r.origin === "document" && r.document));
+    if (invoicesDue) add("invoice-due", `${formatGHS(invoicesDue)} past due on business-wide invoices`, "Review invoices", "/documents", "file");
   }
-
-  if (unsyncedSales > 0) {
-    attention.push({
-      id: "unsynced",
-      label: `${unsyncedSales} sale${unsyncedSales === 1 ? "" : "s"} still saved on a till, not sent yet`,
-      action: "Check your tills",
-      href: "/devices",
-      tone: "gold",
-      requires: "pos.tills",
-    });
+  if (messages) add("messages", "Customer messages blocked by insufficient funds" + wide, "Review balance", "/billing/payments", "money");
+  for (const item of sales?.items ?? []) {
+    if (item.key === "momo" || item.key === "refund_unpaid") add(item.key, item.title, item.action, item.href, "money");
   }
+  const review = devices?.devices.filter(d => needsReview(d)) ?? [];
+  if (review.length) add("devices", `Devices needing review · ${review.length}`, "Check device status", "/devices", "device", review.some(d => issuesOf(d).some(i => i.tone === "bad")));
+  const counts = stock?.counts;
+  if (counts?.out) add("out", `Out of stock · ${counts.out}`, "View inventory", "/inventory?show=out", "box");
+  else if (counts?.low) add("low", `Low stock · ${counts.low}`, "Review inventory", "/inventory?show=low", "box");
+  if (expiry?.expiredBatches) add("expired", `Expired batches · ${expiry.expiredBatches}${wide}`, "Check expiry", "/inventory?tab=stock&view=expiry", "box", true);
+  else if (expiry?.soonBatches) add("expiry-soon", `Expiring soon · ${expiry.soonBatches}${wide}`, "Check expiry", "/inventory?tab=stock&view=expiry", "box");
 
-  if ((blockedMessages.data ?? []).length > 0) {
-    attention.push({
-      id: "no-balance",
-      label:
-        "Some customer messages could not be sent because your Ascend Balance ran out",
-      action: "Top up",
-      href: "/dashboard",
-      tone: "teal",
-    });
+  const recent: Activity[] = [];
+  for (const r of figures?.recent ?? []) recent.push({ at: r.at, label: r.items || "Recorded sale", detail: (CHANNEL_LABEL[r.channel] ?? "Sale") + " · " + formatGHS(r.total), href: "/sales" });
+  for (const r of recentOrders ?? []) recent.push({ at: r.placed_at, label: "Shop order placed" + wide, detail: String(r.status).replaceAll("_", " "), href: "/orders" });
+  for (const r of recentBookings ?? []) recent.push({ at: r.created_at, label: "Booking added", detail: String(r.status).replaceAll("_", " "), href: "/bookings" });
+  for (const r of invoices ?? []) recent.push({ at: r.issued_at, label: "Invoice issued" + wide, detail: r.number ?? "", href: "/documents" });
+  recent.sort((x,y) => Date.parse(y.at) - Date.parse(x.at));
+
+  const metrics: (Metric & { rank: number })[] = [];
+  function card(rank: number, label: string, value: string, sub: string, href: string) {
+    metrics.push({ rank, label, value, sub, href });
   }
-
-  // Nothing is filtered on the way in, so a figure still counts every
-  // record. Only what the merchant is pointed at is filtered.
-  let capabilities = new Set<string>();
-  try {
-    capabilities = (await effectiveAccess(businessId)).capabilities;
-  } catch {
-    // Unreadable entitlements should not silence a real warning.
-    capabilities = new Set(attention.map((a) => a.requires ?? ""));
-  }
-  const reachable = attention.filter(
-    (item) => !item.requires || capabilities.has(item.requires)
-  );
-
+  if (a.sales && core) card(95, "Net sales today", formatGHS(core.salesToday), `${core.saleCount} recorded · ${scope}`, "/sales");
+  if (money && core) card(94, "Money received today", formatGHS(core.receivedToday), "After refunds · " + scope +
+    (core.verifiedReceived ? ` · ${formatGHS(core.verifiedReceived)} provider-confirmed before refunds` : ""), "/money");
+  if (local) card(sum(local) || invoices?.length ? 78 : 40, "Owed to you", formatGHS(sum(local)), "Outstanding · " + scope, "/money/owed");
+  if (counts?.counted) card(counts.low || counts.out ? 86 : 60, "Stock needs attention", String(counts.low + counts.out), `${counts.low} low · ${counts.out} out · ${scope}`, "/inventory");
+  if (scheduled !== null) card(scheduled || recentBookings?.length ? 89 : 55, "Bookings today", String(scheduled), "Scheduled · " + bookingScope, "/bookings");
+  if (requests !== null) card(requests ? 82 : 35, "Booking requests", String(requests), bookingScope, "/bookings?view=requests");
+  if (pending !== null) card(pending || recentOrders?.length ? 88 : 54, "Orders to confirm", String(pending), "Shop · Whole business", "/orders");
+  if (progress !== null && ready !== null) card(progress + ready ? 81 : 34, "Preparing or ready", String(progress + ready), `${ready} ready · Whole business`, "/orders");
+  if (a.docs && local) card(65, "Past due", formatGHS(overdue), "Part of outstanding · " + scope, "/money/owed");
+  const quick = shortcuts(a, (pending ?? 0) + (ready ?? 0) + (progress ?? 0), (scheduled ?? 0) + (requests ?? 0), invoices?.length ?? 0, !!figures?.recent.some(r => r.channel === "pos"));
   return {
-    businessName,
-    locationName: (location.data?.name as string) ?? null,
-    attention: reachable,
-    salesToday: shown.salesToday,
-    saleCount: shown.saleCount,
-    receivedToday: shown.receivedToday,
-    verifiedReceived: shown.verifiedReceived,
-    owed: shown.owed,
-    owedCustomers: shown.owedCustomers,
-    oldestOwedDays: shown.oldestOwedDays,
-    moneyUnavailable,
-    onItsWay: settlement?.onItsWay ?? 0,
-    paidOutToday: settlement?.paidOutToday ?? 0,
-    balance,
-    unsyncedSales,
-    lastDeviceSync,
-    tillsSelling,
-    openedAt,
+    a, scope, schedule, figures, quick, rows: priorities(rows), missing: Array.from(missing),
+    metrics: metrics.sort((x,y) => y.rank - x.rank).slice(0,4), recent: recent.slice(0,5),
   };
-}
-
-function round2(n: number): number {
-  return Math.round(n * 100) / 100;
-}
-
-function humanMinutes(minutes: number): string {
-  if (minutes < 60) return `${minutes} minutes`;
-  const hours = Math.round(minutes / 60);
-  return hours < 24 ? `${hours} hours` : `${Math.round(hours / 24)} days`;
-}
-
-function formatShort(amount: number): string {
-  return `GHS ${amount.toLocaleString("en-GH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }

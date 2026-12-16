@@ -65,6 +65,7 @@ const ROUTE_GROUP: Record<string, string> = {
   "devices/pairing-code": "team",
   "business/product-sets": "team",
   "discover/promote": "growth",
+  "discover/visibility": "growth",
   "readiness/mot": "growth",
   sharing: "growth",
   "payments/initiate": "growth",

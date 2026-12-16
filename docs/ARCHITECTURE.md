@@ -354,19 +354,29 @@ settles a receivable without posting revenue. Balance top-ups post as
 `adjustment` and are excluded from the `business_revenue` view, because a
 merchant buying Ascend services is not customer income.
 
-**Dashboard** (`lib/reporting/dashboard.ts`) reads real records:
+**Home on Business Web** uses `lib/reporting/dashboard.ts` for both the
+page and the bell. The [v1.0 proposal](specs/Ascend_Home_Adaptive_Business_Dashboard_and_Commercial_Progression_Experience_Specification_v1.0.md)
+also describes future channels, commercial offers and Assistant behavior.
 
-- Attention items are computed, not decorative: orders awaiting
-  confirmation (with how long a customer has waited), overdue invoices with
-  their total, sales still sitting unsent on a till, and messages blocked
-  by an empty balance. An empty list says so plainly instead of inventing
-  filler.
-- **Sales today** sums POS sales and fulfilled Shop orders from their own
-  source records, so the two channels cannot double-count (REP-004).
-- **Money received today** is deliberately a separate card from sales, and
-  names how much was provider-confirmed versus declared (REP-003).
-- Freshness is stated: when a till last checked in, and how much is unsent
-  (REP-002, ARC-013).
+- Resolve active membership, place scope, permissions and capabilities before
+  reading data. A restricted member without a valid selected place gets no
+  overview. Assigned providers see only their own bookings. Shop queues,
+  unlocated invoice reminders, expiry and billing notices are business-wide.
+- For the Accra day, `commerce_dashboard_figures` returns net earned sales
+  and receipts after refunds and reversals. Provider-confirmed receipts
+  are gross. The chart totals daily `commerce_home_figures` buckets in
+  pesewas. Booking trends count confirmed, in-progress and completed
+  bookings by scheduled start. Receivables use Money's `loadOwed`.
+- Inventory's `stock_page` (0199/0200) counts distinct tracked products
+  across the selected places. Low requires positive aggregate availability
+  and a low reading somewhere. Out requires nonpositive aggregate availability.
+  The older Home RPC's overlapping stock counts are unused.
+- Devices supplies review status through `issuesOf`. The header reads
+  available merchant funds from Billing. Home no longer sums balance entries.
+- Run `node scripts/check-home.mjs` for offline scenarios. Before release,
+  reconcile the deployed readers against Sales, Money, Reports and Inventory
+  at matching times and places, including refunds, missing telemetry and
+  reserved funds. Sample data cannot verify production parity.
 
 ## Services product set (phase 14, built)
 

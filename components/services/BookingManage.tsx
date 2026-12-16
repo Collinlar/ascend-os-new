@@ -18,6 +18,7 @@ export interface ManageView {
   end: string | null;
   serviceId: string | null;
   serviceName: string;
+  locationId: string | null;
   providerId: string | null;
   providerName: string | null;
   place: string | null;
@@ -279,7 +280,7 @@ function MovePicker({ view: v, busy, onPick, onCancel }: { view: ManageView; bus
     setLoading(true);
     setPicked(null);
     try {
-      const r = await fetch(`/api/services/slots?itemId=${v.serviceId}&membershipId=${v.providerId}&date=${date}`);
+      const r = await fetch(`/api/services/slots?itemId=${v.serviceId}&membershipId=${v.providerId}&date=${date}&locationId=${v.locationId ?? ""}`);
       const d = await r.json().catch(() => ({}));
       setSlots(((d.slots ?? []) as Array<{ start: string }>).map((s) => s.start).filter((s) => new Date(s).getTime() > earliest && s !== v.start));
     } catch {
@@ -287,7 +288,7 @@ function MovePicker({ view: v, busy, onPick, onCancel }: { view: ManageView; bus
     } finally {
       setLoading(false);
     }
-  }, [date, v.serviceId, v.providerId, v.start, earliest]);
+  }, [date, v.locationId, v.serviceId, v.providerId, v.start, earliest]);
   useEffect(() => {
     load();
   }, [load]);

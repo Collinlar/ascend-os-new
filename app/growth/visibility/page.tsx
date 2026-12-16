@@ -1,4 +1,5 @@
 import Link from "next/link";
+import DiscoverParticipation from "@/components/discover/DiscoverParticipation";
 import { supabaseServer } from "@/lib/supabase";
 import { ModulePage } from "@/components/shell/Module";
 import { EmptyState } from "@/components/shell/Page";
@@ -23,7 +24,7 @@ const PAGE = 30;
 
 type ListingState = { text: string; tone: Tone };
 function listingState(status: string, needsChange: boolean): ListingState {
-  if (status === "eligible") return { text: "Visible on Discover", tone: "ok" };
+  if (status === "eligible") return { text: "Eligible", tone: "ok" };
   if (status === "pending_review") return { text: "Under review", tone: "info" };
   if (status === "suspended" && needsChange) return { text: "Needs changes", tone: "warn" };
   if (status === "suspended") return { text: "Removed", tone: "bad" };
@@ -33,7 +34,7 @@ function listingState(status: string, needsChange: boolean): ListingState {
 
 const STATUS_FILTERS: Array<[string, string, string[]]> = [
   ["all", "All", []],
-  ["visible", "Visible", ["eligible"]],
+  ["visible", "Eligible", ["eligible"]],
   ["review", "Under review", ["pending_review"]],
   ["issues", "Needs action", ["suspended"]],
   ["hidden", "Hidden by you", ["withdrawn"]],
@@ -51,6 +52,7 @@ export default async function VisibilityPage({ searchParams }: { searchParams: {
   }
   const db = supabaseServer();
   const biz = workspace.businessId;
+  const preferences = await db.from("discover_preferences").select("products,services").eq("business_id",biz).maybeSingle();
   const q = (searchParams.q ?? "").trim().slice(0, 60);
   const statusKey = STATUS_FILTERS.some(([k]) => k === searchParams.status) ? (searchParams.status as string) : "all";
   const statuses = STATUS_FILTERS.find(([k]) => k === statusKey)![2];
@@ -76,7 +78,7 @@ export default async function VisibilityPage({ searchParams }: { searchParams: {
 
   const [shopRow, visible, review, issues, hidden, rows, full, reports] = await Promise.all([
     db.from("discover_listing").select("status, change_reason").eq("business_id", biz).is("item_id", null).maybeSingle(),
-    countOf("eligible", false),
+    db.from("discover_supply").select("listing_id", { count: "exact", head: true }).eq("business_id", biz),
     countOf("pending_review", false),
     countOf("suspended", false),
     countOf("withdrawn", false),
@@ -148,16 +150,17 @@ export default async function VisibilityPage({ searchParams }: { searchParams: {
   return (
     <ModulePage identity={MODULES.growth} title="Visibility" tabs={growthTabs("/growth/visibility")}>
       <div className="flex flex-col gap-5">
+        {!preferences.error && <DiscoverParticipation businessId={biz} products={preferences.data?.products ?? true} services={preferences.data?.services ?? false} />}
         <section className="flex flex-col gap-4 rounded-[20px] border border-line-brand bg-white px-[18px] py-5 sm:px-6 md:flex-row md:items-end md:gap-10">
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             <h2 className="font-heading text-[22px] font-extrabold leading-tight text-ink-heading">How customers find you</h2>
             <p className="text-[13.5px] leading-relaxed text-neutral-600">
-              What is visible on Ascend Discover, and anything that needs you. Being visible is free; a paid campaign is shown separately, marked Sponsored. Verified, Trusted and Ascend Pick cannot be bought.
+              Eligible listings appear when your business is active and customers can order or book. Check stock, fulfilment and staff availability if your visible count is lower. Organic visibility is free.
             </p>
           </div>
           <dl className="flex flex-none flex-wrap gap-x-8 gap-y-3">
-            <Summary label="Your Shop" value={shopState ? shopState.text : "Not listed"} tone={shopState?.tone ?? "mute"} />
-            <Summary label="Products and services visible" value={n(visible).toLocaleString("en-GH")} />
+            <Summary label="Your business" value={shopState ? shopState.text : "Not listed"} tone={shopState?.tone ?? "mute"} />
+            <Summary label="Products and services visible" value={visible.error ? "Unavailable" : n(visible).toLocaleString("en-GH")} />
             {n(review) > 0 && <Summary label="Under review" value={n(review).toLocaleString("en-GH")} />}
             {n(issues) > 0 && <Summary label="Need action" value={n(issues).toLocaleString("en-GH")} tone="warn" />}
             {n(hidden) > 0 && <Summary label="Hidden by you" value={n(hidden).toLocaleString("en-GH")} />}
@@ -213,14 +216,14 @@ export default async function VisibilityPage({ searchParams }: { searchParams: {
               return (
                 <div key={l.id as string} className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-neutral-100 px-[18px] py-3 text-[13.5px] sm:px-6">
                   <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="font-semibold text-ink">{item?.name ?? "Your Shop"}</span>
+                    <span className="font-semibold text-ink">{item?.name ?? "Your business"}</span>
                     <span className="text-xs text-neutral-600">
-                      {item ? (item.kind === "service" ? "Service" : "Product") : "Shop"}
+                      {item ? (item.kind === "service" ? "Service" : "Product") : "Business"}
                       {l.city ? ` · ${l.city as string}` : ""}
                     </span>
                   </span>
                   <StatusPill tone={st.tone}>{st.text}</StatusPill>
-                  {l.status === "eligible" ? (
+                  {l.status === "eligible" && process.env.DISCOVER_PAID_ENABLED === "true" ? (
                     <Link href={`/growth/campaigns/new?listing=${l.id as string}`} className="tap inline-flex min-h-[44px] items-center text-[13px] font-semibold text-teal-700 underline-offset-2 hover:underline">
                       Promote
                     </Link>

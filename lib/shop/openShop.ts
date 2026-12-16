@@ -6,6 +6,7 @@ export interface OpenShop {
   id: string;
   name: string;
   shop_slug: string;
+  bookingsEnabled: boolean;
   created_at: string | null;
 }
 
@@ -24,7 +25,7 @@ export const openShop = cache(async (slug: string): Promise<OpenShop | null> => 
     if (!business) return null;
     const access = await effectiveAccess(business.id).catch(() => null);
     if (!access?.capabilities.has("shop.storefront")) return null;
-    return business as OpenShop;
+    return { ...business, bookingsEnabled: access.capabilities.has("services.bookings") };
   } catch {
     return null;
   }

@@ -73,6 +73,10 @@ async function handlePOST(request: NextRequest) {
 
   // A new campaign, sent for review (round 3, P2). The database checks the
   // permission, the listing, the places and the Balance again.
+  if (process.env.DISCOVER_PAID_ENABLED !== "true" &&
+      (body.action === "create_campaign" || body.action === "start_campaign" || body.action === "resume_campaign")) {
+    return NextResponse.json({ error: "Paid placements are on hold while we check audience reach." }, { status: 409 });
+  }
   if (body.action === "create_campaign") {
     const { data, error } = await db.rpc("create_campaign", {
       p: {
