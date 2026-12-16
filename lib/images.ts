@@ -43,11 +43,15 @@ export function readAsDataUrl(file: File): Promise<string> {
   });
 }
 
-export async function prepareImage(file: File): Promise<PreparedImage> {
+/** `maxEdge` and `quality` default to the catalogue's tile size; a receipt
+ *  photo asks for more so its small print stays readable. */
+export async function prepareImage(file: File, opts: { maxEdge?: number; quality?: number } = {}): Promise<PreparedImage> {
   const original = await readAsDataUrl(file);
   const img = await loadImage(original);
+  const edge = opts.maxEdge ?? MAX_EDGE;
+  const quality = opts.quality ?? QUALITY;
 
-  const scale = Math.min(1, MAX_EDGE / Math.max(img.width, img.height));
+  const scale = Math.min(1, edge / Math.max(img.width, img.height));
   const width = Math.max(1, Math.round(img.width * scale));
   const height = Math.max(1, Math.round(img.height * scale));
 
@@ -71,13 +75,13 @@ export async function prepareImage(file: File): Promise<PreparedImage> {
   ctx.fillRect(0, 0, width, height);
   ctx.drawImage(img, 0, 0, width, height);
 
-  let dataUrl = canvas.toDataURL("image/webp", QUALITY);
+  let dataUrl = canvas.toDataURL("image/webp", quality);
   let mediaType: PreparedImage["mediaType"] = "image/webp";
 
   // Older Safari silently hands back a PNG when asked for WebP, which is
   // larger than the original. JPEG is the honest fallback.
   if (!dataUrl.startsWith("data:image/webp")) {
-    dataUrl = canvas.toDataURL("image/jpeg", QUALITY);
+    dataUrl = canvas.toDataURL("image/jpeg", quality);
     mediaType = "image/jpeg";
   }
 

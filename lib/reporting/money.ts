@@ -42,6 +42,7 @@ export interface MoneyMovement {
   /** A supplier or payee, when it is not a customer. */
   counterparty: string | null;
   sourceType: string;
+  sourceId: string;
   locationId: string | null;
 }
 
@@ -112,7 +113,7 @@ export async function loadMovements(
   const db = supabaseServer();
   let q = db
     .from("financial_event")
-    .select("id, occurred_at, kind, direction, amount, method, verification, category, customer_id, counterparty, source_type, location_id")
+    .select("id, occurred_at, kind, direction, amount, method, verification, category, customer_id, counterparty, source_type, source_id, location_id")
     .eq("business_id", businessId)
     .eq("basis", "cash")
     .gte("occurred_at", `${from}T00:00:00Z`)
@@ -150,6 +151,7 @@ export async function loadMovements(
     customerName: r.customer_id ? nameOf.get(r.customer_id as string) ?? null : null,
     counterparty: (r.counterparty as string | null) ?? null,
     sourceType: String(r.source_type),
+    sourceId: String(r.source_id),
     locationId: (r.location_id as string | null) ?? null,
   }));
 }
@@ -185,8 +187,10 @@ export async function loadOwed(businessId: string, place: string | null = null):
 }
 
 /** Stock deliveries with a cost and no money out yet, by supplier, most
- *  owed first; oldest delivery first within each (0134). */
-export async function loadSupplierDebts(businessId: string, place: string | null = null): Promise<SupplierDebt[] | null> {
+ *  owed first; oldest delivery first within each (0134). With `asOf` (a day,
+ *  Accra), what was owed at the end of that day: deliveries received by then
+ *  and not yet paid by then, as recorded in Ascend. */
+export async function loadSupplierDebts(businessId: string, place: string | null = null, asOf: string | null = null): Promise<SupplierDebt[] | null> {
   const db = supabaseServer();
   let q = db
     .from("stock_receipt")
@@ -194,14 +198,18 @@ export async function loadSupplierDebts(businessId: string, place: string | null
     .eq("business_id", businessId)
     .gt("total_cost", 0);
   if (place) q = q.eq("location_id", place);
+  if (asOf) q = q.lt("received_at", `${nextDay(asOf)}T00:00:00Z`);
   const { data, error } = await q.order("received_at", { ascending: true }).limit(500);
   if (error) return null;
   const rows = data ?? [];
   const ids = rows.map((r) => r.id as string);
   const { data: paid } = ids.length
-    ? await db.from("financial_event").select("source_id").eq("source_type", "stock_receipt").eq("kind", "expense").in("source_id", ids)
+    ? await db.from("financial_event").select("source_id, occurred_at").eq("source_type", "stock_receipt").eq("kind", "expense").in("source_id", ids)
     : { data: [] };
-  const paidIds = new Set((paid ?? []).map((p) => p.source_id as string));
+  const cutoff = asOf ? `${nextDay(asOf)}T00:00:00Z` : null;
+  const paidIds = new Set(
+    (paid ?? []).filter((p) => !cutoff || new Date(p.occurred_at as string) < new Date(cutoff)).map((p) => p.source_id as string)
+  );
   const one = <T,>(v: unknown) => (Array.isArray(v) ? v[0] : v) as T | null;
   const groups = new Map<string, SupplierDebt>();
   for (const r of rows) {
@@ -231,7 +239,7 @@ export async function loadCategoryLabels(businessId: string): Promise<Map<string
   return new Map((data ?? []).map((c) => [c.key as string, c.label as string]));
 }
 
-function nextDay(day: string): string {
+export function nextDay(day: string): string {
   const d = new Date(`${day}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + 1);
   return d.toISOString().slice(0, 10);
@@ -245,6 +253,7 @@ export const KIND_LABEL: Record<string, string> = {
   till_expense: "Paid out from the till",
   provider_fee: "Provider fee",
   settlement_received: "Paid out to your account",
+  other_money_in: "Money in, not a sale",
 };
 
 // ---------------------------------------------------------------------------
@@ -295,8 +304,11 @@ async function cashRows(businessId: string, from: string, to: string, place: str
 }
 
 export interface MoneyFlows {
-  in: { total: number; cash: number; recordedOther: number; confirmed: number; count: number };
-  out: { total: number; expenses: number; stock: number; till: number; refunds: number; fees: number; reversed: number; count: number };
+  /** notSales: money the owner put in, loans, other income (0216). Counted
+   *  in money in, never in the sales lines beside it. */
+  in: { total: number; cash: number; recordedOther: number; confirmed: number; notSales: number; count: number };
+  /** bills: bills paid (0216); expenses: every other expense. */
+  out: { total: number; expenses: number; bills: number; stock: number; till: number; refunds: number; fees: number; reversed: number; count: number };
   /** Records with no place, counted once in the whole-business view. */
   businessWide: { in: number; out: number };
   /** Money in another currency, never added to GHS. */
@@ -305,8 +317,8 @@ export interface MoneyFlows {
 
 export function sumFlows(rows: CashRow[]): MoneyFlows {
   const f: MoneyFlows = {
-    in: { total: 0, cash: 0, recordedOther: 0, confirmed: 0, count: 0 },
-    out: { total: 0, expenses: 0, stock: 0, till: 0, refunds: 0, fees: 0, reversed: 0, count: 0 },
+    in: { total: 0, cash: 0, recordedOther: 0, confirmed: 0, notSales: 0, count: 0 },
+    out: { total: 0, expenses: 0, bills: 0, stock: 0, till: 0, refunds: 0, fees: 0, reversed: 0, count: 0 },
     businessWide: { in: 0, out: 0 },
     otherCurrency: false,
   };
@@ -319,7 +331,8 @@ export function sumFlows(rows: CashRow[]): MoneyFlows {
     if (r.direction === "in") {
       f.in.total += a;
       f.in.count++;
-      if (r.verification === "payment_verified") f.in.confirmed += a;
+      if (r.kind === "other_money_in") f.in.notSales += a;
+      else if (r.verification === "payment_verified") f.in.confirmed += a;
       else if (r.method === "cash") f.in.cash += a;
       else f.in.recordedOther += a;
       if (!r.location_id) f.businessWide.in += a;
@@ -327,6 +340,7 @@ export function sumFlows(rows: CashRow[]): MoneyFlows {
       f.out.total += a;
       f.out.count++;
       if (r.kind === "expense" && r.source_type === "stock_receipt") f.out.stock += a;
+      else if (r.kind === "expense" && r.source_type === "bill_payment") f.out.bills += a;
       else if (r.kind === "expense") f.out.expenses += a;
       else if (r.kind === "till_expense") f.out.till += a;
       else if (r.kind === "refund_paid") f.out.refunds += a;

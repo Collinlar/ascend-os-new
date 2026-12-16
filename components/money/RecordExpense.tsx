@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { formatGHS } from "@/lib/money";
+import ReceiptAttach from "./ReceiptAttach";
 
 // Record expense (Ascend Money spec v1.0, 7.1). Writes down money the
 // business already spent; nothing is paid from here. Fill in, review, then
@@ -65,7 +66,7 @@ export default function RecordExpense({
   const [key, setKey] = useState(newKey);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState<null | { needsApproval: boolean }>(null);
+  const [done, setDone] = useState<null | { needsApproval: boolean; expenseId: string | null }>(null);
 
   const labelOf = useMemo(() => new Map([...categories.map((c) => [c.key, c.label] as const), ...QUICK]), [categories]);
   const quickKeys = new Set(QUICK.map(([k]) => k));
@@ -107,7 +108,7 @@ export default function RecordExpense({
         setError(body.error ?? "This record could not be saved. Check its status before trying again.");
         return;
       }
-      setDone({ needsApproval: Boolean(body.needsApproval) });
+      setDone({ needsApproval: Boolean(body.needsApproval), expenseId: body.expenseId ?? null });
       router.refresh();
     } catch {
       // The same key goes again on the next tap, so a retry cannot double it.
@@ -143,6 +144,11 @@ export default function RecordExpense({
             ? `${formatGHS(value)} for ${labelOf.get(category ?? "") ?? "your expense"} is waiting for approval in Office. It counts as money out once it is approved.`
             : `${formatGHS(value)} for ${labelOf.get(category ?? "") ?? "your expense"} is in your money out. Totals can take a moment to update.`}
         </p>
+        {done.expenseId && (
+          <div className="mt-3">
+            <ReceiptAttach businessId={businessId} ownerType="expense" ownerId={done.expenseId} receipts={[]} canEdit />
+          </div>
+        )}
         <div className="mt-4 flex flex-wrap gap-2">
           <Link href="/money/transactions?dir=out" className="tap inline-flex min-h-[44px] items-center rounded-control bg-teal px-4 text-[14px] font-bold text-white hover:bg-teal-hover">
             View transaction

@@ -31,6 +31,7 @@ import { DismissSuggestion } from "@/components/billing/BillingActions";
 import { MoneyFrame, canRecordExpense } from "@/components/money/MoneyFrame";
 import { BreakdownLine, Eyebrow, movementLabel, signed, sureness, whenShort } from "@/components/money/parts";
 import { MovementChart } from "@/components/money/MovementChart";
+import { billsOwed, loadBills } from "@/lib/reporting/money-bills";
 
 export const dynamic = "force-dynamic";
 
@@ -74,7 +75,7 @@ export default async function MoneyOverview({ searchParams }: { searchParams: { 
   const b = workspace.businessId;
   const place = workspace.placeFilter;
   const owner = perms.has("business.settings") || perms.has("*");
-  const [flows, months, owed, debts, uncosted, shifts, settlement, recent, categories, spent, intel] = await Promise.all([
+  const [flows, months, owed, debts, uncosted, shifts, settlement, recent, categories, spent, intel, bills] = await Promise.all([
     loadFlows(b, period.from, period.to, place).catch(() => null),
     loadMonthlyFlows(b, today, place).catch(() => null),
     loadOwed(b, place).catch(() => null),
@@ -86,11 +87,13 @@ export default async function MoneyOverview({ searchParams }: { searchParams: { 
     loadCategoryLabels(b).catch(() => new Map<string, string>()),
     hasRecordedSpending(b).catch(() => false),
     owner ? intelligenceOffer(b) : Promise.resolve(null),
+    loadBills(b, place, today).catch(() => null),
   ]);
 
   const owedTotal = owed ? round(owed.reduce((s, r) => s + r.outstanding, 0)) : null;
   const overdue = owed ? round(owed.filter((r) => (r.daysOverdue ?? 0) > 0).reduce((s, r) => s + r.outstanding, 0)) : 0;
-  const billsTotal = debts ? round(debts.reduce((s, d) => s + d.owed, 0)) : null;
+  const billSum = bills ? billsOwed(bills) : null;
+  const billsTotal = debts ? round(debts.reduce((s, d) => s + d.owed, 0) + (billSum?.total ?? 0)) : null;
   const deliveries = debts ? debts.reduce((s, d) => s + d.deliveries.length, 0) : 0;
   const oldDebt = debts
     ? round(debts.flatMap((d) => d.deliveries).filter((x) => Date.now() - new Date(x.receivedAt).getTime() > 30 * 86400000).reduce((s, x) => s + x.total, 0))
@@ -109,6 +112,9 @@ export default async function MoneyOverview({ searchParams }: { searchParams: { 
   if (shifts && shifts.off > 0) {
     attention.push({ id: "off", title: `${shifts.off === 1 ? "One shift" : `${shifts.off} shifts`} did not count out to what was expected`, action: "Review shifts", href: "/sales?tab=shifts", tone: "gold", icon: "alert" });
   }
+  if (billSum && billSum.overdue > 0) {
+    attention.push({ id: "bills", title: `${formatGHS(billSum.overdue)} of bills is past the due day`, action: "See bills to pay", href: "/money/bills", tone: "red", icon: "alert" });
+  }
   if (oldDebt > 0) {
     attention.push({ id: "suppliers", title: `${formatGHS(oldDebt)} owed for deliveries over 30 days old`, action: "See bills to pay", href: "/money/bills", tone: "gold", icon: "box" });
   }
@@ -120,11 +126,11 @@ export default async function MoneyOverview({ searchParams }: { searchParams: { 
   return (
     <MoneyFrame workspace={workspace} tab="overview" period={period} canRecord={canRecordExpense(perms)} periodPicker today={today}>
       <div className="grid gap-4 lg:grid-cols-12">
-        <MovementPanel flows={flows} period={period} spent={spent} placeChosen={!!place} multiPlace={workspace.places.length > 1} txHref={moneyHref("/money/transactions", pq)} />
+        <MovementPanel flows={flows} period={period} spent={spent} placeChosen={!!place} multiPlace={workspace.places.length > 1} txHref={moneyHref("/money/transactions", pq)} canRecord={canRecordExpense(perms)} />
 
         <div className="flex flex-col gap-4 lg:col-span-4">
           <OwedPanel total={owedTotal} rows={owed} overdue={overdue} />
-          <BillsPanel total={billsTotal} deliveries={deliveries} debts={debts} />
+          <BillsPanel total={billsTotal} deliveries={deliveries} debts={debts} bills={billSum?.count ?? null} />
         </div>
 
         <div className="lg:col-span-7">
@@ -159,6 +165,7 @@ function MovementPanel({
   placeChosen,
   multiPlace,
   txHref,
+  canRecord,
 }: {
   flows: MoneyFlows | null;
   period: MoneyPeriod;
@@ -166,6 +173,7 @@ function MovementPanel({
   placeChosen: boolean;
   multiPlace: boolean;
   txHref: string;
+  canRecord: boolean;
 }) {
   if (!f) {
     return (
@@ -192,11 +200,17 @@ function MovementPanel({
           <h2 id="money-in" className="text-[13.5px] font-semibold text-neutral-600">Recorded money in</h2>
           <p className="num mt-1 font-heading text-[34px] font-extrabold leading-[1.1] tracking-[-0.01em] text-ink-heading sm:text-[38px]">{formatGHS(f.in.total)}</p>
           <p className="mt-1 text-[12.5px] text-neutral-500">Cash and payments, {period.during}</p>
+          {canRecord && (
+            <Link href="/money/money-in" className="tap -mb-2 inline-flex min-h-[44px] items-center text-[12.5px] font-semibold text-teal-800 hover:underline">
+              Record money in that is not a sale
+            </Link>
+          )}
           {f.in.total > 0 && (
             <div className="mt-3 border-t border-neutral-100 pt-2">
               {f.in.cash > 0 && <BreakdownLine label="Cash you recorded" value={f.in.cash} />}
               {f.in.recordedOther > 0 && <BreakdownLine label="MoMo, card or bank you recorded" value={f.in.recordedOther} hint="Not confirmed by a provider" />}
               {f.in.confirmed > 0 && <BreakdownLine label="Confirmed by MoMo or card" value={f.in.confirmed} />}
+              {f.in.notSales > 0 && <BreakdownLine label="Not from sales" value={f.in.notSales} hint="Owner money, loans and other income. Not sales, not profit" />}
             </div>
           )}
         </section>
@@ -209,6 +223,7 @@ function MovementPanel({
           {outKnown ? (
             <div className="mt-3 border-t border-neutral-100 pt-2">
               {f.out.expenses > 0 && <BreakdownLine label="Expenses" value={f.out.expenses} />}
+              {f.out.bills > 0 && <BreakdownLine label="Bills paid" value={f.out.bills} />}
               {f.out.stock > 0 && <BreakdownLine label="Stock paid for" value={f.out.stock} />}
               {f.out.till > 0 && <BreakdownLine label="Paid out from the till" value={f.out.till} />}
               {f.out.refunds > 0 && <BreakdownLine label="Refunds" value={f.out.refunds} />}
@@ -234,8 +249,8 @@ function MovementPanel({
           <details className="text-[12.5px]">
             <summary className="tap inline-flex min-h-[44px] cursor-pointer items-center font-semibold text-teal-800">What these figures count</summary>
             <div className="max-w-[560px] space-y-1.5 pb-1 leading-[1.55]">
-              <p>Money in is cash you recorded and payments that came in {period.during}. A payout from MoMo or card to your bank is not counted again.</p>
-              <p>Money out is the spending recorded in Ascend: expenses, stock you paid for, money paid out of the till, refunds and provider fees. Spending you did not record is not in it.</p>
+              <p>Money in is cash you recorded and payments that came in {period.during}, and money you recorded that is not a sale, such as money you put in or a loan. A payout from MoMo or card to your bank is not counted again.</p>
+              <p>Money out is the spending recorded in Ascend: expenses, bills and stock you paid for, money paid out of the till, refunds and provider fees. Spending you did not record is not in it. A bill counts once you record paying it.</p>
               <p>Net recorded movement is money in less money out. It is not profit and not the money in your bank or drawer. Amounts owed to you or by you are never added to these figures.</p>
               {multiPlace && <p>{placeChosen ? "Money not tied to one place, such as some payouts and invoices, is counted under All places." : "Money not tied to one place is counted once, here under All places."}</p>}
               {f.otherCurrency && <p>Some money was recorded in another currency. It is not added to these GHS figures.</p>}
@@ -274,11 +289,11 @@ function OwedPanel({ total, rows, overdue }: { total: number | null; rows: OwedR
   );
 }
 
-function BillsPanel({ total, deliveries, debts }: { total: number | null; deliveries: number; debts: SupplierDebt[] | null }) {
+function BillsPanel({ total, deliveries, debts, bills }: { total: number | null; deliveries: number; debts: SupplierDebt[] | null; bills: number | null }) {
   return (
     <Link href="/money/bills" className="tap block rounded-panel border border-line-brand bg-white px-5 py-4 hover:border-teal-brand">
       <div className="flex items-baseline justify-between gap-2">
-        <span className="text-[13.5px] font-semibold text-neutral-600">Owed to suppliers</span>
+        <span className="text-[13.5px] font-semibold text-neutral-600">Bills to pay</span>
         <span className="text-[11.5px] text-neutral-500">As of today</span>
       </div>
       {total === null || debts === null ? (
@@ -287,7 +302,13 @@ function BillsPanel({ total, deliveries, debts }: { total: number | null; delive
         <>
           <p className="num mt-1 font-heading text-[26px] font-extrabold leading-[1.15] text-ink-heading">{formatGHS(total)}</p>
           <p className="mt-0.5 text-[12.5px] text-neutral-500">
-            {deliveries === 0 ? "Recorded stock deliveries only" : `${deliveries} ${deliveries === 1 ? "delivery" : "deliveries"} not paid yet. Stock deliveries only`}
+            {bills === null
+              ? deliveries === 0
+                ? "Recorded stock deliveries only"
+                : `${deliveries} ${deliveries === 1 ? "delivery" : "deliveries"} not paid yet. Stock deliveries only`
+              : bills + deliveries === 0
+                ? "Nothing recorded as owed"
+                : [bills ? `${bills} ${bills === 1 ? "bill" : "bills"}` : null, deliveries ? `${deliveries} stock ${deliveries === 1 ? "delivery" : "deliveries"}` : null].filter(Boolean).join(" and ") + " not paid yet"}
           </p>
         </>
       )}

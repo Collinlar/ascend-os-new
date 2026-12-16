@@ -10,6 +10,8 @@ import { moneyHref, periodQuery, resolvePeriod, todayInAccra } from "@/lib/repor
 import { EmptyState, Panel } from "@/components/shell/Page";
 import { MoneyFrame, canRecordExpense } from "@/components/money/MoneyFrame";
 import { movementLabel, signed, sureness, whenShort } from "@/components/money/parts";
+import ReceiptAttach from "@/components/money/ReceiptAttach";
+import { loadMovementReceipts } from "@/lib/reporting/money-bills";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +20,8 @@ export const dynamic = "force-dynamic";
 // basis. All activity, Money in or Money out; the place from the top bar.
 // Recorded and confirmed stay apart on every row. Till shifts are reviewed
 // where they already are, in Sales.
+
+const RECEIPT_SOURCES = new Set(["expense", "bill_payment", "other_money_in"]);
 
 const COLS = "lg:grid lg:grid-cols-[130px_minmax(0,1fr)_210px_130px] lg:items-center lg:gap-4";
 
@@ -50,6 +54,9 @@ export default async function MoneyTransactions({
     loadFlows(workspace.businessId, period.from, period.to, place).catch(() => null),
     loadCategoryLabels(workspace.businessId).catch(() => new Map<string, string>()),
   ]);
+  const receipts = rows ? await loadMovementReceipts(workspace.businessId, rows).catch(() => new Map()) : new Map();
+  const canRecord = canRecordExpense(perms);
+  const canExport = perms.has("data.export") || perms.has("*");
   const pq = periodQuery(period);
   const keep: Record<string, string> = dir ? { dir } : {};
   const filters: Array<{ key: string | null; label: string; total: number | null }> = [
@@ -59,7 +66,21 @@ export default async function MoneyTransactions({
   ];
 
   return (
-    <MoneyFrame workspace={workspace} tab="transactions" period={period} canRecord={canRecordExpense(perms)} periodPicker today={today} keep={keep}>
+    <MoneyFrame workspace={workspace} tab="transactions" period={period} canRecord={canRecord} periodPicker today={today} keep={keep}>
+      {(canRecord || canExport) && (
+        <div className="mb-3 flex flex-wrap items-center gap-x-4">
+          {canRecord && (
+            <Link href="/money/money-in?from=transactions" className="tap inline-flex min-h-[44px] items-center text-[13.5px] font-semibold text-teal-800 hover:underline">
+              Record money in that is not a sale
+            </Link>
+          )}
+          {canExport && (
+            <a href={moneyHref("/api/money/export", { what: "transactions", ...pq, ...keep })} className="tap inline-flex min-h-[44px] items-center text-[13.5px] font-semibold text-teal-800 hover:underline">
+              Download as a spreadsheet
+            </a>
+          )}
+        </div>
+      )}
       <div className="mb-3 flex flex-wrap gap-2" role="group" aria-label="Show">
         {filters.map((f) => {
           const on = f.key === dir;
@@ -84,7 +105,7 @@ export default async function MoneyTransactions({
       ) : rows.length === 0 ? (
         <EmptyState
           title={before ? "No older activity in this period." : `No money ${dir === "in" ? "came in" : dir === "out" ? "went out" : "moved"} ${period.during}.`}
-          detail={dir === "out" ? "Expenses you record, stock you pay for, till paid-outs and refunds land here." : "Every payment in, refund and paid-out from the till lands here."}
+          detail={dir === "out" ? "Expenses you record, bills and stock you pay for, till paid-outs and refunds land here." : "Every payment in, money in that is not a sale, refund and paid-out from the till lands here."}
         />
       ) : (
         <>
@@ -115,6 +136,18 @@ export default async function MoneyTransactions({
                     <span className="sr-only">{r.direction === "out" ? "Out: " : "In: "}</span>
                     {signed(r)}
                   </span>
+                  {(RECEIPT_SOURCES.has(r.sourceType) && (canRecord || (receipts.get(r.sourceId)?.length ?? 0) > 0)) && (
+                    <span className="basis-full lg:col-span-4 lg:-mt-2">
+                      <ReceiptAttach
+                        businessId={workspace.businessId}
+                        ownerType={r.sourceType as "expense" | "bill_payment" | "other_money_in"}
+                        ownerId={r.sourceId}
+                        receipts={receipts.get(r.sourceId) ?? []}
+                        canEdit={canRecord}
+                        compact
+                      />
+                    </span>
+                  )}
                 </div>
               );
             })}

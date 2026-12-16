@@ -326,6 +326,28 @@ export const ROUTE_POLICY: Record<string, Partial<Record<Method, Policy>>> = {
   // Record expense in Money (0205): owners, managers and accountants. Never
   // Office's capability: writing down your own spending is free.
   "money/expense": { POST: member("body", { permission: ["payments.view"] }) },
+  // Money in that is not a sale, bills and receipts (0216): owners, managers
+  // and accountants, as Record expense. Cancelling a bill is for the owner or
+  // a manager. Each database function checks again, with the member's places.
+  "money/money-in": { POST: member("body", { permission: ["payments.view"] }) },
+  "money/bills": {
+    POST: member("body", {
+      permission: ["payments.view"],
+      byAction: {
+        record: { permission: ["payments.view"] },
+        pay: { permission: ["payments.view"] },
+        dispute: { permission: ["payments.view"] },
+        undispute: { permission: ["payments.view"] },
+        cancel: { permission: ["approvals.decide"] },
+      },
+    }),
+  },
+  "money/receipts": {
+    POST: member("body", { permission: ["payments.view"] }),
+    GET: member("query", { permission: ["payments.view"] }),
+  },
+  // The free Money exports (spec 12.2); the handler checks data.export.
+  "money/export": { GET: member("active", { permission: ["data.export"] }) },
   "payments/refund": { POST: member({ table: "payment", bodyField: "paymentId" }, { permission: ["refunds.approve"] }) },
 
   // ----- shop orders -----
