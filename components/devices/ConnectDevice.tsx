@@ -6,6 +6,7 @@ import { useState } from "react";
 import { callApi } from "@/lib/http";
 import { primaryAction, secondaryAction } from "@/components/shell/Page";
 import ThisPhoneTill from "@/components/pos/ThisPhoneTill";
+import { rememberMadeCode } from "@/lib/pos/made-codes";
 import type { DeploymentMode } from "@/lib/devices/states";
 
 // Connect a selling device (Devices spec v1.0, 8). The merchant picks the
@@ -67,6 +68,7 @@ export default function ConnectDevice({
     });
     setBusy(false);
     if (!result.ok) return setError(result.error);
+    rememberMadeCode(result.data.code);
     setMade({ code: result.data.code, label: result.data.label ?? null, place: place.name, minutes: result.data.expiresInMinutes ?? 30 });
   }
 

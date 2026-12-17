@@ -170,6 +170,8 @@ export function useTill() {
       pullCatalogue()
         .then(async ({ ok }) => {
           if (!ok) return;
+          // The pull brings the business's name; the PIN screen shows it.
+          setDevice(await getDeviceContext());
           const items = await loadShelf();
           setCatalogue(items);
           setIncoming(await openIncoming());

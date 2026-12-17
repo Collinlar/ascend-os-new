@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { pairTerminal, pullCatalogue } from "@/lib/pos/registration";
-import TillFrame, { tillInput, tillPrimary } from "@/components/pos/TillFrame";
+import TillFrame, { tillInput, tillPrimary, tillSecondary } from "@/components/pos/TillFrame";
 import ThisPhoneTill from "@/components/pos/ThisPhoneTill";
+import { madeHere } from "@/lib/pos/made-codes";
 
 // One-time setup on a new till (IDN-006). Needs network once; after this
 // the terminal sells offline until its lease runs out.
@@ -13,9 +14,15 @@ export default function TerminalSetup({ onPaired }: { onPaired: () => void }) {
 
   // A till reached by link or QR arrives with its code already attached, so
   // nobody types a pairing code on a terminal keyboard while a queue waits.
+  // A code made on this same browser: the link was opened on the computer
+  // that made it, which would become the till (lib/pos/made-codes).
+  const [sameComputer, setSameComputer] = useState(false);
   useEffect(() => {
     const fromLink = new URLSearchParams(window.location.search).get("code");
-    if (fromLink) setCode(fromLink.toUpperCase());
+    if (fromLink) {
+      setCode(fromLink.toUpperCase());
+      setSameComputer(madeHere(fromLink));
+    }
   }, []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -60,6 +67,28 @@ export default function TerminalSetup({ onPaired }: { onPaired: () => void }) {
     await pullCatalogue();
     setBusy(false);
     onPaired();
+  }
+
+  if (sameComputer) {
+    return (
+      <TillFrame
+        eyebrow="Before you set it up"
+        title="Make this computer the till?"
+        intro={
+          <>
+            <p>This code was made on this browser. Setting it up here makes this computer the new till, and the device you meant stays as it is.</p>
+            <p className="mt-1.5 text-[13.5px] text-neutral-600">If the till is a phone, tablet or another computer, open the link or type the code on that device instead.</p>
+          </>
+        }
+      >
+        <button type="button" onClick={() => setSameComputer(false)} className={`mt-6 ${tillPrimary}`}>
+          Yes, make this computer the till
+        </button>
+        <a href="/devices" className={`mt-3 ${tillSecondary}`}>
+          No, I will use the other device
+        </a>
+      </TillFrame>
+    );
   }
 
   return (

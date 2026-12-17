@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { getDeviceContext, isRegistered, isStopped, pairThisPhone, pullCatalogue } from "@/lib/pos/registration";
+import { getDeviceContext, isRegistered, isStopped, pairThisPhone, pullCatalogue, tillTitle } from "@/lib/pos/registration";
+import { tillForOtherBusiness, type OtherBusiness } from "@/lib/pos/other-business";
+import OtherBusinessTill from "@/components/pos/OtherBusinessTill";
 import { tillPrimary } from "@/components/pos/TillFrame";
 
 // "Sell from this phone": the owner or manager signed in on the phone in
@@ -32,6 +34,8 @@ export default function ThisPhoneTill({
   const [lookup, setLookup] = useState<Lookup | null>(null);
   // This browser is a till already: its name, and whether it was stopped.
   const [already, setAlready] = useState<{ label: string | null; stopped: boolean } | null>(null);
+  // A till, but for a different business from the one signed in here.
+  const [other, setOther] = useState<OtherBusiness | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -40,7 +44,11 @@ export default function ThisPhoneTill({
     (async () => {
       if (await isRegistered()) {
         const [context, stopped] = await Promise.all([getDeviceContext(), isStopped()]);
-        if (live) setAlready({ label: context?.label ?? null, stopped });
+        if (live) setAlready({ label: tillTitle(context) ?? null, stopped });
+        if (!stopped) {
+          const found = await tillForOtherBusiness();
+          if (live) setOther(found);
+        }
         return;
       }
       try {
@@ -81,6 +89,9 @@ export default function ThisPhoneTill({
 
   if (already) {
     if (dark) return null;
+    if (other && !already.stopped) {
+      return <OtherBusinessTill other={other} tone="light" onMoved={() => (window.location.href = "/pos")} />;
+    }
     // A stopped device must not be offered a till it can no longer open
     // (Devices spec 5.1).
     if (already.stopped) {

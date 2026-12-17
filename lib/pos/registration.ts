@@ -45,6 +45,18 @@ export async function getDeviceContext(): Promise<DeviceContext | undefined> {
   return getMeta<DeviceContext>(DEVICE_KEY);
 }
 
+/**
+ * The till as people should read it: whose till, then which one, as in
+ * "CLASmart · Tablet". A till's own name ("Phone", "Main") says nothing
+ * about the business, and a device that was one business's till looks the
+ * same as another's until its PIN fails.
+ */
+export function tillTitle(context: Pick<DeviceContext, "businessName" | "label"> | undefined | null): string | null {
+  if (!context) return null;
+  const parts = [context.businessName, context.label].filter((p): p is string => !!p && p.trim() !== "");
+  return parts.length ? parts.join(" · ") : null;
+}
+
 export async function isRegistered(): Promise<boolean> {
   return Boolean(await getDeviceToken());
 }

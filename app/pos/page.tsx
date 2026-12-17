@@ -10,7 +10,7 @@
 // the shift, a stopped till) and then hands over to the selling screen.
 import { useEffect, useState } from "react";
 import { describeWaiting, waitingCounts, waitingTotal, type WaitingCounts } from "@/lib/pos/outbox";
-import { leaveThisTill } from "@/lib/pos/registration";
+import { leaveThisTill, tillTitle } from "@/lib/pos/registration";
 import TerminalSetup from "@/components/pos/TerminalSetup";
 import ShiftGate from "@/components/pos/ShiftGate";
 import ShiftClose from "@/components/pos/ShiftClose";
@@ -18,6 +18,8 @@ import StaffPin from "@/components/pos/StaffPin";
 import CounterLayout from "@/components/pos/CounterLayout";
 import TerminalLayout from "@/components/pos/TerminalLayout";
 import TillStopped from "@/components/pos/TillStopped";
+import OtherBusinessTill from "@/components/pos/OtherBusinessTill";
+import { keptAsIs, tillForOtherBusiness, type OtherBusiness } from "@/lib/pos/other-business";
 import { Eyebrow } from "@/components/brand/Mark";
 import { useTill } from "@/lib/pos/useTill";
 
@@ -60,6 +62,22 @@ export default function PosTerminal() {
     query.addEventListener("change", follow);
     return () => query.removeEventListener("change", follow);
   }, []);
+
+  // Signed in here to another business than this till's (lib/pos/other-business).
+  // Asked before the PIN pad, where a PIN from that business would fail.
+  const [other, setOther] = useState<OtherBusiness | null>(null);
+  useEffect(() => {
+    if (!ready || !registered || revoked || cashier) return;
+    let live = true;
+    tillForOtherBusiness()
+      .then((found) => {
+        if (live) setOther(found && !keptAsIs(found) ? found : null);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [ready, registered, revoked, cashier]);
 
   useEffect(() => {
     const linked = new URLSearchParams(window.location.search).get("code");
@@ -105,9 +123,9 @@ export default function PosTerminal() {
     return (
       <main className="flex min-h-screen items-center justify-center bg-navy px-6 text-white">
         <div className="w-full max-w-sm text-center">
-          <Eyebrow tone="mint">{device?.label ?? "Ascend POS"}</Eyebrow>
+          <Eyebrow tone="mint">{tillTitle(device) ?? "Ascend POS"}</Eyebrow>
           <h1 className="mt-3 text-xl font-extrabold">
-            This device is already {device?.label ?? "a till"}.
+            This device is already {device?.businessName ? `${device.businessName}'s ` : ""}{device?.label ?? "a till"}.
           </h1>
           <p className="mt-2 text-sm text-on-dark">
             You opened a pairing code here. Setting this device up as the new
@@ -166,11 +184,25 @@ export default function PosTerminal() {
     );
   }
 
+  if (ready && registered && !cashier && !locked && other) {
+    return (
+      <OtherBusinessTill
+        other={other}
+        tone="till"
+        onMoved={() => {
+          setOther(null);
+          window.location.href = "/pos";
+        }}
+        onKept={() => setOther(null)}
+      />
+    );
+  }
+
   // Who is at the till, before anything is sold in their name (POS-014).
   if (ready && registered && !cashier && !locked) {
     return (
       <StaffPin
-        businessLabel={device?.label}
+        businessLabel={tillTitle(device)}
         notice={till.signedOutNote ?? till.lockedNote}
         onSignedIn={async (signedIn) => {
           // Settled before boot reads the device again, so a sale kept for
