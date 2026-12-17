@@ -57,7 +57,7 @@ export default async function ReceiptPage({ params }: { params: { id: string } }
       <article className="mx-auto mt-3 w-full max-w-[640px] rounded-[20px] border border-line-brand bg-white px-6 py-7 print:border-0">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <p className="font-heading text-[20px] font-extrabold text-ink-heading">AscendSME</p>
+            <p className="font-heading text-[20px] font-medium text-ink-heading">AscendSME</p>
             <p className="text-[12.5px] text-neutral-600">Bold Vision MultiTech, Accra</p>
           </div>
           <div className="text-right">

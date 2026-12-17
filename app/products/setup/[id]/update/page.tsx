@@ -36,7 +36,7 @@ function Tiles({ items }: { items: Array<[string, string, string, boolean]> }) {
       {items.map(([k, v, sub, warn]) => (
         <div key={k} className="flex flex-col gap-1 rounded-[16px] border border-line-brand bg-white px-4 py-3">
           <span className="text-[12.5px] text-neutral-600">{k}</span>
-          <span className="num font-heading text-[24px] font-bold leading-tight text-ink-heading">{v}</span>
+          <span className="num font-heading text-[24px] font-medium leading-tight text-ink-heading">{v}</span>
           <span className={`text-[12px] ${warn ? "text-gold-700" : "text-neutral-600"}`}>{sub}</span>
         </div>
       ))}
@@ -88,7 +88,7 @@ export default async function SupplierUpdatePage({ params, searchParams }: { par
           {head("Applied", "bg-success-tint text-success-ink")}
           <section className="flex flex-col gap-3 rounded-[16px] border border-line-brand bg-teal-50 px-5 py-4 sm:flex-row sm:items-center sm:gap-4">
             <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <strong className="font-heading text-[18px] text-ink-heading">{n(r.applied ?? 0)} cost change{r.applied === 1 ? "" : "s"} applied</strong>
+              <strong className="font-sans text-[18px] text-ink-heading font-semibold">{n(r.applied ?? 0)} cost change{r.applied === 1 ? "" : "s"} applied</strong>
               <span className="text-[13px] text-neutral-700">
                 {when}. {r.rule === "margin" ? `Margins kept: ${n(r.prices_changed ?? 0)} selling price${r.prices_changed === 1 ? "" : "s"} moved, each in your price history.` : "Your selling prices stayed as they were."}
               </span>
@@ -108,7 +108,7 @@ export default async function SupplierUpdatePage({ params, searchParams }: { par
           />
           {(hand.length > 0 || (r.conflicts ?? []).length > 0) && (
             <section className={card} aria-labelledby="left">
-              <h3 id="left" className="font-heading text-[16px] font-bold text-ink-heading">Still needs you</h3>
+              <h3 id="left" className="font-sans text-[16px] font-semibold text-ink-heading">Still needs you</h3>
               <ul className="flex flex-col divide-y divide-neutral-100">
                 {hand.slice(0, 30).map((c) => (
                   <li key={c.itemId} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 py-2 text-[13.5px]">
@@ -128,7 +128,7 @@ export default async function SupplierUpdatePage({ params, searchParams }: { par
           )}
           {(r.new ?? 0) > 0 && job.status === "analysed" && (
             <section className={card}>
-              <h3 className="font-heading text-[16px] font-bold text-ink-heading">{n(r.new ?? 0)} new product{r.new === 1 ? "" : "s"} in this file</h3>
+              <h3 className="font-sans text-[16px] font-semibold text-ink-heading">{n(r.new ?? 0)} new product{r.new === 1 ? "" : "s"} in this file</h3>
               <p className="text-[13.5px] text-neutral-700">Bring them in through the review. Products you already have are left out of it.</p>
               <Link href={`/products/setup/${job.id}/review`} className="tap inline-flex min-h-[44px] items-center self-start text-[13.5px] font-bold text-teal-700 hover:text-teal-800">Review the new products</Link>
             </section>
@@ -235,13 +235,13 @@ export default async function SupplierUpdatePage({ params, searchParams }: { par
           />
         ) : (
           <section className={card}>
-            <h3 className="font-heading text-[16px] font-bold text-ink-heading">Every cost in this file matches what you have</h3>
+            <h3 className="font-sans text-[16px] font-semibold text-ink-heading">Every cost in this file matches what you have</h3>
             <p className="text-[13.5px] text-neutral-700">Nothing to approve and nothing charged. Products missing from this file stay exactly as they are.</p>
           </section>
         )}
         {up.conflicts.length > 0 && (
           <section className={card} aria-labelledby="conflicts">
-            <h3 id="conflicts" className="font-heading text-[16px] font-bold text-ink-heading">Conflicts wait for you</h3>
+            <h3 id="conflicts" className="font-sans text-[16px] font-semibold text-ink-heading">Conflicts wait for you</h3>
             <ul className="flex flex-col divide-y divide-neutral-100">
               {up.conflicts.slice(0, 50).map((c) => (
                 <li key={c.line} className="py-2 text-[13.5px]"><strong className="text-ink">{c.name}</strong><span className="text-neutral-600"> · line {c.line} · {c.why}</span></li>
@@ -253,7 +253,7 @@ export default async function SupplierUpdatePage({ params, searchParams }: { par
         )}
         {up.fresh.length > 0 && job.status === "analysed" && (
           <section className={card}>
-            <h3 className="font-heading text-[16px] font-bold text-ink-heading">{n(up.fresh.length)} new product{up.fresh.length === 1 ? "" : "s"} in this file</h3>
+            <h3 className="font-sans text-[16px] font-semibold text-ink-heading">{n(up.fresh.length)} new product{up.fresh.length === 1 ? "" : "s"} in this file</h3>
             <p className="text-[13.5px] text-neutral-700">
               {up.fresh.slice(0, 5).map((f) => f.name).join(", ")}
               {up.fresh.length > 5 ? ` and ${n(up.fresh.length - 5)} more` : ""}. Bring them in through the review, before or after this update.

@@ -18,7 +18,7 @@ export default function TillSheet({
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-navy/50 lg:items-center lg:p-6" role="dialog" aria-modal aria-label={title}>
       <div className="flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-[24px] bg-white shadow-2xl lg:max-h-[80dvh] lg:max-w-[520px] lg:rounded-[24px]">
         <div className="flex flex-none items-center justify-between border-b border-neutral-100 py-2 pl-4 pr-2">
-          <span className="font-heading text-[17px] font-extrabold text-ink-heading">{title}</span>
+          <span className="font-sans text-[17px] font-semibold text-ink-heading">{title}</span>
           <button onClick={onClose} aria-label="Close" className="tap flex w-11 items-center justify-center rounded-control text-neutral-600">
             <Icon name="close" size={20} />
           </button>

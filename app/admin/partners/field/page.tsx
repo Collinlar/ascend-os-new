@@ -68,12 +68,12 @@ export default async function AdminFieldResults() {
         </Link>
 
         <Panel className="px-5 py-4">
-          <h2 className="mb-3 font-heading text-base font-bold text-ink-heading">All partners</h2>
+          <h2 className="mb-3 font-sans text-base font-semibold text-ink-heading">All partners</h2>
           <Numbers n={results.all} />
         </Panel>
 
         <Panel>
-          <h2 className="px-5 pb-2 pt-4 font-heading text-base font-bold text-ink-heading">Handed to Merchant Success</h2>
+          <h2 className="px-5 pb-2 pt-4 font-sans text-base font-semibold text-ink-heading">Handed to Merchant Success</h2>
           <p className="px-5 pb-3 text-[13px] text-neutral-700">
             After 30 days a business is Ascend&apos;s to look after; the partner stays its originator. {inWindow.length} still with their partner,{" "}
             {results.businesses.length - inWindow.length - results.waitingHandoff} handed over.
@@ -103,7 +103,7 @@ export default async function AdminFieldResults() {
         </Panel>
 
         <Panel>
-          <h2 className="px-5 pb-2 pt-4 font-heading text-base font-bold text-ink-heading">By partner</h2>
+          <h2 className="px-5 pb-2 pt-4 font-sans text-base font-semibold text-ink-heading">By partner</h2>
           {results.byPartner.size === 0 ? (
             <p className="border-t border-neutral-100 px-5 py-4 text-sm text-neutral-600">No business has been credited to a partner yet.</p>
           ) : (
@@ -127,7 +127,7 @@ export default async function AdminFieldResults() {
         </Panel>
 
         <Panel>
-          <h2 className="px-5 pb-1 pt-4 font-heading text-base font-bold text-ink-heading">By month brought</h2>
+          <h2 className="px-5 pb-1 pt-4 font-sans text-base font-semibold text-ink-heading">By month brought</h2>
           <p className="px-5 pb-2 text-[12.5px] text-neutral-600">Each group is the businesses credited that month, followed through their 30 days.</p>
           {results.byMonth.length === 0 ? (
             <p className="border-t border-neutral-100 px-5 py-4 text-sm text-neutral-600">Nothing yet.</p>

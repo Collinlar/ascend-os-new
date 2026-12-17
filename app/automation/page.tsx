@@ -104,7 +104,7 @@ export default async function AutomationPage() {
         <Card className="flex flex-col gap-3">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <h3 className="font-heading text-[17px] font-bold text-ink-heading">Invoice reminders</h3>
+              <h3 className="font-sans text-[17px] font-semibold text-ink-heading">Invoice reminders</h3>
               <p className="text-[13px] text-neutral-600">Reminds customers about unpaid invoices, by WhatsApp and email. Stops when the invoice is paid.</p>
             </div>
             <span className="flex flex-col items-end gap-1"><Status v={inv} /><EntitlementChip state="free" /></span>
@@ -129,7 +129,7 @@ export default async function AutomationPage() {
         <Card className="flex flex-col gap-3">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <h3 className="font-heading text-[17px] font-bold text-ink-heading">Booking reminders</h3>
+              <h3 className="font-sans text-[17px] font-semibold text-ink-heading">Booking reminders</h3>
               <p className="text-[13px] text-neutral-600">One reminder before each confirmed booking. A cancelled or moved booking never gets one.</p>
             </div>
             <span className="flex flex-col items-end gap-1"><Status v={bk} /><EntitlementChip state="free" /></span>
@@ -153,7 +153,7 @@ export default async function AutomationPage() {
           <Card className="flex flex-col gap-3">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h3 className="font-heading text-[17px] font-bold text-ink-heading">Customer Return</h3>
+                <h3 className="font-sans text-[17px] font-semibold text-ink-heading">Customer Return</h3>
                 <p className="text-[13px] text-neutral-600">Messages regulars who have not bought for a while and agreed to hear from you, then follows up once. Stops for anyone who comes back.</p>
               </div>
               {wb.status === "active" ? (
@@ -173,7 +173,7 @@ export default async function AutomationPage() {
         <Card className="flex flex-col gap-3">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <h3 className="font-heading text-[17px] font-bold text-ink-heading">Recurring invoice drafts</h3>
+              <h3 className="font-sans text-[17px] font-semibold text-ink-heading">Recurring invoice drafts</h3>
               <p className="text-[13px] text-neutral-600">For a customer you invoice every month. On the day you choose, Ascend prepares the draft. You check it and send it, so nothing goes out without you.</p>
             </div>
             {d.drafts ? <EntitlementChip state="active" label={limited ? `${slotsUsed} of ${d.automation?.slots ?? 3} running` : "Included"} /> : <EntitlementChip state="ended" label="Ascend Automation" />}

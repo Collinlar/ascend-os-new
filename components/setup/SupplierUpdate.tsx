@@ -75,7 +75,7 @@ export function CostChanges({
     <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
       <section className={`${card} min-w-0`} aria-labelledby="costs">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 id="costs" className="font-heading text-[16px] font-bold text-ink-heading">Cost changes</h3>
+          <h3 id="costs" className="font-sans text-[16px] font-semibold text-ink-heading">Cost changes</h3>
           <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="What happens to your selling prices">
             {(
               [
@@ -146,7 +146,7 @@ export function CostChanges({
       </section>
 
       <section className={card} aria-labelledby="cap">
-        <h3 id="cap" className="font-heading text-[16px] font-bold text-ink-heading">Capacity for this update</h3>
+        <h3 id="cap" className="font-sans text-[16px] font-semibold text-ink-heading">Capacity for this update</h3>
         <p className="flex justify-between gap-3 text-[13.5px]"><span>Changed records to apply</span><strong className="num">{n(total)}</strong></p>
         <p className="flex justify-between gap-3 text-[13.5px]"><span>Bulk Setup capacity left</span><strong className="num">{n(capacityLeft)}</strong></p>
         {short ? (

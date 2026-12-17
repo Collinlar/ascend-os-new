@@ -352,7 +352,7 @@ export default function NewBooking({
 
       <aside className="flex flex-col gap-3 rounded-[20px] border border-line-brand bg-white px-5 py-5 lg:sticky lg:top-4">
         <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-neutral-600">{withTime ? "Booking" : "Request"}</span>
-        <strong className="font-heading text-[18px] text-ink-heading">{who || "Customer not added"}</strong>
+        <strong className="font-sans text-[18px] text-ink-heading font-semibold">{who || "Customer not added"}</strong>
         <dl className="flex flex-col gap-1.5 text-[13.5px]">
           <Row k="Service" v={service?.name ?? "Not picked"} />
           <Row k="When" v={withTime ? (start ? `${longDay(day)}, ${clock(start)}` : "Not picked") : "No time yet"} />
@@ -376,7 +376,7 @@ export default function NewBooking({
 function Step({ n, title, children }: { n: number; title: string; children: React.ReactNode }) {
   return (
     <section className="flex flex-col gap-3 rounded-[20px] border border-line-brand bg-white px-5 py-4">
-      <h2 className="flex items-baseline gap-2 font-heading text-[16px] font-bold text-ink-heading">
+      <h2 className="flex items-baseline gap-2 font-sans text-[16px] font-semibold text-ink-heading">
         <span className="num text-[13px] text-teal-700">{n}</span>
         {title}
       </h2>

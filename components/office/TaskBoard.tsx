@@ -215,7 +215,7 @@ export default function TaskBoard({
     return (
       <div className="flex flex-col gap-4">
         <section className="flex flex-col items-start gap-2 rounded-[20px] border border-line-brand bg-white px-5 py-6">
-          <h2 className="font-heading text-lg font-bold text-ink-heading">Keep track of what needs to get done.</h2>
+          <h2 className="font-sans text-lg font-semibold text-ink-heading">Keep track of what needs to get done.</h2>
           <p className="max-w-[520px] text-[13.5px] leading-relaxed text-neutral-700">
             Write down a job, give it to someone and say when it is needed. Work from your bookings and Shop orders shows up here too.
           </p>
@@ -410,7 +410,7 @@ export default function TaskBoard({
                   className={`flex-col gap-2.5 rounded-[18px] bg-neutral-100 p-2.5 ${phoneCol === c.key ? "flex" : "hidden lg:flex"}`}
                 >
                   <div className="flex items-center justify-between px-1.5 pt-0.5">
-                    <h2 className="text-[13.5px] font-bold text-ink">
+                    <h2 className="text-[13.5px] font-semibold text-ink font-sans">
                       {c.label}
                       {c.key === "done" && <span className="font-normal text-neutral-600"> · this week</span>}
                     </h2>
@@ -570,7 +570,7 @@ function TaskDetail({
             <StatusPill tone={STATE_TONE[t.status]}>{STATE_LABEL[t.status]}</StatusPill>
             {pill && open && <StatusPill tone={pill.tone}>{pill.text}</StatusPill>}
           </span>
-          <h2 className="font-heading text-[19px] font-extrabold leading-tight text-ink-heading">{t.title}</h2>
+          <h2 className="font-sans text-[19px] font-semibold leading-tight text-ink-heading">{t.title}</h2>
           {t.detail && <p className="text-[13.5px] leading-relaxed text-neutral-700">{t.detail}</p>}
         </span>
         <button type="button" onClick={onClose} aria-label="Close this task" className="tap flex h-11 w-11 flex-none items-center justify-center rounded-full text-neutral-600 hover:bg-neutral-100">

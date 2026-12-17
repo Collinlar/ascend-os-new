@@ -81,14 +81,14 @@ export default async function Settings() {
             {activity !== undefined && <ActivityHistory rows={activity} />}
           </div>
           <aside className="flex flex-col gap-2 rounded-[20px] border border-line-brand bg-white px-[18px] py-4">
-            <h2 className="font-heading text-base font-bold text-ink-heading">Who works where</h2>
+            <h2 className="font-sans text-base font-semibold text-ink-heading">Who works where</h2>
             <p className="text-[13px] leading-relaxed text-neutral-700">
               Which places each person can open is part of their role. Change it on Team.
             </p>
             <Link href="/team" className="tap flex min-h-[44px] items-center self-start text-[13.5px] font-bold text-teal-dark">
               Open Team
             </Link>
-            <h2 className="mt-3 border-t border-neutral-100 pt-4 font-heading text-base font-bold text-ink-heading">Checkout</h2>
+            <h2 className="mt-3 border-t border-neutral-100 pt-4 font-sans text-base font-semibold text-ink-heading">Checkout</h2>
             <p className="text-[13px] leading-relaxed text-neutral-700">
               What every till offers, such as whether services show at the counter.
             </p>
@@ -111,7 +111,7 @@ function ActivityHistory({ rows }: { rows: ActivityRow[] | null }) {
   return (
     <section className="flex flex-col gap-2 rounded-[20px] border border-line-brand bg-white px-[18px] py-4" aria-labelledby="activity-history">
       <div className="flex flex-col gap-0.5">
-        <h2 id="activity-history" className="font-heading text-base font-bold text-ink-heading">
+        <h2 id="activity-history" className="font-sans text-base font-semibold text-ink-heading">
           Activity history
         </h2>
         <p className="text-[13px] text-neutral-600">Refunds, discounts, roles, tills, prices and shared records. Only you see this.</p>

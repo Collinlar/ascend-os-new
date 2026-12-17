@@ -22,7 +22,7 @@ export default async function TrackPage({ params }: { params: { slug: string } }
         <a href={`/s/${params.slug}`} className="tap inline-flex min-h-[44px] items-center self-start text-[14px] font-semibold text-teal-dark">
           Back to {shop.name}
         </a>
-        <h1 className="font-heading text-[24px] font-extrabold text-ink-heading">Track your order</h1>
+        <h1 className="font-heading text-[24px] font-medium text-ink-heading">Track your order</h1>
         <p className="text-[14px] leading-relaxed text-neutral-600">
           Your order reference is in the WhatsApp message from {shop.name}. Put it here with the number you ordered with.
         </p>

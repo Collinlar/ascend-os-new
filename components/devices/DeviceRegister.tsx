@@ -68,7 +68,7 @@ export default function DeviceRegister({
     <section aria-labelledby="your-devices" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 id="your-devices" className="font-heading text-lg font-bold text-ink-heading">Your devices</h2>
+          <h2 id="your-devices" className="font-sans text-lg font-semibold text-ink-heading">Your devices</h2>
           {scopeName && <p className="text-[12.5px] text-neutral-500">Showing {scopeName}. Change the place in the top bar.</p>}
         </div>
         {big && (
@@ -107,7 +107,7 @@ export default function DeviceRegister({
 
       {shown.length === 0 ? (
         <div className="rounded-[18px] border border-line-brand bg-white px-5 py-8 text-center">
-          <p className="font-heading text-[15px] font-bold text-ink-heading">
+          <p className="font-sans text-[15px] font-semibold text-ink-heading">
             {q ? "No devices match that." : filter === "working" ? "No working devices right now." : "Nothing here."}
           </p>
           <p className="mt-1 text-[13px] text-neutral-600">

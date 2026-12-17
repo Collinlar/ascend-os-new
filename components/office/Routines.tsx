@@ -81,7 +81,7 @@ export default function Routines({
 
       {paused.length > 0 && (
         <section className="flex flex-col gap-2">
-          <h2 className="text-xs font-semibold uppercase tracking-[0.18em] text-neutral-600">Paused</h2>
+          <h2 className="text-xs font-semibold uppercase tracking-[0.18em] text-neutral-600 font-sans">Paused</h2>
           {paused.map((r) => (
             <div key={r.id} className="flex items-center justify-between gap-3 rounded-[16px] border border-line-brand bg-white px-4 py-3">
               <span className="min-w-0 truncate text-[14px] font-semibold text-ink">{r.name}</span>
@@ -124,7 +124,7 @@ function RoutineCard({ r, me, canSetUp, onEdit, onDone }: { r: Routine; me: stri
     <section className="flex flex-col gap-3 rounded-[20px] border border-line-brand bg-white px-5 py-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <span className="flex min-w-0 flex-col gap-0.5">
-          <h2 className="font-heading text-[17px] font-extrabold text-ink-heading">{r.name}</h2>
+          <h2 className="font-sans text-[17px] font-semibold text-ink-heading">{r.name}</h2>
           <span className="text-xs text-neutral-600">
             {r.assigneeName ? `${r.assigneeName}'s` : "For whoever is on"}
             {r.locationName ? ` · ${r.locationName}` : ""} · {r.steps.length} step{r.steps.length === 1 ? "" : "s"}
@@ -249,7 +249,7 @@ function RoutineForm({
 
   return (
     <section className="flex flex-col gap-3 rounded-[20px] border border-teal-brand bg-white px-5 py-4">
-      <h2 className="font-heading text-[17px] font-extrabold text-ink-heading">{routine ? `Edit ${routine.name}` : "Set up a routine"}</h2>
+      <h2 className="font-sans text-[17px] font-semibold text-ink-heading">{routine ? `Edit ${routine.name}` : "Set up a routine"}</h2>
       <label className="flex flex-col gap-1 text-xs font-semibold text-neutral-600">
         What is it called?
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Daily opening" className={fieldClass} />

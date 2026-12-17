@@ -209,7 +209,7 @@ export default function StaffPin({
       <main className="flex min-h-screen flex-col items-center justify-center bg-navy px-6 text-white">
         <div className="w-full max-w-[320px]">
           <Eyebrow tone="mint">{businessLabel ?? "Ascend POS"}</Eyebrow>
-          <h1 className="mt-3 text-title font-extrabold">Which one are you?</h1>
+          <h1 className="mt-3 text-title font-medium">Which one are you?</h1>
           <p className="mt-2 text-sm text-on-dark">
             {sharedBy.length === 2 ? "Two people" : `${sharedBy.length} people`} have this PIN. Tap your name so your sales carry it.
           </p>
@@ -265,7 +265,7 @@ export default function StaffPin({
     <main className="flex min-h-screen flex-col items-center justify-center bg-navy px-6 text-white">
       <div className="w-full max-w-[320px]">
         <Eyebrow tone="mint">{businessLabel ?? "Ascend POS"}</Eyebrow>
-        <h1 className="mt-3 text-title font-extrabold">Who is on the till?</h1>
+        <h1 className="mt-3 text-title font-medium">Who is on the till?</h1>
         <p className="mt-2 text-sm text-on-dark">
           Enter your 4 digit PIN to start selling.
         </p>

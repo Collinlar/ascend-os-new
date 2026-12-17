@@ -87,7 +87,7 @@ export function ModuleBand({
             </span>
             <span className="flex min-w-0 flex-col gap-0.5">
               <span className="text-[11.5px] font-bold uppercase tracking-[0.14em] text-teal-700">{identity.kicker}</span>
-              <h1 className="truncate font-heading text-[24px] font-extrabold leading-[1.1] tracking-[-0.01em] text-ink-heading sm:text-[26px]">
+              <h1 className="truncate font-heading text-[24px] font-medium leading-[1.1] tracking-[-0.01em] text-ink-heading sm:text-[26px]">
                 {title ?? identity.title}
               </h1>
             </span>

@@ -76,7 +76,7 @@ export default async function AdminSponsors() {
         {canChange && (
           <Panel>
             <div className="flex flex-col gap-2 px-5 py-4">
-              <h2 className="font-heading text-base font-bold text-ink-heading">A new contract</h2>
+              <h2 className="font-sans text-base font-semibold text-ink-heading">A new contract</h2>
               <p className="text-[12.5px] text-neutral-600">
                 The price of each package sits between the package&apos;s lowest and list price. Write down what happens when a package ends: the owner reads it before accepting.
               </p>
@@ -114,7 +114,7 @@ export default async function AdminSponsors() {
               <Panel key={c.id as string}>
                 <div className="flex flex-col gap-2 px-5 py-4">
                   <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-                    <h2 className="font-heading text-base font-bold text-ink-heading">
+                    <h2 className="font-sans text-base font-semibold text-ink-heading">
                       {inst?.name ?? "A sponsor"}, {c.programme as string}
                     </h2>
                     <span className="num font-mono text-[12px] text-neutral-500">{c.reference as string}</span>

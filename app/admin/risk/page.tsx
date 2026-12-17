@@ -183,7 +183,7 @@ export default async function AdminRisk() {
 
       {waiting.length > 0 && (
         <section aria-labelledby="second-admin" className="mb-8">
-          <h2 id="second-admin" className="mb-3 text-base font-bold text-ink">
+          <h2 id="second-admin" className="mb-3 text-base font-semibold text-ink font-sans">
             Waiting for a second admin
           </h2>
           <Panel>
@@ -205,14 +205,14 @@ export default async function AdminRisk() {
       )}
 
       <section aria-labelledby="appeals">
-        <h2 id="appeals" className="mb-3 text-base font-bold text-ink">
+        <h2 id="appeals" className="mb-3 text-base font-semibold text-ink font-sans">
           Appeals
         </h2>
         <RiskAppeals appeals={appeals} canAct={canAct} />
       </section>
 
       <section aria-labelledby="cases" className="mt-8">
-        <h2 id="cases" className="mb-3 text-base font-bold text-ink">
+        <h2 id="cases" className="mb-3 text-base font-semibold text-ink font-sans">
           Open cases
         </h2>
         {canAct && (
@@ -248,14 +248,14 @@ export default async function AdminRisk() {
       </section>
 
       <section aria-labelledby="reports" className="mt-8">
-        <h2 id="reports" className="mb-3 text-base font-bold text-ink">
+        <h2 id="reports" className="mb-3 text-base font-semibold text-ink font-sans">
           Customer reports
         </h2>
         <RiskReports reports={await withOrderDetail(reports)} canAct={canAct} />
       </section>
 
       <section aria-labelledby="signals" className="mt-8">
-        <h2 id="signals" className="mb-3 text-base font-bold text-ink">
+        <h2 id="signals" className="mb-3 text-base font-semibold text-ink font-sans">
           Signals
         </h2>
         {signals.length === 0 ? (

@@ -92,7 +92,7 @@ export default function ProductDetail({
           <p className="text-[12.5px] font-medium text-slate-grey">
             {[product.category, businessName].filter(Boolean).join(" · ")}
           </p>
-          <h1 className="mt-1 text-[22px] font-extrabold leading-tight tracking-[-0.02em] text-ink md:text-[30px]">{product.name}</h1>
+          <h1 className="mt-1 text-[22px] font-medium leading-tight tracking-[-0.02em] text-ink md:text-[30px]">{product.name}</h1>
           {!previewing && <button type="button" className="tap text-sm font-bold underline" onClick={share}>Share product</button>}
           <span role="status" className="ml-2 break-all text-sm">{shareStatus}</span>
           <p className="mt-2 flex flex-wrap items-center gap-2.5">
@@ -149,7 +149,7 @@ export default function ProductDetail({
                 .filter(([, v]) => v)
                 .map(([k, v]) => (
                   <section key={k}>
-                    <h2 className="text-[14px] font-extrabold text-ink">{k}</h2>
+                    <h2 className="text-[14px] font-semibold text-ink font-sans">{k}</h2>
                     <p className="mt-1 whitespace-pre-line text-[14px] leading-relaxed text-ink-muted">{v}</p>
                   </section>
                 ))}
@@ -178,7 +178,7 @@ export default function ProductDetail({
 
           {suggestions.length > 0 && (
             <section className="mt-7">
-              <h2 className="text-[15px] font-extrabold text-ink">Goes well with</h2>
+              <h2 className="text-[15px] font-semibold text-ink font-sans">Goes well with</h2>
               <div className="mt-3 grid grid-cols-3 gap-3 sm:grid-cols-4">
                 {suggestions.map((p) => (
                   <button key={p.id} type="button" onClick={() => onOpenOther(p)} className="tap flex min-w-0 flex-col gap-1.5 text-left">

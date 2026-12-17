@@ -64,7 +64,7 @@ export default async function SetupReviewPage({ params }: { params: { id: string
       <div className="flex flex-col gap-4">
         <section className="flex flex-col gap-1 rounded-[16px] border border-neutral-200 bg-white px-5 py-4">
           <span className="text-[11px] font-bold uppercase tracking-eyebrow text-neutral-500">{job.reference} · {job.fileName ?? "Your file"}</span>
-          <h2 className="font-heading text-[22px] font-bold leading-tight text-ink-heading">Nothing is live yet. Check what needs you, then approve.</h2>
+          <h2 className="font-heading text-[22px] font-medium leading-tight text-ink-heading">Nothing is live yet. Check what needs you, then approve.</h2>
           <p className="text-[13.5px] text-neutral-700">Your products go to the Counter and Mobile POS the moment the import finishes. Capacity is only used for products that come in.</p>
         </section>
         <ReviewScreen

@@ -96,7 +96,7 @@ export default function OpenShopSheet({
 
         {opened !== null ? (
           <div className="flex flex-col gap-4">
-            <h2 id="open-shop-title" ref={heading} tabIndex={-1} className="font-heading text-[24px] font-extrabold leading-[1.15] tracking-[-0.02em] text-ink-heading outline-none">
+            <h2 id="open-shop-title" ref={heading} tabIndex={-1} className="font-heading text-[24px] font-medium leading-[1.15] tracking-[-0.02em] text-ink-heading outline-none">
               Customers can order from you now.
             </h2>
             <p className="text-[14.5px] leading-relaxed text-neutral-700">
@@ -118,7 +118,7 @@ export default function OpenShopSheet({
           <p className="py-6 text-[14px] text-neutral-600" aria-live="polite">Getting your Shop ready to show you...</p>
         ) : (
           <div className="flex flex-col gap-4">
-            <h2 id="open-shop-title" ref={heading} tabIndex={-1} className="font-heading text-[24px] font-extrabold leading-[1.15] tracking-[-0.02em] text-ink-heading outline-none">
+            <h2 id="open-shop-title" ref={heading} tabIndex={-1} className="font-heading text-[24px] font-medium leading-[1.15] tracking-[-0.02em] text-ink-heading outline-none">
               Customers will see your Shop once you open it.
             </h2>
             <p className="text-[14px] leading-relaxed text-neutral-700">

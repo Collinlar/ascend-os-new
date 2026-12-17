@@ -20,7 +20,7 @@ export default async function BookingLinkPage({ params }: { params: { token: str
     return (
       <main className="min-h-screen bg-white">
         <div className="mx-auto max-w-md px-5 py-16 text-center">
-          <h1 className="font-heading text-xl font-extrabold text-ink-heading">
+          <h1 className="font-heading text-xl font-medium text-ink-heading">
             {link.state === "unreachable" ? "We could not open your booking just now" : "This booking link has expired"}
           </h1>
           <p className="mt-2 text-[14px] text-neutral-600">

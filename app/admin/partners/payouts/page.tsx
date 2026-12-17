@@ -47,7 +47,7 @@ export default async function AdminPayouts() {
         </Link>
 
         <Panel>
-          <h2 className="px-5 pb-2 pt-4 font-heading text-base font-bold text-ink-heading">
+          <h2 className="px-5 pb-2 pt-4 font-sans text-base font-semibold text-ink-heading">
             Waiting for a step {open.length > 0 && <span className="text-neutral-500">({open.length})</span>}
           </h2>
           {open.length === 0 ? (
@@ -72,7 +72,7 @@ export default async function AdminPayouts() {
         </Panel>
 
         <Panel>
-          <h2 className="px-5 pb-2 pt-4 font-heading text-base font-bold text-ink-heading">Ready to pay</h2>
+          <h2 className="px-5 pb-2 pt-4 font-sans text-base font-semibold text-ink-heading">Ready to pay</h2>
           {ready.size === 0 ? (
             <p className="border-t border-neutral-100 px-5 py-4 text-sm text-neutral-600">Nobody has anything ready to pay. Amounts are held 14 days after they are earned.</p>
           ) : (
@@ -100,7 +100,7 @@ export default async function AdminPayouts() {
         </Panel>
 
         <Panel>
-          <h2 className="px-5 pb-2 pt-4 font-heading text-base font-bold text-ink-heading">Paid and cancelled</h2>
+          <h2 className="px-5 pb-2 pt-4 font-sans text-base font-semibold text-ink-heading">Paid and cancelled</h2>
           {done.length === 0 ? (
             <p className="border-t border-neutral-100 px-5 py-4 text-sm text-neutral-600">Nothing yet.</p>
           ) : (

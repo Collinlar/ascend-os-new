@@ -31,7 +31,7 @@ function Payments({ payouts }: { payouts: Payout[] }) {
   if (shown.length === 0) return null;
   return (
     <>
-      <h3 className="mt-4 text-[14px] font-bold text-ink">Payments to you</h3>
+      <h3 className="mt-4 text-[14px] font-semibold text-ink font-sans">Payments to you</h3>
       <ul className="mt-1 flex flex-col">
         {shown.map((p) => (
           <li key={p.id} className="flex items-baseline justify-between gap-3 border-t border-neutral-100 py-2 text-[13.5px]">
@@ -60,7 +60,7 @@ function Earned({ rows, payouts }: { rows: CommissionRow[] | null; payouts: Payo
     .sort()[0];
   return (
     <section className="rounded-[20px] border border-line-brand bg-white px-[18px] py-5">
-      <h2 className="font-heading text-base font-bold text-ink-heading">What you have earned</h2>
+      <h2 className="font-sans text-base font-semibold text-ink-heading">What you have earned</h2>
       {rows.length === 0 ? (
         <p className="mt-2 text-[13.5px] text-neutral-700">
           Nothing yet. You earn when a business you brought pays Ascend for setup, a device or a Smart Setup pack in its first 30 days, and again when the work is delivered. Signing up alone earns nothing.
@@ -70,15 +70,15 @@ function Earned({ rows, payouts }: { rows: CommissionRow[] | null; payouts: Payo
           <dl className="mt-3 grid grid-cols-3 gap-2">
             <div className="rounded-[14px] bg-neutral-50 px-3 py-2.5">
               <dt className="text-[12px] text-neutral-600">On hold</dt>
-              <dd className="num font-heading text-[18px] font-bold text-ink-heading">{cedis(t.held)}</dd>
+              <dd className="num font-sans text-[18px] font-semibold text-ink-heading">{cedis(t.held)}</dd>
             </div>
             <div className="rounded-[14px] bg-teal-50 px-3 py-2.5">
               <dt className="text-[12px] text-teal-800">Ready to pay</dt>
-              <dd className="num font-heading text-[18px] font-bold text-ink-heading">{cedis(t.payable + t.approved)}</dd>
+              <dd className="num font-sans text-[18px] font-semibold text-ink-heading">{cedis(t.payable + t.approved)}</dd>
             </div>
             <div className="rounded-[14px] bg-neutral-50 px-3 py-2.5">
               <dt className="text-[12px] text-neutral-600">Paid to you</dt>
-              <dd className="num font-heading text-[18px] font-bold text-ink-heading">{cedis(t.paid)}</dd>
+              <dd className="num font-sans text-[18px] font-semibold text-ink-heading">{cedis(t.paid)}</dd>
             </div>
           </dl>
           <p className="mt-2 text-[12.5px] text-neutral-600">
@@ -154,7 +154,7 @@ export default async function FieldPage() {
   if (!personId) {
     return (
       <section className="rounded-[20px] border border-line-brand bg-white px-[18px] py-5">
-        <h1 className="font-heading text-[20px] font-extrabold text-ink-heading">Sign in to your partner area</h1>
+        <h1 className="font-heading text-[20px] font-medium text-ink-heading">Sign in to your partner area</h1>
         <p className="mt-2 text-[14px] text-ink">Use the WhatsApp number Ascend set you up with.</p>
         <Link href="/signin" className="tap mt-3 inline-flex min-h-[48px] items-center justify-center rounded-[12px] bg-teal-700 px-5 text-[15px] font-bold text-white">
           Send my WhatsApp code
@@ -168,7 +168,7 @@ export default async function FieldPage() {
   if (!v) {
     return (
       <section className="rounded-[20px] border border-line-brand bg-white px-[18px] py-5">
-        <h1 className="font-heading text-[20px] font-extrabold text-ink-heading">This number is not an Ascend partner</h1>
+        <h1 className="font-heading text-[20px] font-medium text-ink-heading">This number is not an Ascend partner</h1>
         <p className="mt-2 text-[14px] text-ink">Ascend sets up each partner after training. If you think this is wrong, talk to your Ascend contact.</p>
         <Link href="/dashboard" className="tap mt-2 inline-flex min-h-[44px] items-center text-[14px] font-semibold text-teal-700">
           Go to my business
@@ -186,7 +186,7 @@ export default async function FieldPage() {
     <div className="flex flex-col gap-4">
       {!active && (
         <section className="rounded-[20px] border border-gold/50 bg-gold-light px-[18px] py-4">
-          <h2 className="font-heading text-[16px] font-bold text-ink-heading">{v.status === "paused" ? "Your new work is paused" : "You are not active yet"}</h2>
+          <h2 className="font-sans text-[16px] font-semibold text-ink-heading">{v.status === "paused" ? "Your new work is paused" : "You are not active yet"}</h2>
           <p className="mt-1 text-[14px] text-ink">
             {v.status === "paused"
               ? "Merchants who check you see that you are not working for Ascend right now, no new business can credit you, and any setup you were doing has stopped. Talk to your Ascend contact."
@@ -210,7 +210,7 @@ export default async function FieldPage() {
 
       {active && (
         <section className="rounded-[20px] border border-line-brand bg-white px-[18px] py-5">
-          <h2 className="font-heading text-base font-bold text-ink-heading">Bring a business in</h2>
+          <h2 className="font-sans text-base font-semibold text-ink-heading">Bring a business in</h2>
           <p className="mt-1 text-[13.5px] text-neutral-700">
             Send this link, or ask the owner to type your Agent ID on their Home page in their first 14 days. A business is credited to one partner, once.
           </p>
@@ -223,7 +223,7 @@ export default async function FieldPage() {
       )}
 
       <section className="rounded-[20px] border border-line-brand bg-white px-[18px] py-5">
-        <h2 className="font-heading text-base font-bold text-ink-heading">
+        <h2 className="font-sans text-base font-semibold text-ink-heading">
           Businesses you brought {list.length > 0 && <span className="text-neutral-500">({list.length})</span>}
         </h2>
         {v.businesses === null ? (

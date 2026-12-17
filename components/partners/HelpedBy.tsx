@@ -22,7 +22,7 @@ export async function HelpedBy({ businessId }: { businessId: string }) {
     if (!ctx?.active || !ctx.permissions.has("business.settings")) return null;
     return (
       <section className="rounded-[20px] border border-line-brand bg-white px-[18px] py-4 sm:px-5">
-        <h2 className="font-heading text-base font-bold text-ink-heading">Did an Ascend partner help you set up?</h2>
+        <h2 className="font-sans text-base font-semibold text-ink-heading">Did an Ascend partner help you set up?</h2>
         <p className="mb-3 mt-1 text-[13.5px] text-neutral-700">
           Type the Agent ID on their card so they are credited. You can do this once, in your first 14 days. Nothing changes in your business, and you never pay a partner
           personally.

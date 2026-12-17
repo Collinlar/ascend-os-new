@@ -49,7 +49,7 @@ export default function ServiceStorefront({ contact, slug, businessName, verifie
           // eslint-disable-next-line @next/next/no-img-element
           <img className="h-12 w-12 rounded-xl object-contain" alt="" src={look.logoUrl} />
         ) : <span aria-hidden style={{ background: hex }} className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-xl font-bold text-white">{businessName[0]}</span>}
-        <div><strong className="font-heading text-lg">{businessName}</strong>
+        <div><strong className="font-sans text-lg font-semibold">{businessName}</strong>
           <p className="text-xs text-neutral-600">{[cities.join(", "), verified && "Verified business"].filter(Boolean).join(" · ")}</p>
         </div>
       </div>
@@ -63,7 +63,7 @@ export default function ServiceStorefront({ contact, slug, businessName, verifie
     <section className={`grid overflow-hidden rounded-3xl ${look.coverUrl ? "md:grid-cols-2" : ""}`} style={{ background: tint }}>
       <div className="self-center p-6 md:p-10">
         <p style={{ color: hex }} className="mb-3 text-xs font-bold uppercase tracking-widest">{categories.length === 1 ? categories[0] : "Services"}</p>
-        <h1 className="font-heading text-3xl font-extrabold tracking-tight md:text-5xl">{businessName}</h1>
+        <h1 className="font-heading text-3xl font-medium tracking-tight md:text-5xl">{businessName}</h1>
         {look.summary && <p className="mt-3 max-w-xl leading-relaxed">{look.summary}</p>}
         {services.length > 0 && <div className="mt-5 flex flex-wrap items-center gap-3">
           <a href="#services" style={{ background: hex }} className="rounded-full px-5 py-3 text-sm font-bold text-white">Explore services ↓</a>
@@ -76,7 +76,7 @@ export default function ServiceStorefront({ contact, slug, businessName, verifie
       )}
     </section>
     <section id="services" className="py-8">
-      <h2 className="font-heading text-2xl font-bold">Our services</h2>
+      <h2 className="font-heading text-2xl font-medium">Our services</h2>
       {categories.length > 1 && <div className="mt-3 flex gap-2 overflow-x-auto">
         {["", ...categories].map(c => <button key={c} aria-pressed={category === c} onClick={() => setCategory(c)}
           style={category === c ? { background: hex, color: "white" } : {}} className="min-h-11 shrink-0 rounded-full border px-4 text-sm font-bold">{c || "All"}</button>)}
@@ -93,7 +93,7 @@ export default function ServiceStorefront({ contact, slug, businessName, verifie
             )}
             <div className="flex flex-1 flex-col gap-2 p-5">
               <p style={{ color: hex }} className="text-xs font-bold uppercase tracking-wide">{[s.category, quote ? "Quotation" : duration(s.durationMinutes), s.home && "Home visits"].filter(Boolean).join(" · ")}</p>
-              <h3 className="font-heading text-xl font-bold">{s.name}</h3>
+              <h3 className="font-heading text-xl font-medium">{s.name}</h3>
               {s.description && <p className="line-clamp-3 text-sm leading-relaxed text-neutral-600">{s.description}</p>}
               <div className="mt-auto flex flex-wrap items-end justify-between gap-3 pt-3">
                 <div>{s.price !== null && s.price > 0 && <strong className="text-lg">{s.priceFrom || quote ? "From " : ""}{formatGHS(s.price)}{group && " / seat"}</strong>}
@@ -106,16 +106,16 @@ export default function ServiceStorefront({ contact, slug, businessName, verifie
       </div>
     </section>
     {!!services.length && <section className="border-t py-6">
-      <h2 className="mb-3 font-heading text-lg font-bold">How it works</h2>
+      <h2 className="mb-3 font-sans text-lg font-semibold">How it works</h2>
       {appointments && <p>Choose a service, select a time and review your details before booking.{services.some(s => s.home) && " Home visits need approval."}</p>}
       {quotes && <p>Send your requirements for a quote. The business will review your request before you agree on a price.</p>}
     </section>}
     {!!places.length && <section id="locations" className="border-t py-6">
-      <h2 className="mb-3 font-heading text-lg font-bold">Locations</h2>
+      <h2 className="mb-3 font-sans text-lg font-semibold">Locations</h2>
       <div className="grid gap-4 sm:grid-cols-2">{places.map(p => <div key={p.id}><strong>{p.name}</strong><p className="text-sm">{[p.address,p.city].filter(Boolean).join(", ")}</p></div>)}</div>
     </section>}
     <section id="manage" style={{ background: tint }} className="rounded-2xl p-5">
-      <h2 className="mb-2 font-heading text-lg font-bold">Already have a booking?</h2>
+      <h2 className="mb-2 font-sans text-lg font-semibold">Already have a booking?</h2>
       <p className="text-sm">Open the private link from your confirmation to check your status or make changes. If you lost it, ask {businessName} for a new link.</p>
       <form className="mt-4 flex flex-wrap gap-2" onSubmit={event => {
         event.preventDefault();

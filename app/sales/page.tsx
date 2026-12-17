@@ -202,7 +202,7 @@ export default async function Sales({ searchParams }: { searchParams: Search }) 
 
         <section aria-labelledby="register-title" className="flex flex-col gap-3">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 id="register-title" className="font-heading text-lg font-bold text-ink-heading">
+            <h2 id="register-title" className="font-sans text-lg font-semibold text-ink-heading">
               Transactions
             </h2>
             {filters.q && (
@@ -348,7 +348,7 @@ function Figures({ summary, period, sp }: { summary: SalesSummary; period: Sales
       {cards.map((c) => (
         <div key={c.label} className="flex flex-col gap-[3px] rounded-[16px] border border-line-brand bg-white px-4 py-3.5">
           <span className="text-[13px] text-neutral-600">{c.label}</span>
-          <span className={`num font-heading text-[21px] font-extrabold ${c.label === "Net sales" && summary.net < 0 ? "text-danger-ink" : "text-ink-heading"}`}>{c.value}</span>
+          <span className={`num font-heading text-[21px] font-medium ${c.label === "Net sales" && summary.net < 0 ? "text-danger-ink" : "text-ink-heading"}`}>{c.value}</span>
           <span className="text-[12.5px] text-neutral-600">{c.sub}</span>
           <details className="mt-1 text-[12.5px] text-neutral-600">
             <summary className="tap min-h-[32px] cursor-pointer font-semibold text-teal-700">What this counts</summary>
@@ -371,7 +371,7 @@ function NeedsAttention({ attention, placeName }: { attention: Attention | null;
   return (
     <section aria-labelledby="attention-title" className="flex flex-col gap-2 rounded-[16px] border border-line-brand bg-white px-5 py-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id="attention-title" className="font-heading text-base font-bold text-ink-heading">
+        <h2 id="attention-title" className="font-sans text-base font-semibold text-ink-heading">
           Needs attention
         </h2>
         <span className="text-[12.5px] text-neutral-600">All dates · {placeName}</span>

@@ -92,7 +92,7 @@ export default function CountForm({
     const agrees = result.differing === 0;
     return (
       <div className="rounded-[18px] border border-line-brand bg-white px-5 py-6">
-        <p className="font-heading text-lg font-bold text-ink-heading">
+        <p className="font-sans text-lg font-semibold text-ink-heading">
           {result.lines} {result.lines === 1 ? "product" : "products"} counted.
         </p>
         <p className="mt-1.5 text-[14px] text-neutral-700">

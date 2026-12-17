@@ -102,7 +102,7 @@ export default async function BookingPage({ params }: { params: { id: string } }
                 Booking {ref}
                 {sourceRow ? ` · ${SOURCE_LABEL[sourceRow] ?? sourceRow}` : ""}
               </span>
-              <h2 className="font-heading text-[22px] font-extrabold leading-[1.2] text-ink-heading">{b.service.name}</h2>
+              <h2 className="font-heading text-[22px] font-medium leading-[1.2] text-ink-heading">{b.service.name}</h2>
               <span className="text-[13.5px] text-neutral-700">
                 {b.customer.name} · {b.start ? when(b.start) : "No time yet"} · {b.serviceAddress ?? b.placeName ?? "Place not set"}
               </span>
@@ -143,7 +143,7 @@ export default async function BookingPage({ params }: { params: { id: string } }
               <span className="flex min-w-0 items-center gap-3">
                 <Avatar name={b.customer.name} size={42} />
                 <span className="flex min-w-0 flex-col gap-0.5">
-                  <strong className="truncate font-heading text-[17px] text-ink-heading">{b.customer.name}</strong>
+                  <strong className="truncate font-sans text-[17px] text-ink-heading font-semibold">{b.customer.name}</strong>
                   <span className="text-xs text-neutral-600">
                     {b.visitNumber === 1 ? "First visit" : `Visit ${b.visitNumber}`}
                     {b.customer.phone ? ` · ${localPhone(b.customer.phone)}` : ""}
@@ -372,7 +372,7 @@ function Amount({ label, value, strong }: { label: string; value: string; strong
   return (
     <span className="flex min-w-0 flex-col gap-0.5">
       <dt className="text-[12px] text-neutral-600">{label}</dt>
-      <dd className={`num truncate font-heading text-[19px] font-bold ${strong ? "text-ink-heading" : "text-ink"}`}>{value}</dd>
+      <dd className={`num truncate font-sans text-[19px] font-semibold ${strong ? "text-ink-heading" : "text-ink"}`}>{value}</dd>
     </span>
   );
 }
@@ -380,7 +380,7 @@ function Amount({ label, value, strong }: { label: string; value: string; strong
 function Card({ title, children }: { title?: string; children: ReactNode }) {
   return (
     <section className="flex flex-col gap-3 rounded-[20px] border border-line-brand bg-white px-[18px] py-4">
-      {title && <h2 className="font-heading text-base font-bold text-ink-heading">{title}</h2>}
+      {title && <h2 className="font-sans text-base font-semibold text-ink-heading">{title}</h2>}
       {children}
     </section>
   );

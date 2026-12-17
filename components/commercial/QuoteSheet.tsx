@@ -131,7 +131,7 @@ export function QuoteSheet({
   return (
     <section aria-label="Your quote" className="rounded-[20px] border border-line-brand bg-white px-[18px] py-4 sm:px-5">
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <h2 className="font-heading text-base font-bold text-ink-heading">{quote.title}</h2>
+        <h2 className="font-sans text-base font-semibold text-ink-heading">{quote.title}</h2>
         <span className="num font-mono text-[12px] text-neutral-500">{quote.reference}</span>
       </div>
       <p className="mt-1 flex items-center gap-1.5 text-[12.5px] font-semibold text-teal-800">
@@ -167,7 +167,7 @@ export function QuoteSheet({
             .filter(([, items]) => items.length > 0)
             .map(([title, items]) => (
               <div key={title}>
-                <h3 className="text-[12px] font-bold uppercase tracking-eyebrow text-neutral-500">{title}</h3>
+                <h3 className="text-[12px] font-semibold uppercase tracking-eyebrow text-neutral-500 font-sans">{title}</h3>
                 <ul className="mt-1 flex flex-col gap-1">
                   {items.map((t) => (
                     <li key={t} className="flex gap-2 text-ink">

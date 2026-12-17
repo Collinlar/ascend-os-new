@@ -56,7 +56,7 @@ export default async function Discover({ searchParams }: { searchParams: Params 
       ))}
     </div>
   );
-  const headline = "font-heading text-2xl font-extrabold tracking-tight text-ink-heading";
+  const headline = "font-heading text-2xl font-medium tracking-tight text-ink-heading";
   return (
     <main className="min-h-screen bg-white text-ink">
       <header className="mx-auto flex max-w-[1280px] items-center justify-between gap-3 px-4 py-5 sm:px-8">
@@ -79,7 +79,7 @@ export default async function Discover({ searchParams }: { searchParams: Params 
               <p className="mb-3 text-xs font-bold uppercase tracking-[0.18em] text-teal-100">
                 Discover something local
               </p>
-              <h1 className="font-heading text-[clamp(32px,4.3vw,56px)] font-extrabold leading-[1.08] tracking-tight">
+              <h1 className="font-heading text-[clamp(32px,4.3vw,56px)] font-medium leading-[1.08] tracking-tight">
                 Whatever you need. <span className="text-teal-200">Find it here.</span>
               </h1>
               <p className="mt-3 text-base text-teal-50">
@@ -87,7 +87,7 @@ export default async function Discover({ searchParams }: { searchParams: Params 
               </p>
             </>
           ) : (
-            <h1 className="font-heading text-2xl font-bold">
+            <h1 className="font-heading text-2xl font-medium">
               {p.q ? "Results for “" + p.q + "”" : "Discover " + (intent === "all" ? "local offerings" : intent)}
             </h1>
           )}

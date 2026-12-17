@@ -174,7 +174,7 @@ export default function PlaceOrder({
       <div className="max-h-[94vh] w-full overflow-y-auto rounded-t-[20px] bg-white px-5 pb-6 pt-5 sm:max-w-lg sm:rounded-[20px]">
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
-            <h2 className="font-heading text-lg font-bold text-ink-heading">Order stock</h2>
+            <h2 className="font-sans text-lg font-semibold text-ink-heading">Order stock</h2>
             <p className="text-[13px] text-neutral-600">What you want from a supplier. Nothing changes on your shelf until it arrives.</p>
           </div>
           <button type="button" onClick={() => setOpen(false)} aria-label="Close" className="tap -mr-2 flex h-11 w-11 items-center justify-center rounded-control text-neutral-600 hover:bg-neutral-100">
@@ -294,7 +294,7 @@ export default function PlaceOrder({
             {total > 0 && (
               <p className="flex items-baseline justify-between text-[14px] text-neutral-700">
                 <span>Expected cost</span>
-                <span className="num font-heading text-[18px] font-extrabold text-ink-heading">{formatGHS(total)}</span>
+                <span className="num font-sans text-[18px] font-semibold text-ink-heading">{formatGHS(total)}</span>
               </p>
             )}
 

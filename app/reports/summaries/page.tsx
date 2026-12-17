@@ -40,25 +40,25 @@ function StockWatch({ f }: { f: StockWatchFigures }) {
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
       <div>
-        <h4 className="text-[13.5px] font-bold text-ink">{f.expiredCount === 0 ? "No recorded batches past their date" : `${f.expiredCount} batch${f.expiredCount === 1 ? "" : "es"} past their date`}</h4>
+        <h4 className="text-[13.5px] font-semibold text-ink font-sans">{f.expiredCount === 0 ? "No recorded batches past their date" : `${f.expiredCount} batch${f.expiredCount === 1 ? "" : "es"} past their date`}</h4>
         {f.expiredCount > 0 && <p className="text-[12.5px] text-danger-ink">Take these off sale. They are never suggested for promotion.</p>}
         <List rows={f.expired.map((r) => `${r.item}${r.place ? `, ${r.place}` : ""}: ${r.quantity} since ${day(r.expiresOn)}`)} />
       </div>
       <div>
-        <h4 className="text-[13.5px] font-bold text-ink">{f.soonCount === 0 ? "Nothing recorded expires in the next 14 days" : `${f.soonCount} batch${f.soonCount === 1 ? "" : "es"} expire in the next 14 days, ${ghsExact(f.soonValue)}`}</h4>
+        <h4 className="text-[13.5px] font-semibold text-ink font-sans">{f.soonCount === 0 ? "Nothing recorded expires in the next 14 days" : `${f.soonCount} batch${f.soonCount === 1 ? "" : "es"} expire in the next 14 days, ${ghsExact(f.soonValue)}`}</h4>
         <List rows={f.soon.map((r) => `${r.item}${r.place ? `, ${r.place}` : ""}: ${r.quantity}, in ${r.daysLeft} day${r.daysLeft === 1 ? "" : "s"}`)} />
       </div>
       <div>
-        <h4 className="text-[13.5px] font-bold text-ink">{f.lowCount} low, {f.outCount} out of stock</h4>
+        <h4 className="text-[13.5px] font-semibold text-ink font-sans">{f.lowCount} low, {f.outCount} out of stock</h4>
         <List rows={[...f.out.map((r) => `${r.item}: none left`), ...f.low.map((r) => `${r.item}: ${r.available} left${r.lowAt !== null ? `, low at ${r.lowAt}` : ""}`)]} />
       </div>
       <div>
-        <h4 className="text-[13.5px] font-bold text-ink">{f.slowCount === 0 ? "No slow stock" : `${f.slowCount} product${f.slowCount === 1 ? "" : "s"} not moving`}</h4>
+        <h4 className="text-[13.5px] font-semibold text-ink font-sans">{f.slowCount === 0 ? "No slow stock" : `${f.slowCount} product${f.slowCount === 1 ? "" : "s"} not moving`}</h4>
         <List rows={f.slow.map((r) => `${r.item}: ${r.available} on hand${r.lastMovedAt ? `, last moved ${day(r.lastMovedAt)}` : ", never moved"}`)} />
       </div>
       {f.repeated !== undefined && (
         <div>
-          <h4 className="text-[13.5px] font-bold text-ink">
+          <h4 className="text-[13.5px] font-semibold text-ink font-sans">
             {f.repeatedCount === 0 ? "Nothing ran low more than once" : `${f.repeatedCount} product${f.repeatedCount === 1 ? "" : "s"} kept running low`}
           </h4>
           {(f.repeatedCount ?? 0) > 0 && <p className="text-[12.5px] text-neutral-600">Worth reordering sooner, or more at a time. You place every order yourself.</p>}
@@ -82,7 +82,7 @@ function Pulse({ f }: { f: PulseFigures }) {
       {rows.map(([k, v, d]) => (
         <div key={k}>
           <dt className="text-[12px] font-semibold text-neutral-500">{k}</dt>
-          <dd className="num font-heading text-[18px] font-extrabold text-ink-heading">{v}</dd>
+          <dd className="num font-sans text-[18px] font-semibold text-ink-heading">{v}</dd>
           {d && <dd className="text-[12.5px] text-neutral-600">{d}</dd>}
         </div>
       ))}
@@ -106,20 +106,20 @@ function Protect({ f }: { f: ProtectFigures }) {
       )}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div>
-          <h4 className="text-[13.5px] font-bold text-ink">{r.count === 0 ? "No refunds" : `${r.count} refund${r.count === 1 ? "" : "s"}, ${ghsExact(r.amount)}`}</h4>
+          <h4 className="text-[13.5px] font-semibold text-ink font-sans">{r.count === 0 ? "No refunds" : `${r.count} refund${r.count === 1 ? "" : "s"}, ${ghsExact(r.amount)}`}</h4>
           <p className="text-[12.5px] text-neutral-600">The week before: {r.countBefore === 0 ? "none" : `${r.countBefore}, ${ghsExact(r.amountBefore)}`}.</p>
           <List rows={r.byPerson.map((p) => `${p.who}: ${p.count}, ${ghsExact(p.amount)}`)} />
         </div>
         <div>
-          <h4 className="text-[13.5px] font-bold text-ink">{f.reversed.count === 0 ? "No sales reversed or cancelled" : `${f.reversed.count} sale${f.reversed.count === 1 ? "" : "s"} reversed or cancelled, ${ghsExact(f.reversed.amount)}`}</h4>
+          <h4 className="text-[13.5px] font-semibold text-ink font-sans">{f.reversed.count === 0 ? "No sales reversed or cancelled" : `${f.reversed.count} sale${f.reversed.count === 1 ? "" : "s"} reversed or cancelled, ${ghsExact(f.reversed.amount)}`}</h4>
           <List rows={f.reversed.list.map((x) => `${x.receipt}, ${ghsExact(x.amount)}, ${x.status} by ${x.who}, ${x.when}`)} />
         </div>
         <div>
-          <h4 className="text-[13.5px] font-bold text-ink">{f.losses.count === 0 ? "No stock written off or counted down" : `${f.losses.units} unit${f.losses.units === 1 ? "" : "s"} written off or counted down, ${ghsExact(f.losses.value)}`}</h4>
+          <h4 className="text-[13.5px] font-semibold text-ink font-sans">{f.losses.count === 0 ? "No stock written off or counted down" : `${f.losses.units} unit${f.losses.units === 1 ? "" : "s"} written off or counted down, ${ghsExact(f.losses.value)}`}</h4>
           <List rows={f.losses.list.map((x) => `${x.item}: ${x.units}${x.value === null ? "" : `, ${ghsExact(x.value)}`}, ${x.kind.toLowerCase()} by ${x.who}`)} />
         </div>
         <div>
-          <h4 className="text-[13.5px] font-bold text-ink">{f.cash.closes === 0 ? "No shifts closed" : `${f.cash.closes} shift${f.cash.closes === 1 ? "" : "s"} closed`}</h4>
+          <h4 className="text-[13.5px] font-semibold text-ink font-sans">{f.cash.closes === 0 ? "No shifts closed" : `${f.cash.closes} shift${f.cash.closes === 1 ? "" : "s"} closed`}</h4>
           {f.cash.closes > 0 && (
             <p className="text-[12.5px] text-neutral-600">
               Short at {f.cash.shortCount} ({ghsExact(f.cash.short)}), over at {f.cash.overCount} ({ghsExact(f.cash.over)}).
@@ -178,7 +178,7 @@ export default async function ReportsPage() {
           reports.map((r) => (
             <Card key={r.id} className="flex flex-col gap-3">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <h2 className="font-heading text-[17px] font-bold text-ink-heading">
+                <h2 className="font-sans text-[17px] font-semibold text-ink-heading">
                   {TITLE[r.kind] ?? "Summary"}
                   {!r.read_at && <span className="ml-2 inline-flex h-[20px] items-center rounded-full bg-teal-50 px-2 align-middle text-[11px] font-bold text-teal-800">New</span>}
                 </h2>

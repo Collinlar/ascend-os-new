@@ -122,7 +122,7 @@ export default function SignInForm() {
 
         {step === "number" && (
           <>
-            <h1 className="mt-6 text-3xl font-extrabold leading-display tracking-[-0.02em] text-ink">
+            <h1 className="mt-6 text-3xl font-medium leading-display tracking-[-0.02em] text-ink">
               Welcome back.
             </h1>
             <p className="mt-3 text-ink-muted">
@@ -169,7 +169,7 @@ export default function SignInForm() {
 
         {step === "code" && (
           <>
-            <h1 className="mt-6 text-3xl font-extrabold leading-display tracking-[-0.02em] text-ink">
+            <h1 className="mt-6 text-3xl font-medium leading-display tracking-[-0.02em] text-ink">
               Check your WhatsApp.
             </h1>
             <p className="num mt-3 text-ink-muted">
@@ -256,7 +256,7 @@ export default function SignInForm() {
 
         {step === "choose" && (
           <>
-            <h1 className="mt-6 text-3xl font-extrabold leading-display tracking-[-0.02em] text-ink">
+            <h1 className="mt-6 text-3xl font-medium leading-display tracking-[-0.02em] text-ink">
               Which one today?
             </h1>
             <p className="mt-3 text-ink-muted">

@@ -123,7 +123,7 @@ export default async function AddPage({ searchParams }: { searchParams: { job?: 
       <div className="flex flex-col gap-6">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
           <div className="flex flex-col gap-1">
-            <h2 className="font-heading text-[22px] font-extrabold leading-tight text-ink-heading sm:text-[26px]">What do you want help with?</h2>
+            <h2 className="font-heading text-[22px] font-medium leading-tight text-ink-heading sm:text-[26px]">What do you want help with?</h2>
             <p className="text-[14px] text-neutral-600">Running your business on Ascend is free. These save you time when you want them.</p>
           </div>
           <form action="/billing/add" method="get" role="search" className="flex w-full gap-2 lg:w-[340px]">
@@ -161,7 +161,7 @@ export default async function AddPage({ searchParams }: { searchParams: { job?: 
                       <span className={`flex h-10 w-10 items-center justify-center rounded-[13px] ${on ? "bg-teal-700 text-white" : "bg-teal-50 text-teal-700"}`}>
                         <Icon name={j.icon} size={20} />
                       </span>
-                      <strong className="font-heading text-[15.5px] leading-tight text-ink-heading">{j.title}</strong>
+                      <strong className="font-sans text-[15.5px] leading-tight text-ink-heading font-semibold">{j.title}</strong>
                       <span className="hidden text-[13px] leading-snug text-neutral-600 sm:block">{j.detail}</span>
                       <span className="mt-auto text-[12.5px] font-bold text-teal-800">{fromJob(j.key)}</span>
                     </Link>
@@ -174,7 +174,7 @@ export default async function AddPage({ searchParams }: { searchParams: { job?: 
             <section className="flex flex-col gap-3" aria-labelledby="all-services">
               <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
                 <div className="flex flex-col gap-0.5">
-                  <h3 id="all-services" className="font-heading text-[19px] font-bold text-ink-heading">
+                  <h3 id="all-services" className="font-sans text-[19px] font-semibold text-ink-heading">
                     {q ? `Services for "${q}"` : "All services"}
                   </h3>
                   <span className="text-[12.5px] text-neutral-500">
@@ -357,7 +357,7 @@ function ServicePanel({
           </Link>
         </div>
         <div className="flex flex-col gap-1">
-          <h2 id="svc-title" className="font-heading text-[23px] font-extrabold leading-tight text-ink-heading">{s.name}</h2>
+          <h2 id="svc-title" className="font-heading text-[23px] font-medium leading-tight text-ink-heading">{s.name}</h2>
           <p className="text-[14.5px] leading-relaxed text-neutral-700">{s.detail}</p>
           {have && (
             <span className="mt-1 self-start">

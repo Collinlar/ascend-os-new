@@ -96,7 +96,7 @@ export default async function ReportViewPage({ params }: { params: { id: string 
           <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
             <div className="flex min-w-0 flex-col gap-1">
               <span className="text-[11px] font-bold uppercase tracking-eyebrow text-neutral-500">{from}</span>
-              <h2 className="font-heading text-[22px] font-bold leading-tight text-ink-heading">{def.question}</h2>
+              <h2 className="font-heading text-[22px] font-medium leading-tight text-ink-heading">{def.question}</h2>
               <p className="text-[13.5px] text-neutral-700">
                 {placeName} · {dayLabel(run.from)} to {dayLabel(run.to, true)} · made {madeLabel} · version {run.version}
               </p>
@@ -141,7 +141,7 @@ export default async function ReportViewPage({ params }: { params: { id: string 
           ).map(([k, v, s]) => (
             <div key={k} className="flex flex-col gap-1 rounded-[16px] border border-line-brand bg-white px-4 py-3">
               <span className="text-[12.5px] text-neutral-600">{k}</span>
-              <span className="num font-heading text-[22px] font-bold leading-tight text-ink-heading">{v}</span>
+              <span className="num font-heading text-[22px] font-medium leading-tight text-ink-heading">{v}</span>
               <span className="text-[12px] text-neutral-500">{s}</span>
             </div>
           ))}
@@ -149,7 +149,7 @@ export default async function ReportViewPage({ params }: { params: { id: string 
 
         <section className={card} aria-labelledby="review">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h3 id="review" className="font-heading text-[16px] font-bold text-ink-heading">Products to review</h3>
+            <h3 id="review" className="font-sans text-[16px] font-semibold text-ink-heading">Products to review</h3>
             <span className="text-[12.5px] text-neutral-600">Sorted by money tied up</span>
           </div>
           {rows.length === 0 ? (
@@ -163,7 +163,7 @@ export default async function ReportViewPage({ params }: { params: { id: string 
         </section>
 
         <section className={card} aria-labelledby="do">
-          <h3 id="do" className="font-heading text-[16px] font-bold text-ink-heading">What you can do</h3>
+          <h3 id="do" className="font-sans text-[16px] font-semibold text-ink-heading">What you can do</h3>
           <ul className="grid grid-cols-1 gap-2 md:grid-cols-2">
             <li className="flex flex-col gap-0.5 rounded-[14px] bg-teal-50 px-4 py-3">
               <span className="text-[14px] font-bold text-ink">{stopCount > 0 ? `Mark ${stopCount} product${stopCount === 1 ? "" : "s"} as do not reorder` : "Do not reorder"}</span>
@@ -193,7 +193,7 @@ export default async function ReportViewPage({ params }: { params: { id: string 
         </section>
 
         <section className={`${card} bg-neutral-50`} aria-labelledby="care">
-          <h3 id="care" className="font-heading text-[15px] font-bold text-ink-heading">Read with care</h3>
+          <h3 id="care" className="font-sans text-[15px] font-semibold text-ink-heading">Read with care</h3>
           <p className="text-[13.5px] leading-relaxed text-neutral-700">
             This shows what sold, not why. A product with no sales may have been out of stock, hidden or new; those are marked or left out. Money tied up is at cost, not what you would get if you sold it. Products with no cost are listed but not valued.
           </p>

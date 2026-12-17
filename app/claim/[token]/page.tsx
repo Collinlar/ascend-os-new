@@ -39,12 +39,12 @@ export default async function ClaimPage({ params }: { params: { token: string } 
         <p className="text-[11px] font-bold uppercase tracking-eyebrow text-teal-800">AscendSME</p>
         {!p ? (
           <section className="flex flex-col gap-2">
-            <h1 className="font-heading text-[26px] font-extrabold leading-[1.15] text-ink-heading">We could not find this offer.</h1>
+            <h1 className="font-heading text-[26px] font-medium leading-[1.15] text-ink-heading">We could not find this offer.</h1>
             <p className="text-[15px] leading-relaxed text-neutral-700">Open the link again from your WhatsApp, or ask your Ascend contact to send it again.</p>
           </section>
         ) : p.status === "claimed" ? (
           <section className="flex flex-col gap-3">
-            <h1 className="font-heading text-[26px] font-extrabold leading-[1.15] text-ink-heading">{p.business_name} is on Ascend.</h1>
+            <h1 className="font-heading text-[26px] font-medium leading-[1.15] text-ink-heading">{p.business_name} is on Ascend.</h1>
             <p className="text-[15px] leading-relaxed text-neutral-700">This offer was opened already. Sign in with your WhatsApp number to see your business and your quote.</p>
             <a href="/signin" className="tap inline-flex min-h-[48px] items-center justify-center rounded-[14px] bg-teal-700 px-5 text-[15px] font-bold text-white hover:bg-teal-800">
               Sign in to my business
@@ -52,7 +52,7 @@ export default async function ClaimPage({ params }: { params: { token: string } 
           </section>
         ) : !p.open ? (
           <section className="flex flex-col gap-2">
-            <h1 className="font-heading text-[26px] font-extrabold leading-[1.15] text-ink-heading">
+            <h1 className="font-heading text-[26px] font-medium leading-[1.15] text-ink-heading">
               {p.status === "withdrawn" ? "Ascend took this offer back." : `This offer ran out on ${day(p.expires_at)}.`}
             </h1>
             <p className="text-[15px] leading-relaxed text-neutral-700">Ask your Ascend contact on WhatsApp for a new one. Nothing was charged.</p>
@@ -60,7 +60,7 @@ export default async function ClaimPage({ params }: { params: { token: string } 
         ) : (
           <>
             <header className="flex flex-col gap-2">
-              <h1 className="font-heading text-[28px] font-extrabold leading-[1.15] text-ink-heading">
+              <h1 className="font-heading text-[28px] font-medium leading-[1.15] text-ink-heading">
                 {p.owner_name.split(" ")[0]}, your business solution is ready for {p.business_name}.
               </h1>
               <p className="text-[15px] leading-relaxed text-neutral-700">
@@ -69,8 +69,8 @@ export default async function ClaimPage({ params }: { params: { token: string } 
             </header>
             <section className="flex flex-col gap-3 rounded-[16px] border border-line-brand bg-white px-[18px] py-4">
               <div className="flex items-baseline justify-between gap-3">
-                <h2 className="font-heading text-[18px] font-bold text-ink-heading">{p.package}</h2>
-                <span className="num shrink-0 whitespace-nowrap font-heading text-[20px] font-extrabold text-ink-heading">{ghs(Number(p.amount))}</span>
+                <h2 className="font-sans text-[18px] font-semibold text-ink-heading">{p.package}</h2>
+                <span className="num shrink-0 whitespace-nowrap font-heading text-[20px] font-medium text-ink-heading">{ghs(Number(p.amount))}</span>
               </div>
               <ul className="flex flex-col gap-1.5">
                 {p.parts.map((x, i) => (

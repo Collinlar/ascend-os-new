@@ -97,7 +97,7 @@ export default function TimeOff({ rows, me, manager, canDecide }: { rows: TimeOf
 function Section({ title, empty, children }: { title: string; empty: string; children: React.ReactNode[] }) {
   return (
     <section className="flex flex-col gap-1 rounded-[20px] border border-line-brand bg-white px-4 py-3">
-      <h2 className="font-heading text-[15px] font-bold text-ink-heading">{title}</h2>
+      <h2 className="font-sans text-[15px] font-semibold text-ink-heading">{title}</h2>
       {children.length === 0 ? <p className="py-1 text-[13px] text-neutral-600">{empty}</p> : children}
     </section>
   );

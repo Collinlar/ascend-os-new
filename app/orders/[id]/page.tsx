@@ -162,7 +162,7 @@ export default async function OrderPage({ params }: { params: { id: string } }) 
             <div className="flex items-start justify-between gap-3">
               <span className="flex flex-col gap-0.5">
                 <span className="text-[11.5px] font-bold uppercase tracking-[0.14em] text-teal-700">Order {String(o.id).slice(0, 8).toUpperCase()}</span>
-                <strong className="font-heading text-[18px] text-ink-heading">
+                <strong className="font-sans text-[18px] text-ink-heading font-semibold">
                   {name} · {formatGHS(total)}
                 </strong>
                 <span className="text-xs text-neutral-600">
@@ -197,7 +197,7 @@ export default async function OrderPage({ params }: { params: { id: string } }) 
                   <span className="num text-ink">{formatGHS(Number(o.delivery_fee))}</span>
                 </span>
               )}
-              <span className="flex justify-between gap-3 pt-2 font-heading text-[16px] font-extrabold">
+              <span className="flex justify-between gap-3 pt-2 font-sans text-[16px] font-semibold">
                 <span>Total</span>
                 <span className="num">{formatGHS(total)}</span>
               </span>
@@ -269,7 +269,7 @@ function Card({ title, aside, children }: { title?: string; aside?: ReactNode; c
     <section className="flex flex-col gap-3 rounded-[20px] border border-line-brand bg-white px-[18px] py-4">
       {(title || aside) && (
         <div className="flex items-center justify-between gap-3">
-          {title && <h2 className="font-heading text-base font-bold text-ink-heading">{title}</h2>}
+          {title && <h2 className="font-sans text-base font-semibold text-ink-heading">{title}</h2>}
           {aside}
         </div>
       )}

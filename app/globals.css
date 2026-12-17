@@ -28,6 +28,15 @@
   --bg-app: #f4f5f7;
   --page: #e5e7eb;
   --line: #e5e7eb;
+  /* Website and marketing (Landing Page v4 style). */
+  --site-bg: #fcfcfa;
+  --site-soft: #f2f5f3;
+  --site-ink: #14201f;
+  --site-muted: #5d6766;
+  --site-label: #00766e;
+  --site-deep: #0a2e2a;
+  --site-accent: #7fe0d6;
+  --site-line: rgba(20, 32, 31, 0.08);
   --font-heading: var(--font-outfit), var(--font-inter), system-ui, sans-serif;
   --font-body: var(--font-inter), system-ui, sans-serif;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
@@ -45,8 +54,13 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Headlines in Outfit, set tight and balanced; body copy in Inter, set for
-   reading. The display sizes are headings too, wherever they appear. */
+/* Type style (Landing Page v4, December 2026). Headlines in Outfit at a
+   light weight, tracked -0.02em, so size carries the hierarchy rather than
+   weight: 400 on the website, 500 for a screen title or a large figure in
+   the app, never 700 or 800. Body and interface in Inter: 400 for text,
+   500 for buttons, links and emphasis. A small heading inside a dense app
+   screen is interface, so it is Inter 600 (font-sans font-semibold).
+   The display sizes are headings too, wherever they appear. */
 h1,
 h2,
 h3,
@@ -56,7 +70,7 @@ h4,
 .text-title {
   font-family: var(--font-heading);
   text-wrap: balance;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.02em;
 }
 /* No colour here on purpose: a heading inherits from the section it sits
    in, so white on a navy band stays white. */
@@ -76,14 +90,14 @@ p {
   font-family: var(--font-plex-mono), ui-monospace, monospace;
 }
 
-/* The eyebrow: small, spaced, uppercase. Used above headlines to say which
-   part of the platform you are in. */
+/* The label or eyebrow: Inter 600, 13px, uppercase, 0.14em, dark teal.
+   Used above headlines to say which part of Ascend you are in. */
 .eyebrow {
   font-family: var(--font-body);
-  font-size: 11px;
-  letter-spacing: 0.18em;
+  font-size: 13px;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: var(--teal-dark);
+  color: var(--site-label);
   font-weight: 600;
 }
 

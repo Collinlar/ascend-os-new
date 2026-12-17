@@ -115,7 +115,7 @@ export default async function CampaignDetail({ params }: { params: { id: string 
         {started && (
           <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
             <section className="rounded-[20px] border border-line-brand bg-white px-[18px] py-4">
-              <h2 className="font-heading text-base font-bold text-ink-heading">Clicks by day</h2>
+              <h2 className="font-sans text-base font-semibold text-ink-heading">Clicks by day</h2>
               {days.length === 0 ? (
                 <p className="mt-2 text-[13.5px] text-neutral-600">No activity recorded yet. Days show here once people see it.</p>
               ) : (
@@ -141,8 +141,8 @@ export default async function CampaignDetail({ params }: { params: { id: string 
 
             <div className="flex flex-col gap-4">
               <section className="rounded-[20px] border border-line-brand bg-white px-[18px] py-4">
-                <h2 className="font-heading text-base font-bold text-ink-heading">Attributed sales per GHS 1 spent</h2>
-                <p className="num mt-1 font-heading text-[26px] font-extrabold text-ink-heading">{perCedi === null ? "Not available yet" : formatGHS(Math.round(perCedi * 100) / 100)}</p>
+                <h2 className="font-sans text-base font-semibold text-ink-heading">Attributed sales per GHS 1 spent</h2>
+                <p className="num mt-1 font-heading text-[26px] font-medium text-ink-heading">{perCedi === null ? "Not available yet" : formatGHS(Math.round(perCedi * 100) / 100)}</p>
                 <p className="mt-1 text-xs leading-relaxed text-neutral-600">
                   {perCedi === null
                     ? c.spent > 0
@@ -152,8 +152,8 @@ export default async function CampaignDetail({ params }: { params: { id: string 
                 </p>
               </section>
               <section className="rounded-[20px] border border-line-brand bg-white px-[18px] py-4">
-                <h2 className="font-heading text-base font-bold text-ink-heading">What it costs</h2>
-                <p className="num mt-1 font-heading text-[22px] font-extrabold text-ink-heading">
+                <h2 className="font-sans text-base font-semibold text-ink-heading">What it costs</h2>
+                <p className="num mt-1 font-heading text-[22px] font-medium text-ink-heading">
                   {formatGHS(c.spent)} <span className="text-[14px] font-semibold text-neutral-600">of {formatGHS(c.budget)}</span>
                 </p>
                 <span className="mt-2 block h-2 overflow-hidden rounded-full bg-neutral-100">
@@ -188,7 +188,7 @@ function Figure({ label, value, sub }: { label: string; value: string; sub: stri
   return (
     <div className="flex flex-col gap-1 rounded-[18px] border border-line-brand bg-white px-4 py-3.5">
       <dt className="text-[12.5px] text-neutral-600">{label}</dt>
-      <dd className="num font-heading text-[22px] font-extrabold text-ink-heading">{value}</dd>
+      <dd className="num font-heading text-[22px] font-medium text-ink-heading">{value}</dd>
       <dd className="text-xs text-neutral-600">{sub}</dd>
     </div>
   );

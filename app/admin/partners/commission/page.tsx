@@ -53,7 +53,7 @@ export default async function AdminCommission() {
 
         <Panel>
           <div className="flex flex-wrap items-baseline justify-between gap-2 px-5 pb-2 pt-4">
-            <h2 className="font-heading text-base font-bold text-ink-heading">Rates now</h2>
+            <h2 className="font-sans text-base font-semibold text-ink-heading">Rates now</h2>
             <span className="text-[12.5px] text-neutral-600">Offers not listed earn nothing</span>
           </div>
           {current.length === 0 ? (
@@ -94,7 +94,7 @@ export default async function AdminCommission() {
         </Panel>
 
         <Panel>
-          <h2 className="px-5 pb-1 pt-4 font-heading text-base font-bold text-ink-heading">By partner</h2>
+          <h2 className="px-5 pb-1 pt-4 font-sans text-base font-semibold text-ink-heading">By partner</h2>
           <p className="px-5 pb-2 text-[12.5px] text-neutral-600">
             All partners: {cedis(all.held)} on hold, {cedis(all.payable)} payable, {cedis(all.paid)} paid, {cedis(all.clawedBack)} taken back after refunds.
           </p>
@@ -123,7 +123,7 @@ export default async function AdminCommission() {
         </Panel>
 
         <Panel>
-          <h2 className="px-5 pb-2 pt-4 font-heading text-base font-bold text-ink-heading">Ledger</h2>
+          <h2 className="px-5 pb-2 pt-4 font-sans text-base font-semibold text-ink-heading">Ledger</h2>
           {entries.length === 0 ? (
             <p className="border-t border-neutral-100 px-5 py-4 text-sm text-neutral-600">Nothing earned yet.</p>
           ) : (

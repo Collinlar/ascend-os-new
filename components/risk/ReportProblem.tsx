@@ -78,7 +78,7 @@ export default function ReportProblem({
 
   return (
     <section aria-labelledby={id} className="mt-4 border-t border-line py-5 text-left">
-      <h2 id={id} className="text-base font-semibold text-ink">
+      <h2 id={id} className="text-base font-semibold text-ink font-sans">
         What went wrong with {businessName}?
       </h2>
       <p className="mt-1 text-sm text-ink-muted">

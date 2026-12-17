@@ -200,7 +200,7 @@ export default async function AdminPackages() {
         {approvals && (
           <Panel>
             <div className="flex flex-col gap-2 px-5 py-4">
-              <h2 className="font-heading text-base font-bold text-ink-heading">Pricing rules</h2>
+              <h2 className="font-sans text-base font-semibold text-ink-heading">Pricing rules</h2>
               <p className="text-[13px] text-ink">
                 {limitPct === null
                   ? "No limit is set, so any quote down to the lowest price goes straight to the owner."
@@ -260,7 +260,7 @@ export default async function AdminPackages() {
         {canSell && (
           <Panel>
             <div className="flex flex-col gap-2 px-5 py-4">
-              <h2 className="font-heading text-base font-bold text-ink-heading">A new package</h2>
+              <h2 className="font-sans text-base font-semibold text-ink-heading">A new package</h2>
               <p className="text-[12.5px] text-neutral-600">
                 {twoAdmins ? "Another admin approves it before it can be quoted." : "You are the only admin, so you approve your own drafts. Once a second admin joins, the person who drafts cannot approve."}
               </p>
@@ -272,7 +272,7 @@ export default async function AdminPackages() {
         {prospects && (
           <Panel>
             <div className="flex flex-col gap-2 px-5 py-4">
-              <h2 className="font-heading text-base font-bold text-ink-heading">For businesses not on Ascend yet</h2>
+              <h2 className="font-sans text-base font-semibold text-ink-heading">For businesses not on Ascend yet</h2>
               <p className="text-[12.5px] text-neutral-600">Agree a package with an owner before they sign up. They open the link on their WhatsApp, sign up with that number, and the quote is waiting in their new business.</p>
               {canSell && <ProspectForm versions={quotable} setups={setups} />}
             </div>
@@ -311,7 +311,7 @@ export default async function AdminPackages() {
 
         {canChange && (
         <Panel>
-          <h2 className="px-5 pb-1 pt-4 font-heading text-base font-bold text-ink-heading">
+          <h2 className="px-5 pb-1 pt-4 font-sans text-base font-semibold text-ink-heading">
             Paid packages {paid.length > 0 && <span className="text-neutral-500">({paid.length})</span>}
           </h2>
           <p className="px-5 pb-2 text-[12.5px] text-neutral-600">Add to a package the owner has paid for. The addition is paid on their My Package page, and its parts switch on as the package's did.</p>
@@ -471,7 +471,7 @@ export default async function AdminPackages() {
             return (
               <Panel key={t.key}>
                 <div className="flex flex-col gap-1 px-5 pb-2 pt-4">
-                  <h2 className="flex flex-wrap items-baseline gap-x-2 font-heading text-base font-bold text-ink-heading">
+                  <h2 className="flex flex-wrap items-baseline gap-x-2 font-sans text-base font-semibold text-ink-heading">
                     {t.name}
                     <span className="font-mono text-[12px] font-normal text-neutral-500">{t.key}</span>
                   </h2>
@@ -616,7 +616,7 @@ export default async function AdminPackages() {
                   start.floorAmount = Math.min(sg.floor, (sg.workAt ?? workList) + (base.listAmount - workList));
                   return (
                     <div className="flex flex-col gap-2 border-t border-neutral-100 bg-gold-light px-5 py-3">
-                      <h3 className="text-[12px] font-bold uppercase tracking-eyebrow text-gold-ink">Pricing Playbook</h3>
+                      <h3 className="text-[12px] font-semibold uppercase tracking-eyebrow text-gold-ink font-sans">Pricing Playbook</h3>
                       <p className="text-[13px] text-ink">
                         From {sg.sample} delivered package{sg.sample === 1 ? "" : "s"}, delivery cost {ghsText(sg.averageCost)} on average (highest {ghsText(sg.highestCost)}).
                         {sg.withoutCosts > 0 ? ` ${sg.withoutCosts} delivered without costs recorded ${sg.withoutCosts === 1 ? "is" : "are"} left out.` : ""}

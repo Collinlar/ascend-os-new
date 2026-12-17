@@ -76,7 +76,7 @@ export default function MessagingDesk({
       )}
 
       <section aria-labelledby="deletions">
-        <h2 id="deletions" className="mb-3 text-base font-bold text-ink">
+        <h2 id="deletions" className="mb-3 text-base font-semibold text-ink font-sans">
           Deletion requests
         </h2>
         {requests.length === 0 ? (
@@ -154,7 +154,7 @@ export default function MessagingDesk({
 
       {canAct && businesses.length > 0 && (
         <section aria-labelledby="limit">
-          <h2 id="limit" className="mb-1 text-base font-bold text-ink">
+          <h2 id="limit" className="mb-1 text-base font-semibold text-ink font-sans">
             Daily marketing limit
           </h2>
           <p className="mb-3 text-sm font-medium text-slate-grey">

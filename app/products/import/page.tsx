@@ -63,7 +63,7 @@ export default async function ImportPage({ searchParams }: { searchParams: { fro
           )}
         </div>
         <aside className="flex flex-col gap-3 rounded-[20px] border border-line-brand bg-white px-[18px] py-4 text-[13.5px] text-ink">
-          <h2 className="font-heading text-base font-bold text-ink-heading">Free, and checked first</h2>
+          <h2 className="font-sans text-base font-semibold text-ink-heading">Free, and checked first</h2>
           <p>Bring in names, prices, costs, codes, barcodes and the stock you have now. Ascend shows you every row before anything is saved.</p>
           <p>
             A new list from a supplier? Rows with a SKU or barcode you already have update those products, shown side by side first. Empty cells never clear anything, and stock is

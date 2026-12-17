@@ -179,7 +179,7 @@ export default function AvailabilityEditor({
       )}
 
       <section className="rounded-[18px] border border-line-soft bg-white p-6 shadow-lift">
-        <h2 className="text-lg font-extrabold tracking-[-0.02em] text-ink">
+        <h2 className="text-lg font-semibold tracking-[-0.02em] text-ink font-sans">
           {whose ? `${whose}'s normal week` : "Your normal week"}
         </h2>
         <p className="mt-1 text-sm font-medium text-slate-grey">
@@ -249,7 +249,7 @@ export default function AvailabilityEditor({
       </section>
 
       <section className="rounded-[18px] border border-line-soft bg-white p-6 shadow-lift">
-        <h2 className="text-lg font-extrabold tracking-[-0.02em] text-ink">
+        <h2 className="text-lg font-semibold tracking-[-0.02em] text-ink font-sans">
           Block time
         </h2>
         <p className="mt-1 text-sm font-medium text-slate-grey">

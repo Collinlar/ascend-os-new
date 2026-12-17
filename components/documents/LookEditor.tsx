@@ -489,7 +489,7 @@ function Card({ children }: { children: React.ReactNode }) {
   return <section className="flex flex-col gap-3 rounded-panel border border-line-brand bg-white p-4 sm:p-[18px]">{children}</section>;
 }
 function H2({ children }: { children: React.ReactNode }) {
-  return <h2 className="font-heading text-[16px] font-bold text-ink-heading">{children}</h2>;
+  return <h2 className="font-sans text-[16px] font-semibold text-ink-heading">{children}</h2>;
 }
 function Field({
   label,

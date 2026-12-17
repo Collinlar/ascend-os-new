@@ -276,7 +276,7 @@ export default function AddProducts({
   return (
     <div className="max-w-[560px]">
       <div className="rounded-[16px] border border-line-brand bg-white px-5 pb-8 pt-6">
-        <h2 className="font-heading text-[22px] font-bold leading-tight text-ink-heading md:text-[26px]">
+        <h2 className="font-heading text-[22px] font-medium leading-tight text-ink-heading md:text-[26px]">
           Turn your photos into products.
         </h2>
         <p className="mt-2 text-[14px] leading-relaxed text-neutral-700">

@@ -119,7 +119,7 @@ export default function ListingReview({
     <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
       <div className="flex min-w-0 flex-col gap-4">
         <section className="overflow-hidden rounded-[20px] border border-line-brand bg-white">
-          <h2 className="px-[18px] pb-2 pt-4 font-heading text-base font-bold text-ink-heading">{title}</h2>
+          <h2 className="px-[18px] pb-2 pt-4 font-sans text-base font-semibold text-ink-heading">{title}</h2>
           {sorted.length === 0 ? (
             <p className="px-[18px] pb-4 text-[13.5px] text-neutral-600">{empty}</p>
           ) : (
@@ -151,7 +151,7 @@ export default function ListingReview({
 
         <section className="flex flex-col gap-2.5 rounded-[20px] border border-line-brand bg-white px-[18px] py-4">
           <div className="flex items-baseline justify-between gap-2">
-            <h2 className="font-heading text-base font-bold text-ink-heading">Reports about your business</h2>
+            <h2 className="font-sans text-base font-semibold text-ink-heading">Reports about your business</h2>
             <span className="text-xs text-neutral-600">{outcomes.length} resolved</span>
           </div>
           {outcomes.length === 0 ? (
@@ -179,7 +179,7 @@ export default function ListingReview({
             </span>
             <StatusPill tone={state(l).tone}>{state(l).text}</StatusPill>
           </div>
-          <h2 className="font-heading text-[17px] font-bold text-ink-heading">{l.name}</h2>
+          <h2 className="font-sans text-[17px] font-semibold text-ink-heading">{l.name}</h2>
 
           {l.status === "suspended" && l.reason && (
             <p className="flex gap-2 rounded-control bg-gold-100 px-3 py-2.5 text-[13px] font-semibold text-gold-700">

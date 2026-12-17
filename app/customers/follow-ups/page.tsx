@@ -81,7 +81,7 @@ export default async function FollowUps({ searchParams }: { searchParams: { view
     >
       <div className="flex flex-col gap-4">
         <div className="flex flex-col gap-1">
-          <h2 className="font-heading text-[18px] font-bold text-ink-heading">Never lose track of a customer conversation.</h2>
+          <h2 className="font-sans text-[18px] font-semibold text-ink-heading">Never lose track of a customer conversation.</h2>
           <p className="text-[13.5px] text-neutral-600">The same follow-ups appear on Office&apos;s Work board. Finishing one in either place finishes it in both.</p>
         </div>
 
