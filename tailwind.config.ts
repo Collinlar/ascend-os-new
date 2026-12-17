@@ -176,9 +176,11 @@ const config: Config = {
       fontFamily: {
         // Self-hosted by next/font in the root layout (variable fonts, one
         // file each): Inter for body and UI, Outfit for headings and display.
-        sans: ["var(--font-inter)", "system-ui", "sans-serif"],
-        heading: ["var(--font-outfit)", "var(--font-inter)", "system-ui", "sans-serif"],
-        mono: ["var(--font-plex-mono)", "ui-monospace", "monospace"],
+        // Each var() has a fallback so a missing variable degrades to sans,
+        // never to the browser's serif (see globals.css).
+        sans: ["var(--font-inter, system-ui)", "system-ui", "sans-serif"],
+        heading: ["var(--font-outfit, system-ui)", "var(--font-inter, system-ui)", "system-ui", "sans-serif"],
+        mono: ["var(--font-plex-mono, ui-monospace)", "ui-monospace", "monospace"],
       },
       fontSize: {
         // The design leans on a tight display scale.
