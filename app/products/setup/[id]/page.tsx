@@ -137,7 +137,7 @@ export default async function SetupJobPage({ params, searchParams }: { params: {
               ).map(([k, v, sub, warn]) => (
                 <div key={k} className="flex flex-col gap-1 rounded-[16px] border border-line-brand bg-white px-4 py-3">
                   <span className="text-[12.5px] text-neutral-600">{k}</span>
-                  <span className="num font-heading text-[24px] font-medium leading-tight text-ink-heading">{v}</span>
+                  <span className="num font-heading text-[24px] font-bold leading-tight text-ink-heading">{v}</span>
                   <span className={`text-[12px] ${warn ? "text-gold-700" : "text-neutral-600"}`}>{sub}</span>
                 </div>
               ))}
@@ -166,7 +166,7 @@ export default async function SetupJobPage({ params, searchParams }: { params: {
               <div className="flex min-w-0 flex-col gap-4">
                 <section className={card} aria-labelledby="columns">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <h3 id="columns" className="font-sans text-[16px] font-semibold text-ink-heading">How your columns map</h3>
+                    <h3 id="columns" className="font-heading text-[16px] font-bold text-ink-heading">How your columns map</h3>
                     <span className="text-[12.5px] text-neutral-600">Saved for the next file with the same columns</span>
                   </div>
                   {a.fields.length === 0 ? (
@@ -188,7 +188,7 @@ export default async function SetupJobPage({ params, searchParams }: { params: {
                 </section>
 
                 <section className={card} aria-labelledby="does">
-                  <h3 id="does" className="font-sans text-[16px] font-semibold text-ink-heading">What Ascend does when it prepares your list</h3>
+                  <h3 id="does" className="font-heading text-[16px] font-bold text-ink-heading">What Ascend does when it prepares your list</h3>
                   <ul className="grid grid-cols-1 gap-2 text-[13.5px] text-ink sm:grid-cols-2">
                     {[
                       "Maps every column and saves the mapping",
@@ -213,7 +213,7 @@ export default async function SetupJobPage({ params, searchParams }: { params: {
                   {covered ? (
                     <>
                       <span className="text-[11px] font-bold uppercase tracking-eyebrow text-teal-800">{needed === 0 ? "Nothing to prepare" : "Already covered"}</span>
-                      <h3 id="capacity" className="font-sans text-[18px] font-semibold leading-snug text-ink-heading">
+                      <h3 id="capacity" className="font-heading text-[18px] font-bold leading-snug text-ink-heading">
                         {needed === 0 ? "Nothing in this file needs preparing." : access.fromPackage ? "Your package covers this setup." : "Your available capacity covers this."}
                       </h3>
                       {needed === 0 ? (
@@ -239,7 +239,7 @@ export default async function SetupJobPage({ params, searchParams }: { params: {
                   ) : (
                     <>
                       <span className="text-[11px] font-bold uppercase tracking-eyebrow text-neutral-500">Optional</span>
-                      <h3 id="capacity" className="font-sans text-[18px] font-semibold leading-snug text-ink-heading">
+                      <h3 id="capacity" className="font-heading text-[18px] font-bold leading-snug text-ink-heading">
                         {access.bulkLeft > 0
                           ? `You already have ${s(access.bulkLeft, "product", "products")} covered. You need ${n(needed - access.bulkLeft)} more.`
                           : "Let Ascend prepare your product list."}
@@ -317,7 +317,7 @@ export default async function SetupJobPage({ params, searchParams }: { params: {
                 {!covered && !tooBig && access.ready && open && (
                   waiting ? (
                     <section className={card}>
-                      <h3 className="font-sans text-[16px] font-semibold text-ink-heading">Waiting for your payment</h3>
+                      <h3 className="font-heading text-[16px] font-bold text-ink-heading">Waiting for your payment</h3>
                       {online && waiting.onlineStatus !== "needs_a_person" && (
                         <PayOnline businessId={workspace.businessId} orderId={waiting.id} returnPath={returnPath} label={`Pay ${ghs(waiting.amount)} by MoMo or card`} />
                       )}
@@ -333,7 +333,7 @@ export default async function SetupJobPage({ params, searchParams }: { params: {
                     </section>
                   ) : !canBuy ? (
                     <section className={card}>
-                      <h3 className="font-sans text-[16px] font-semibold text-ink-heading">Ask the owner to get capacity</h3>
+                      <h3 className="font-heading text-[16px] font-bold text-ink-heading">Ask the owner to get capacity</h3>
                       <p className="text-[13.5px] text-neutral-700">The count, the columns and the file are kept here for them.</p>
                     </section>
                   ) : quote && chosen ? (
@@ -363,7 +363,7 @@ export default async function SetupJobPage({ params, searchParams }: { params: {
                     </>
                   ) : (
                     <section className={card}>
-                      <h3 className="font-sans text-[16px] font-semibold text-ink-heading">We could not hold a price just now</h3>
+                      <h3 className="font-heading text-[16px] font-bold text-ink-heading">We could not hold a price just now</h3>
                       <p className="text-[13.5px] text-neutral-700">Refresh in a moment. Your count is kept.</p>
                     </section>
                   )
@@ -399,7 +399,7 @@ function ImportReport({ reference, jobId, o, capacityLeft, capacityUntil, placeN
     <>
       <section className="flex flex-col gap-3 rounded-[16px] border border-line-brand bg-teal-50 px-5 py-4 sm:flex-row sm:items-center sm:gap-4">
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <strong className="font-sans text-[18px] text-ink-heading font-semibold">
+          <strong className="font-heading text-[18px] text-ink-heading">
             Imported in {s(r.batches ?? o.batches.total, "batch", "batches")}
           </strong>
           <span className="text-[13px] text-neutral-700">{reference} · finished {day(o.doneAt)}. This report matches what went in, line by line.</span>
@@ -421,7 +421,7 @@ function ImportReport({ reference, jobId, o, capacityLeft, capacityUntil, placeN
         ).map(([k, v, sub, warn]) => (
           <div key={k} className="flex flex-col gap-1 rounded-[16px] border border-line-brand bg-white px-4 py-3">
             <span className="text-[12.5px] text-neutral-600">{k}</span>
-            <span className="num font-heading text-[24px] font-medium leading-tight text-ink-heading">{v}</span>
+            <span className="num font-heading text-[24px] font-bold leading-tight text-ink-heading">{v}</span>
             <span className={`text-[12px] ${warn ? "text-gold-700" : "text-neutral-600"}`}>{sub}</span>
           </div>
         ))}
@@ -431,7 +431,7 @@ function ImportReport({ reference, jobId, o, capacityLeft, capacityUntil, placeN
         <div className="flex min-w-0 flex-col gap-4">
           {fileUnits > 0 || o.stockRecorded > 0 ? (
             <section className={card} aria-labelledby="recon">
-              <h3 id="recon" className="font-sans text-[16px] font-semibold text-ink-heading">Stock reconciliation</h3>
+              <h3 id="recon" className="font-heading text-[16px] font-bold text-ink-heading">Stock reconciliation</h3>
               <dl className="flex flex-col divide-y divide-neutral-100 text-[13.5px]">
                 {(
                   [
@@ -455,7 +455,7 @@ function ImportReport({ reference, jobId, o, capacityLeft, capacityUntil, placeN
 
           {left.length > 0 && (
             <section className={card} aria-labelledby="left">
-              <h3 id="left" className="font-sans text-[16px] font-semibold text-ink-heading">Still needs you</h3>
+              <h3 id="left" className="font-heading text-[16px] font-bold text-ink-heading">Still needs you</h3>
               <ul className="flex flex-col divide-y divide-neutral-100">
                 {left.slice(0, 30).map((x) => (
                   <li key={`${x.kind}${x.line}`} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 py-2 text-[13.5px]">
@@ -483,12 +483,12 @@ function ImportReport({ reference, jobId, o, capacityLeft, capacityUntil, placeN
 
         <div className="flex flex-col gap-4">
           <section className={card} aria-labelledby="where">
-            <h3 id="where" className="font-sans text-[16px] font-semibold text-ink-heading">Where your products are</h3>
+            <h3 id="where" className="font-heading text-[16px] font-bold text-ink-heading">Where your products are</h3>
             <p className="flex justify-between gap-3 text-[13px]"><span>Counter and Mobile POS</span><span className="rounded-full bg-success-tint px-2 py-0.5 text-[12px] font-bold text-success-ink">Live now</span></p>
             <p className="flex justify-between gap-3 text-[13px]"><span>Shop and Discover</span><span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[12px] font-bold text-neutral-700">When your shop is open</span></p>
           </section>
           <section className={card} aria-labelledby="next">
-            <h3 id="next" className="font-sans text-[16px] font-semibold text-ink-heading">Next</h3>
+            <h3 id="next" className="font-heading text-[16px] font-bold text-ink-heading">Next</h3>
             {counter && (
               <Link href="/devices" className="tap flex min-h-[48px] items-center justify-between gap-3 rounded-[12px] bg-neutral-50 px-3.5 text-[13.5px] font-bold text-teal-700 hover:bg-teal-50">
                 Set up the Counter and make a test sale

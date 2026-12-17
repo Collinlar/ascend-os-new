@@ -242,7 +242,7 @@ export default function HowItWorks() {
                     {/* The step in view is in ink; the others step back to
                         muted rather than fading, so they stay readable. */}
                     <span className="flex flex-col gap-2 pb-[34px]">
-                      <span className="pt-[9px] text-[13px] font-semibold uppercase tracking-eyebrow text-site-label">{st.part}</span>
+                      <span className="pt-[9px] text-[13px] font-semibold uppercase tracking-site-label text-site-label">{st.part}</span>
                       <span className={`font-heading text-[24px] leading-[1.15] tracking-heading transition-colors duration-300 md:text-site-card ${i === step ? "text-site-ink" : "text-site-muted"}`}>{st.title}</span>
                       <span className="max-w-[420px] text-[16.5px] leading-[1.55] text-site-muted">{st.line}</span>
                     </span>

@@ -50,7 +50,7 @@ export default async function Mot() {
     <main className="min-h-screen bg-white">
       <div className="mx-auto max-w-2xl px-5 pb-24 pt-14">
         <p className="text-sm font-medium text-teal-dark">Business MOT</p>
-        <h1 className="mt-6 max-w-md text-3xl font-medium leading-display text-ink">
+        <h1 className="mt-6 max-w-md text-3xl font-semibold leading-display text-ink">
           A check-up on how your business is running
         </h1>
         <p className="mt-3 max-w-lg text-ink-muted">

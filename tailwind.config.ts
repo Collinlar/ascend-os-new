@@ -182,13 +182,11 @@ const config: Config = {
       },
       fontSize: {
         // The design leans on a tight display scale.
-        // Headings are Outfit at a light weight with -0.02em tracking
-        // (Landing Page v4 type style). Size carries the hierarchy, not
-        // weight.
-        display: ["46px", { lineHeight: "1.1", letterSpacing: "-0.02em" }],
+        display: ["46px", { lineHeight: "1.1", letterSpacing: "-0.025em" }],
         headline: ["38px", { lineHeight: "1.15", letterSpacing: "-0.02em" }],
-        title: ["26px", { lineHeight: "1.2", letterSpacing: "-0.02em" }],
-        // Website scale, desktop sizes. Each has a phone size, set with a
+        title: ["26px", { lineHeight: "1.2", letterSpacing: "-0.015em" }],
+        // Website scale (Landing Page v4 type style, website and marketing
+        // pages only: the app keeps the v3 type), desktop sizes. Each has a phone size, set with a
         // breakpoint where it is used: hero 40, section 34, closing 34,
         // quote 21.
         "site-hero": ["62px", { lineHeight: "1.08", letterSpacing: "-0.02em" }],
@@ -199,8 +197,9 @@ const config: Config = {
         "site-lead": ["18px", { lineHeight: "1.55" }],
       },
       letterSpacing: {
-        // Labels and eyebrows: Inter 600, uppercase, 0.14em.
-        eyebrow: "0.14em",
+        eyebrow: "0.18em",
+        // Website only: labels at 0.14em, Outfit 400 headings at -0.02em.
+        "site-label": "0.14em",
         heading: "-0.02em",
       },
       borderRadius: {

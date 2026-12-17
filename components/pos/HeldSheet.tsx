@@ -24,7 +24,7 @@ export default function HeldSheet({
     <div className="fixed inset-0 z-50 flex flex-col justify-end bg-black/50">
       <div className="animate-sheetup max-h-[80vh] overflow-y-auto rounded-t-card bg-navy px-4 pb-6 pt-4 text-white">
         <div className="flex items-center justify-between gap-3 pb-3">
-          <h2 className="text-lg font-semibold tracking-[-0.02em] font-sans">
+          <h2 className="text-lg font-extrabold tracking-[-0.02em]">
             Sales you parked
           </h2>
           <button onClick={onClose} className="tap px-2 text-sm font-bold text-white/70">

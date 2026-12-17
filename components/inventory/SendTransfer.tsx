@@ -132,7 +132,7 @@ export default function SendTransfer({
       <div className="max-h-[94vh] w-full overflow-y-auto rounded-t-[20px] bg-white px-5 pb-6 pt-5 sm:max-w-lg sm:rounded-[20px]">
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
-            <h2 className="font-sans text-lg font-semibold text-ink-heading">Move stock</h2>
+            <h2 className="font-heading text-lg font-bold text-ink-heading">Move stock</h2>
             <p className="text-[13px] text-neutral-600">From one of your places to another.</p>
           </div>
           <button type="button" onClick={() => setOpen(false)} aria-label="Close" className="tap -mr-2 flex h-11 w-11 items-center justify-center rounded-control text-neutral-600 hover:bg-neutral-100">

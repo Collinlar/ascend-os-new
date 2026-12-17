@@ -53,7 +53,7 @@ export default function AttentionList({
   return (
     <section aria-labelledby="attention" className="overflow-hidden rounded-[20px] border border-line-brand bg-white">
       <div className="flex items-baseline justify-between px-[18px] pb-2 pt-4">
-        <h2 id="attention" className="font-sans text-base font-semibold text-ink-heading">
+        <h2 id="attention" className="font-heading text-base font-bold text-ink-heading">
           Needs attention
         </h2>
         {rows.length > 0 && <span className="text-[12.5px] text-neutral-500">{rows.length}</span>}

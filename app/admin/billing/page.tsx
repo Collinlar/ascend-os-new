@@ -57,7 +57,7 @@ export default async function AdminBilling() {
       ) : (
         <div className="flex flex-col gap-4">
           <Panel>
-            <h2 className="px-5 pb-2 pt-4 font-sans text-base font-semibold text-ink-heading">
+            <h2 className="px-5 pb-2 pt-4 font-heading text-base font-bold text-ink-heading">
               Waiting for payment {w.length > 0 && <span className="text-neutral-500">({w.length})</span>}
             </h2>
             {w.length === 0 ? (
@@ -90,13 +90,13 @@ export default async function AdminBilling() {
           </Panel>
 
           <Panel className="px-5 py-4">
-            <h2 className="font-sans text-base font-semibold text-ink-heading">A transfer with no order</h2>
+            <h2 className="font-heading text-base font-bold text-ink-heading">A transfer with no order</h2>
             <p className="mb-3 mt-1 text-[13px] text-neutral-600">Money that arrived without a reference from the app. It is added to the business&apos;s Balance.</p>
             <RecordTopUp businesses={((businesses.data ?? []) as Array<{ id: string; name: string }>)} />
           </Panel>
 
           <Panel>
-            <h2 className="px-5 pb-2 pt-4 font-sans text-base font-semibold text-ink-heading">Recently recorded</h2>
+            <h2 className="px-5 pb-2 pt-4 font-heading text-base font-bold text-ink-heading">Recently recorded</h2>
             {r.length === 0 ? (
               <p className="border-t border-neutral-100 px-5 py-4 text-sm text-neutral-600">Nothing recorded yet.</p>
             ) : (

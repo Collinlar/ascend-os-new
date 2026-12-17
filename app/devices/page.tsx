@@ -102,7 +102,7 @@ export default async function Devices({ searchParams }: { searchParams: { connec
 
             {review.length > 0 && (
               <section aria-labelledby="attention" className="rounded-[18px] border border-gold/40 bg-gold-light px-5 py-4">
-                <h2 id="attention" className="font-sans text-[15px] font-semibold text-gold-ink">
+                <h2 id="attention" className="font-heading text-[15px] font-bold text-gold-ink">
                   {attentionLine(review.length, review.filter((d) => d.session).length)}
                 </h2>
                 <p className="mt-1 text-[13.5px] text-gold-ink">
@@ -137,7 +137,7 @@ export default async function Devices({ searchParams }: { searchParams: { connec
           </Disclosure>
 
           <aside className="flex flex-col gap-2 rounded-[18px] border border-line-brand bg-white px-5 py-4">
-            <h2 className="font-sans text-base font-semibold text-ink-heading">Checkout settings</h2>
+            <h2 className="font-heading text-base font-bold text-ink-heading">Checkout settings</h2>
             <p className="text-[13px] leading-relaxed text-neutral-700">
               What every till offers, such as whether services show at the counter. Set once for the whole business.
             </p>

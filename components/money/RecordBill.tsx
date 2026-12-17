@@ -108,7 +108,7 @@ export default function RecordBill({
   if (done) {
     return (
       <section className="rounded-panel border border-line-brand bg-white px-5 py-6" aria-live="polite">
-        <h2 className="font-heading text-[22px] font-medium text-ink-heading">Bill recorded.</h2>
+        <h2 className="font-heading text-[22px] font-extrabold text-ink-heading">Bill recorded.</h2>
         <p className="mt-1 text-[14px] text-neutral-600">
           {formatGHS(value)} to {payee.trim()} is in Bills to pay{due ? `, due ${longDay(due)}` : ""}. It counts as money out only when you record paying it.
         </p>
@@ -144,7 +144,7 @@ export default function RecordBill({
 
   return (
     <section className="rounded-panel border border-line-brand bg-white px-5 py-5 sm:px-6">
-      <h2 className="font-heading text-[22px] font-medium text-ink-heading">Record a bill</h2>
+      <h2 className="font-heading text-[22px] font-extrabold text-ink-heading">Record a bill</h2>
       <p className="mt-0.5 text-[14px] text-neutral-600">Keep track of what the business owes and has not paid yet.</p>
 
       <div className="mt-5 flex flex-col gap-5">
@@ -161,7 +161,7 @@ export default function RecordBill({
             value={amount}
             onChange={(e) => edit(setAmount)(e.target.value.replace(/[^\d.]/g, ""))}
             placeholder="How much is the bill?"
-            className={`${input} num font-heading text-[20px] font-medium`}
+            className={`${input} num font-heading text-[20px] font-bold`}
             aria-invalid={amount !== "" && !amountOk}
           />
         </label>
@@ -240,7 +240,7 @@ export default function RecordBill({
           <div className="rounded-control bg-teal-50 px-4 py-3.5">
             <p className="text-[12px] font-semibold uppercase tracking-[0.12em] text-teal-800">Check before you record</p>
             <p className="mt-1 text-[15px] text-ink">
-              <strong className="num font-heading text-[20px] font-medium">{formatGHS(value)}</strong> owed to {payee.trim()} for {(labelOf.get(category ?? "") ?? "").toLowerCase()}, from {longDay(issued)}
+              <strong className="num font-heading text-[20px] font-extrabold">{formatGHS(value)}</strong> owed to {payee.trim()} for {(labelOf.get(category ?? "") ?? "").toLowerCase()}, from {longDay(issued)}
               {due ? `, due ${longDay(due)}` : ", no due day"}
               {places.length > 1 ? (place ? `, for ${places.find((p) => p.id === place)?.name ?? ""}` : ", for the whole business") : ""}.
             </p>

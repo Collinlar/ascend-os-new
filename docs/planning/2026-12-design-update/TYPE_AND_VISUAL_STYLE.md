@@ -1,30 +1,24 @@
 # AscendSME type and visual style
 
-Taken from Landing Page v4 (December 2026). This replaces the heavy Outfit
-700 and 800 headlines of the v3 design. Apply it to new work, and to existing
-screens when they are next updated, rather than in one big redesign.
+Taken from Landing Page v4 (December 2026). It applies to the website and
+marketing pages only. The product app (mobile, web, POS) keeps the v3 type:
+Outfit 600 to 800 headings, Inter body, 11px eyebrows at 0.18em.
 
 ## What is in the code now
 
 | Where | What |
 |---|---|
-| `tailwind.config.ts` | `site-*` colours, `site-*` type scale, `tracking-eyebrow` 0.14em, `tracking-heading` -0.02em, `rounded-site-card` 20px, `rounded-photo` 22px, `animate-fadein` 0.4s |
-| `app/globals.css` | Headings tracked -0.02em; `.eyebrow` is Inter 600, 13px, uppercase, 0.14em, #00766E; `--site-*` variables |
+| `tailwind.config.ts` | `site-*` colours, `site-*` type scale, `tracking-site-label` 0.14em, `tracking-heading` -0.02em, `rounded-site-card` 20px, `rounded-photo` 22px, `animate-fadein` 0.4s |
+| `app/globals.css` | `--site-*` variables |
 | `components/website/pill.ts` | The five website buttons: white, glass, dark, teal, outline; regular 50px or compact 44px |
 | `app/page.tsx`, `components/website/*` | The home page, built from Landing Page v4 |
 
-### The pass over the app (17 December 2026)
+### Tried on the app, then reverted (17 December 2026)
 
-Every Outfit heading in the app went through one mechanical pass:
-
-- 20px and larger (screen titles, large figures such as takings): stays
-  Outfit, weight 500.
-- Under 20px, or uppercase (card headings, row labels, small figures in
-  dense screens): moves to Inter 600 (`font-sans font-semibold`). It is
-  interface text, and dense screens need the slightly heavier weight.
-
-The app keeps its own palette (canvas #F4F5F7, ink #111827, action teal
-#007A6F). The website palette below is for the website and marketing pages.
+The style was first applied across the app too: Outfit headings of 20px and
+up at 500, smaller ones moved to Inter 600. On the product screens it did not
+read well, so the app went back to its v3 type the same day. Use the `site-*`
+tokens on website pages only; do not use them on app screens.
 
 ## 1. Typefaces
 
@@ -101,5 +95,4 @@ Restrained: 0.3 to 0.5s fades and expands only.
 
 - Website and marketing pages: fully.
 - Decks: headings to Outfit 400, looser spacing.
-- Product app (mobile, web, POS): Inter for the interface; Outfit 500 only
-  for screen titles and large figures such as takings.
+- Product app (mobile, web, POS): not applied. The app keeps the v3 type.

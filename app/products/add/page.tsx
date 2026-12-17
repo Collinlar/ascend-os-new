@@ -33,7 +33,7 @@ export default async function AddProductsPage({ searchParams }: { searchParams?:
     return (
       <main className="flex min-h-screen items-center justify-center bg-white px-5">
         <div className="max-w-sm text-center">
-          <h1 className="text-xl font-medium text-ink">
+          <h1 className="text-xl font-semibold text-ink">
             Verify your WhatsApp number to add what you sell.
           </h1>
           <Link
@@ -96,7 +96,7 @@ export default async function AddProductsPage({ searchParams }: { searchParams?:
         Products
       </Link>
       <div className="flex max-w-[720px] flex-col gap-5">
-        <p className="font-sans text-[18px] font-semibold leading-snug text-ink-heading md:text-[22px] md:leading-tight">
+        <p className="font-heading text-[18px] font-bold leading-snug text-ink-heading md:text-[22px] md:leading-tight">
           Choose the easiest way to bring your products into Ascend.
         </p>
 
@@ -111,7 +111,7 @@ export default async function AddProductsPage({ searchParams }: { searchParams?:
                   <Icon name={c.icon} size={20} />
                 </span>
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <strong className="font-sans text-[16px] font-semibold text-ink-heading">{c.title}</strong>
+                  <strong className="font-heading text-[16px] font-bold text-ink-heading">{c.title}</strong>
                   <span className="text-[13.5px] leading-snug text-neutral-700">{c.detail}</span>
                   <span className="text-[12.5px] font-semibold text-teal-800 sm:hidden">{c.status}</span>
                 </span>

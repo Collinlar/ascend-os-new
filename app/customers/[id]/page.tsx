@@ -239,7 +239,7 @@ export default async function CustomerProfilePage({ params, searchParams }: { pa
 function Card({ title, children }: { title?: string; children: ReactNode }) {
   return (
     <section className="flex flex-col gap-3 rounded-[20px] border border-line-brand bg-white px-[18px] py-4">
-      {title && <h2 className="font-sans text-base font-semibold text-ink-heading">{title}</h2>}
+      {title && <h2 className="font-heading text-base font-bold text-ink-heading">{title}</h2>}
       {children}
     </section>
   );
@@ -258,7 +258,7 @@ function Figure({ label, value, sub, warn }: { label: string; value: string; sub
   return (
     <div className="flex flex-col gap-1 rounded-[18px] border border-line-brand bg-white px-4 py-3.5">
       <span className="text-[12.5px] text-neutral-600">{label}</span>
-      <span className={`num font-heading text-[20px] font-medium ${warn ? "text-gold-700" : "text-ink-heading"}`}>{value}</span>
+      <span className={`num font-heading text-[20px] font-extrabold ${warn ? "text-gold-700" : "text-ink-heading"}`}>{value}</span>
       <span className="text-xs text-neutral-600">{sub}</span>
     </div>
   );

@@ -60,7 +60,7 @@ export default function CustomerDisplay() {
         <div className="flex flex-1 flex-col items-center justify-center gap-3 bg-teal-800 px-10 text-center text-white">
           {/* @contrast-surface #005F57 */}
           <span className="text-[14px] font-semibold uppercase tracking-[0.18em] text-white/80">Welcome to</span>
-          <span className="font-heading text-[clamp(36px,6vw,72px)] font-medium leading-tight">{business}</span>
+          <span className="font-heading text-[clamp(36px,6vw,72px)] font-extrabold leading-tight">{business}</span>
           <span className="text-[18px] text-white/85">We take cash, Mobile Money and card.</span>
           {!s && <span className="mt-6 text-[14px] text-white/70">Waiting for the till. Open the till on this device to start.</span>}
           {/* @contrast-surface white */}
@@ -69,7 +69,7 @@ export default function CustomerDisplay() {
         <>
           <div className="flex min-w-0 flex-1 flex-col gap-[18px] px-[34px] py-[30px]">
             <span className="flex items-center justify-between gap-4">
-              <span className="truncate font-heading text-[22px] font-medium text-ink-heading">{business}</span>
+              <span className="truncate font-heading text-[22px] font-extrabold text-ink-heading">{business}</span>
               {s.servedBy && <span className="flex-none text-[15px] text-neutral-600">Served by {s.servedBy}</span>}
             </span>
             <div className="min-h-0 flex-1 overflow-y-auto border-t border-neutral-100">
@@ -96,7 +96,7 @@ export default function CustomerDisplay() {
             <span className="text-[13px] font-semibold uppercase tracking-[0.18em] text-white/80">
               {s.stage === "thanks" ? "Paid" : "To pay"}
             </span>
-            <span className="num font-heading text-[clamp(40px,5vw,60px)] font-medium leading-none tracking-[-0.02em]">{formatGHS(s.total)}</span>
+            <span className="num font-heading text-[clamp(40px,5vw,60px)] font-extrabold leading-none tracking-[-0.02em]">{formatGHS(s.total)}</span>
             {s.stage === "paying" && s.method && <span className="text-[17px] text-white/90">By {s.method}</span>}
 
             {s.stage === "thanks" ? (
@@ -104,7 +104,7 @@ export default function CustomerDisplay() {
                 <span aria-hidden className="flex h-16 w-16 items-center justify-center rounded-full bg-white/15 text-white">
                   <Icon name="check" size={34} />
                 </span>
-                <span className="font-heading text-[30px] font-medium leading-tight">
+                <span className="font-heading text-[30px] font-extrabold leading-tight">
                   Thank you{s.customerFirst ? `, ${s.customerFirst}` : ""}.
                 </span>
                 {s.change !== undefined && (

@@ -117,7 +117,7 @@ export default async function ExplorePage() {
     <ModulePage identity={MODULES.billing} title="Explore services">
       <div className="flex max-w-[860px] flex-col gap-6">
         <div className="flex flex-col gap-1.5">
-          <h2 className="font-heading text-[26px] font-medium leading-[1.15] text-ink-heading sm:text-[32px]">What would you like to do better?</h2>
+          <h2 className="font-heading text-[26px] font-extrabold leading-[1.15] text-ink-heading sm:text-[32px]">What would you like to do better?</h2>
           <p className="text-[14.5px] text-neutral-600">Your everyday business tools are free. Choose extra help whenever you need it.</p>
         </div>
 
@@ -126,7 +126,7 @@ export default async function ExplorePage() {
             <li key={p.key} className="flex flex-col gap-4 border-t border-neutral-100 px-[18px] py-5 first:border-t-0 sm:px-6 md:flex-row md:items-center md:gap-8">
               <div className="flex min-w-0 flex-1 flex-col gap-1">
                 <span className="text-[11px] font-bold uppercase tracking-eyebrow text-neutral-500">{p.eyebrow}</span>
-                <h3 className="font-heading text-[21px] font-medium leading-tight text-ink-heading">{p.headline}</h3>
+                <h3 className="font-heading text-[21px] font-bold leading-tight text-ink-heading">{p.headline}</h3>
                 <p className="text-[14px] leading-relaxed text-neutral-600">{p.line}</p>
                 {p.prerequisite && <p className="mt-1 text-[13px] text-neutral-600">{p.prerequisite}</p>}
               </div>

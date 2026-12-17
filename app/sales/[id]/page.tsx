@@ -31,7 +31,7 @@ function Card({ title, aside, children }: { title: string; aside?: ReactNode; ch
   return (
     <section aria-labelledby={id} className="flex flex-col gap-3 rounded-[16px] border border-line-brand bg-white px-5 py-4">
       <div className="flex items-center justify-between gap-3">
-        <h2 id={id} className="font-sans text-base font-semibold text-ink-heading">
+        <h2 id={id} className="font-heading text-base font-bold text-ink-heading">
           {title}
         </h2>
         {aside}
@@ -101,7 +101,7 @@ export default async function SaleDetailPage({ params, searchParams }: { params:
                 {sale.channelLabel}
                 {sale.device ? ` · ${sale.device}` : ""}
               </span>
-              <h2 id="sale-head" className={`num font-heading text-[30px] font-medium leading-[1.15] ${reversed ? "text-neutral-600 line-through" : "text-ink-heading"}`}>
+              <h2 id="sale-head" className={`num font-heading text-[30px] font-extrabold leading-[1.15] ${reversed ? "text-neutral-600 line-through" : "text-ink-heading"}`}>
                 {money(sale.total)}
               </h2>
               <p className="text-[13.5px] text-neutral-700">

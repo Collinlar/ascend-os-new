@@ -102,7 +102,7 @@ function NotOpenYet({ businessName, city }: { businessName: string; city: string
     <main className="flex min-h-screen flex-col items-start justify-center bg-canvas px-6 py-16 sm:px-12">
       <div className="max-w-[34rem]">
         <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-neutral-600">Opening soon</p>
-        <h1 className="mt-3 font-heading text-[30px] font-medium leading-[1.15] tracking-[-0.02em] text-ink-heading sm:text-[38px]">
+        <h1 className="mt-3 font-heading text-[30px] font-extrabold leading-[1.15] tracking-[-0.02em] text-ink-heading sm:text-[38px]">
           {businessName} is not taking orders online yet.
         </h1>
         <p className="mt-4 text-[16px] leading-relaxed text-neutral-700">

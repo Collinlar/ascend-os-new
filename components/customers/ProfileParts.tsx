@@ -52,7 +52,7 @@ export function History({ entries, limit, allHref, title = "Activity" }: { entri
   return (
     <section aria-labelledby="history" className="flex flex-col gap-3 rounded-[20px] border border-line-brand bg-white px-[18px] py-4">
       <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-        <h2 id="history" className="font-sans text-base font-semibold text-ink-heading">
+        <h2 id="history" className="font-heading text-base font-bold text-ink-heading">
           {title}
         </h2>
         <div className="flex gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">

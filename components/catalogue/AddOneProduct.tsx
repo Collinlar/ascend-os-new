@@ -80,7 +80,7 @@ export function AddOneProduct({ businessId, categories }: { businessId: string; 
       </form>
 
       <section className="flex flex-col gap-3 rounded-[16px] border border-line-brand bg-white px-5 py-[18px]" aria-labelledby="added-now">
-        <h2 id="added-now" className="font-sans text-[16px] font-semibold text-ink-heading">
+        <h2 id="added-now" className="font-heading text-[16px] font-bold text-ink-heading">
           {saved.length === 0 ? "Added just now" : `${saved.length} added just now`}
         </h2>
         {saved.length === 0 ? (

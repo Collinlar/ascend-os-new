@@ -136,7 +136,7 @@ export default async function RiskCase({ params }: { params: { id: string } }) {
 
         {(appeals.length > 0 || reports.length > 0) && (
           <section aria-labelledby="from-outside">
-            <h2 id="from-outside" className="mb-3 text-base font-semibold text-ink font-sans">
+            <h2 id="from-outside" className="mb-3 text-base font-bold text-ink">
               From the business and its customers
             </h2>
             <Panel>
@@ -165,7 +165,7 @@ export default async function RiskCase({ params }: { params: { id: string } }) {
         )}
 
         <section aria-labelledby="history">
-          <h2 id="history" className="mb-3 text-base font-semibold text-ink font-sans">
+          <h2 id="history" className="mb-3 text-base font-bold text-ink">
             History
           </h2>
           <Panel>

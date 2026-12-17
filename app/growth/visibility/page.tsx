@@ -153,7 +153,7 @@ export default async function VisibilityPage({ searchParams }: { searchParams: {
         {!preferences.error && <DiscoverParticipation businessId={biz} products={preferences.data?.products ?? true} services={preferences.data?.services ?? false} />}
         <section className="flex flex-col gap-4 rounded-[20px] border border-line-brand bg-white px-[18px] py-5 sm:px-6 md:flex-row md:items-end md:gap-10">
           <div className="flex min-w-0 flex-1 flex-col gap-1">
-            <h2 className="font-heading text-[22px] font-medium leading-tight text-ink-heading">How customers find you</h2>
+            <h2 className="font-heading text-[22px] font-extrabold leading-tight text-ink-heading">How customers find you</h2>
             <p className="text-[13.5px] leading-relaxed text-neutral-600">
               Eligible listings appear when your business is active and customers can order or book. Check stock, fulfilment and staff availability if your visible count is lower. Organic visibility is free.
             </p>
@@ -170,7 +170,7 @@ export default async function VisibilityPage({ searchParams }: { searchParams: {
         <section className="overflow-hidden rounded-[20px] border border-line-brand bg-white">
           <div className="flex flex-col gap-3 px-[18px] pb-3 pt-4 sm:px-6">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h2 className="font-sans text-base font-semibold text-ink-heading">Your listings</h2>
+              <h2 className="font-heading text-base font-bold text-ink-heading">Your listings</h2>
               <span className="text-xs text-neutral-600">Change a name, price or photo in Products or Services; Discover follows.</span>
             </div>
             <form action="/growth/visibility" role="search" className="flex flex-wrap gap-2">
@@ -267,7 +267,7 @@ function Summary({ label, value, tone }: { label: string; value: string; tone?: 
   return (
     <div className="flex flex-col gap-0.5">
       <dt className="text-[12.5px] text-neutral-600">{label}</dt>
-      <dd className={`font-sans text-[18px] font-semibold ${tone === "warn" ? "text-gold-700" : tone === "bad" ? "text-danger-ink" : "text-ink-heading"}`}>{value}</dd>
+      <dd className={`font-heading text-[18px] font-extrabold ${tone === "warn" ? "text-gold-700" : tone === "bad" ? "text-danger-ink" : "text-ink-heading"}`}>{value}</dd>
     </div>
   );
 }

@@ -89,7 +89,7 @@ export default function DaySchedule({ columns, day, closed = false }: { columns:
   if (columns.length === 0 || (all.length === 0 && closed)) {
     return (
       <div className="rounded-[20px] border border-line-brand bg-white px-6 py-12 text-center">
-        <p className="font-sans text-base font-semibold text-ink-heading">{closed ? "You are not accepting appointments for this day." : "No bookings scheduled this day."}</p>
+        <p className="font-heading text-base font-bold text-ink-heading">{closed ? "You are not accepting appointments for this day." : "No bookings scheduled this day."}</p>
         <p className="mx-auto mt-2 max-w-sm text-sm text-neutral-600">
           {closed ? "Nobody works this day, or the time is blocked." : "Share your booking page, or add a booking that came by WhatsApp, a call or a walk-in."}
         </p>

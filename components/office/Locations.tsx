@@ -136,7 +136,7 @@ export default function Locations({
     <section className="mt-8">
       <div className="mb-3.5 flex flex-wrap items-baseline justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold tracking-[-0.02em] text-ink font-sans">
+          <h2 className="text-lg font-extrabold tracking-[-0.02em] text-ink">
             Where you trade
           </h2>
           <p className="text-[13px] font-medium text-slate-grey">

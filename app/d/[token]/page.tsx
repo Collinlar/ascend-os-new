@@ -157,7 +157,7 @@ function Unreachable({ token }: { token: string }) {
     <main className="min-h-screen bg-canvas px-4 py-8">
       <div className="mx-auto max-w-lg rounded-[24px] border border-line-brand bg-white px-6 py-8 shadow-[0_18px_40px_rgba(2,60,55,0.06)] sm:px-8">
         <p className="text-[11px] font-semibold uppercase tracking-eyebrow text-neutral-500">We could not open this just now</p>
-        <h1 className="mt-1.5 font-heading text-[22px] font-medium text-ink-heading">
+        <h1 className="mt-1.5 font-heading text-[22px] font-extrabold text-ink-heading">
           The connection dropped for a moment.
         </h1>
         <p className="mt-3 text-sm text-neutral-600">
@@ -203,11 +203,11 @@ export default async function CustomerDocument({
       <div className="mx-auto flex max-w-lg flex-col gap-4">
         {/* Who this is from, and whether Ascend has checked them. */}
         <div className="flex items-center gap-3 px-1">
-          <span aria-hidden className="flex h-11 w-11 flex-none items-center justify-center rounded-[13px] bg-teal font-sans text-[15px] font-semibold text-white">
+          <span aria-hidden className="flex h-11 w-11 flex-none items-center justify-center rounded-[13px] bg-teal font-heading text-[15px] font-extrabold text-white">
             {initials}
           </span>
           <span className="flex min-w-0 flex-col">
-            <strong className="truncate font-sans text-[17px] text-ink-heading font-semibold">{businessName}</strong>
+            <strong className="truncate font-heading text-[17px] text-ink-heading">{businessName}</strong>
             {verified ? (
               <span className="flex items-center gap-1 text-[12.5px] font-semibold text-teal-800">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -233,7 +233,7 @@ export default async function CustomerDocument({
           {isBill && !paidInFull && status !== "credited" ? (
             <div className="mt-4 flex flex-col gap-1">
               <span className="text-[13px] text-neutral-600">Balance to pay</span>
-              <span className="num font-heading text-[36px] font-medium leading-none tracking-[-0.02em] text-ink-heading">{formatGHS(toPay)}</span>
+              <span className="num font-heading text-[36px] font-extrabold leading-none tracking-[-0.02em] text-ink-heading">{formatGHS(toPay)}</span>
               <span className="text-[13px] text-neutral-600">
                 {[snapshot.due_date ? `Due ${longDay(snapshot.due_date)}` : null, customerName ? `for ${customerName}` : null].filter(Boolean).join(" · ")}
               </span>
@@ -241,7 +241,7 @@ export default async function CustomerDocument({
           ) : (
             <div className="mt-4 flex flex-col gap-1">
               <span className="text-[13px] text-neutral-600">{paidInFull ? "Paid, thank you" : "Total"}</span>
-              <span className="num font-heading text-[36px] font-medium leading-none tracking-[-0.02em] text-ink-heading">{formatGHS(snapshot.total)}</span>
+              <span className="num font-heading text-[36px] font-extrabold leading-none tracking-[-0.02em] text-ink-heading">{formatGHS(snapshot.total)}</span>
               <span className="text-[13px] text-neutral-600">{longDay(snapshot.issued_at)}{customerName ? ` · for ${customerName}` : ""}</span>
             </div>
           )}
@@ -304,7 +304,7 @@ export default async function CustomerDocument({
 
         {receipts.length > 0 && (
           <div className="rounded-[20px] border border-line-brand bg-white px-5 py-4">
-            <p className="font-sans text-[15px] font-semibold text-ink-heading">{paidInFull ? "How it was paid" : "Paid so far"}</p>
+            <p className="font-heading text-[15px] font-bold text-ink-heading">{paidInFull ? "How it was paid" : "Paid so far"}</p>
             {receipts.map((r, i) => (
               <span key={i} className="mt-2 flex justify-between gap-3 text-[13.5px]">
                 <span className="text-neutral-600">
@@ -328,7 +328,7 @@ export default async function CustomerDocument({
             <PayButton token={params.token} amount={toPay} />
           ) : (
             <div className="rounded-[20px] border border-line-brand bg-white px-5 py-4">
-              <p className="font-sans text-[15px] font-semibold text-ink-heading">How to pay</p>
+              <p className="font-heading text-[15px] font-bold text-ink-heading">How to pay</p>
               <p className="mt-1 text-[14px] leading-relaxed text-neutral-700">
                 Pay {businessName} directly, by Mobile Money, cash or transfer. They record it, and this page shows it as paid with your receipt.
               </p>

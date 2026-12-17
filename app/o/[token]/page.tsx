@@ -25,7 +25,7 @@ export default async function OrderTrackingPage({ params }: { params: { token: s
     return (
       <Shell>
         <div className="py-16 text-center">
-          <h1 className="text-xl font-medium text-ink">{link.state === "unreachable" ? "We could not open your order just now" : "This order link has expired"}</h1>
+          <h1 className="text-xl font-extrabold text-ink">{link.state === "unreachable" ? "We could not open your order just now" : "This order link has expired"}</h1>
           <p className="mt-2 text-[14px] font-medium text-ink-muted">
             {link.state === "unreachable" ? "Check your connection and refresh the page." : "Ask the shop to send you a new link on WhatsApp."}
           </p>
@@ -148,7 +148,7 @@ export default async function OrderTrackingPage({ params }: { params: { token: s
         <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-teal-dark">
           {pickup ? `Pickup${place ? ` · ${place.name}` : ""}` : `Delivery${detail.area ? ` · ${detail.area}` : ""}`}
         </p>
-        <h1 className="mt-1 text-[24px] font-medium leading-tight tracking-[-0.02em] text-ink">{head}</h1>
+        <h1 className="mt-1 text-[24px] font-extrabold leading-tight tracking-[-0.02em] text-ink">{head}</h1>
         <p className="mt-1 text-[14px] font-medium text-ink-muted">{sub}</p>
       </div>
 
@@ -178,7 +178,7 @@ export default async function OrderTrackingPage({ params }: { params: { token: s
           )}
 
           <section className="rounded-panel border border-line bg-white p-4">
-            <h2 className="text-[15px] font-semibold text-ink font-sans">What you ordered</h2>
+            <h2 className="text-[15px] font-extrabold text-ink">What you ordered</h2>
             <div className="mt-3 flex flex-col gap-2">
               {lines.map((l, i) => (
                 <div key={i} className="flex items-baseline justify-between gap-3 text-[14px]">

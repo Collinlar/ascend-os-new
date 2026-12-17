@@ -43,7 +43,7 @@ export default async function AdminComplaints() {
           Back to field partners
         </Link>
         <Panel>
-          <h2 className="px-5 pb-2 pt-4 font-sans text-base font-semibold text-ink-heading">
+          <h2 className="px-5 pb-2 pt-4 font-heading text-base font-bold text-ink-heading">
             To review {open.length > 0 && <span className="text-neutral-500">({open.length})</span>}
           </h2>
           {open.length === 0 ? (
@@ -70,7 +70,7 @@ export default async function AdminComplaints() {
           )}
         </Panel>
         <Panel>
-          <h2 className="px-5 pb-2 pt-4 font-sans text-base font-semibold text-ink-heading">Decided</h2>
+          <h2 className="px-5 pb-2 pt-4 font-heading text-base font-bold text-ink-heading">Decided</h2>
           {decided.length === 0 ? (
             <p className="border-t border-neutral-100 px-5 py-4 text-sm text-neutral-600">Nothing decided yet.</p>
           ) : (

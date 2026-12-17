@@ -117,7 +117,7 @@ export default async function Readiness() {
     <main className="min-h-screen bg-white">
       <div className="mx-auto max-w-2xl px-5 pb-24 pt-14">
         <p className="text-sm font-medium text-teal-dark">Ascend Readiness</p>
-        <h1 className="mt-6 max-w-md text-3xl font-medium leading-display text-ink">
+        <h1 className="mt-6 max-w-md text-3xl font-semibold leading-display text-ink">
           What your business record shows
         </h1>
         <p className="mt-3 max-w-lg text-ink-muted">
@@ -179,7 +179,7 @@ export default async function Readiness() {
             </section>
 
             <section className="mt-8">
-              <h2 className="text-sm font-semibold text-ink-muted font-sans">
+              <h2 className="text-sm font-medium text-ink-muted">
                 What goes into it
               </h2>
               <div className="mt-3 space-y-3">
@@ -220,7 +220,7 @@ export default async function Readiness() {
             </section>
 
             <section className="mt-10">
-              <h2 className="text-sm font-semibold text-ink-muted font-sans">
+              <h2 className="text-sm font-medium text-ink-muted">
                 Sharing this with a bank or partner
               </h2>
               <p className="mt-2 max-w-lg text-sm text-ink-muted">

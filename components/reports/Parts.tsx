@@ -23,7 +23,7 @@ export function Figure({ label, value, sub }: { label: string; value: string; su
   return (
     <div className="flex flex-col gap-[3px] rounded-[16px] border border-line-brand bg-white px-4 py-3.5">
       <span className="text-[13px] text-neutral-600">{label}</span>
-      <span className="num font-heading text-[22px] font-medium text-ink-heading">{value}</span>
+      <span className="num font-heading text-[22px] font-extrabold text-ink-heading">{value}</span>
       <span className="text-[12.5px] text-neutral-600">{sub}</span>
     </div>
   );
@@ -45,7 +45,7 @@ export function Section({ id, title, aside, children, className = "" }: { id: st
   return (
     <section aria-labelledby={id} className={`${card} ${className}`}>
       <div className="flex items-baseline justify-between gap-2">
-        <h2 id={id} className="font-sans text-base font-semibold text-ink-heading">{title}</h2>
+        <h2 id={id} className="font-heading text-base font-bold text-ink-heading">{title}</h2>
         {aside}
       </div>
       {children}
@@ -157,7 +157,7 @@ export function InsightsPanel({
       <section aria-labelledby={`insights-${area}`} className={card}>
         <div className="flex flex-col gap-0.5">
           <span className="text-[11px] font-bold uppercase tracking-eyebrow text-teal-800">Business Insights</span>
-          <h2 id={`insights-${area}`} className="font-sans text-base font-semibold text-ink-heading">
+          <h2 id={`insights-${area}`} className="font-heading text-base font-bold text-ink-heading">
             In your {access.pass?.name}
           </h2>
           <span className="text-[12.5px] text-neutral-600">{placeName}, the last 90 days. Make each as often as you need.</span>
@@ -168,7 +168,7 @@ export function InsightsPanel({
             return (
               <li key={def.key} className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
                 <span className="flex min-w-0 flex-col">
-                  <span className="font-sans text-[15px] font-semibold text-ink">{def.question}</span>
+                  <span className="font-heading text-[15px] font-semibold text-ink">{def.question}</span>
                   <span className="text-[12.5px] text-neutral-600">{s.kind === "ready" ? def.name : s.label}</span>
                 </span>
                 {s.kind === "ready" ? (
@@ -194,7 +194,7 @@ export function InsightsPanel({
     <section aria-labelledby={`insights-${area}`} className="flex flex-col gap-3 rounded-[16px] border border-line-brand bg-teal-50 px-5 py-[18px]">
       <div className="flex flex-col gap-0.5">
         <span className="text-[11px] font-bold uppercase tracking-eyebrow text-teal-800">Business Insights</span>
-        <h2 id={`insights-${area}`} className="font-sans text-base font-semibold text-ink-heading">Understand why, and what to do next.</h2>
+        <h2 id={`insights-${area}`} className="font-heading text-base font-bold text-ink-heading">Understand why, and what to do next.</h2>
       </div>
       <ul className="flex flex-col gap-0.5">
         {defs.slice(0, 3).map((def) => (

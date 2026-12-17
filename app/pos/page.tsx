@@ -106,7 +106,7 @@ export default function PosTerminal() {
       <main className="flex min-h-screen items-center justify-center bg-navy px-6 text-white">
         <div className="w-full max-w-sm text-center">
           <Eyebrow tone="mint">{device?.label ?? "Ascend POS"}</Eyebrow>
-          <h1 className="mt-3 text-xl font-medium">
+          <h1 className="mt-3 text-xl font-extrabold">
             This device is already {device?.label ?? "a till"}.
           </h1>
           <p className="mt-2 text-sm text-on-dark">
@@ -206,7 +206,7 @@ export default function PosTerminal() {
     return (
       <main className="flex min-h-screen items-center justify-center bg-navy px-5 text-white">
         <div className="max-w-sm text-center">
-          <h1 className="text-xl font-medium">This till needs to check in.</h1>
+          <h1 className="text-xl font-semibold">This till needs to check in.</h1>
           <p className="mt-3 text-white/70">
             It has been selling offline for a while. Connect to network once and it will keep going.
           </p>
@@ -232,7 +232,7 @@ export default function PosTerminal() {
         <div className="max-w-sm text-center">
           {blockedByOtherTab ? (
             <>
-              <h1 className="text-xl font-medium">
+              <h1 className="text-xl font-semibold">
                 The till is open somewhere else.
               </h1>
               <p className="mt-3 text-white/70">
@@ -248,7 +248,7 @@ export default function PosTerminal() {
             </>
           ) : (
             <>
-              <h1 className="text-xl font-medium">
+              <h1 className="text-xl font-semibold">
                 This till cannot save sales here.
               </h1>
               <p className="mt-3 text-white/70">

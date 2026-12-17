@@ -58,7 +58,7 @@ export default function TillNotReady({
         {/* @contrast-surface white */}
         <div className="mx-auto w-full max-w-md py-10 text-center">
           <p className="text-[11px] font-semibold uppercase tracking-eyebrow text-neutral-500">{businessLabel ?? "Ascend POS"}</p>
-          <h2 className="mt-2 font-heading text-[22px] font-medium text-ink-heading">{copy.title}</h2>
+          <h2 className="mt-2 font-heading text-[22px] font-extrabold text-ink-heading">{copy.title}</h2>
           <p className="mt-2 text-[14.5px] text-neutral-600">{copy.body}</p>
           <ol className="mt-5 space-y-2 text-left">
             {copy.steps.map((step, i) => (
@@ -88,7 +88,7 @@ export default function TillNotReady({
     <div className="flex flex-1 flex-col items-center justify-center px-6 py-12 text-center">
       <div className="w-full max-w-sm">
         <Eyebrow tone="mint">{businessLabel ?? "Ascend POS"}</Eyebrow>
-        <h2 className="mt-3 text-xl font-medium tracking-[-0.02em]">{copy.title}</h2>
+        <h2 className="mt-3 text-xl font-extrabold tracking-[-0.02em]">{copy.title}</h2>
         <p className="mt-2 text-sm text-on-dark">{copy.body}</p>
 
         <ol className="mt-6 space-y-2 text-left">

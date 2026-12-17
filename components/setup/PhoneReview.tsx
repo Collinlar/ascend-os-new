@@ -146,7 +146,7 @@ function PhoneReview(p: ReviewProps & PhoneExtra & { onFull: (prices: Record<str
     return (
       <div className="flex flex-col gap-3">
         <div className="flex items-center justify-between gap-2">
-          <h3 className="font-sans text-[17px] font-semibold text-ink-heading">Review products</h3>
+          <h3 className="font-heading text-[17px] font-bold text-ink-heading">Review products</h3>
           <span className="rounded-full bg-gold-100 px-2.5 py-0.5 text-[12.5px] font-bold text-gold-700">{n(todo.length)} left</span>
         </div>
         <section className="flex flex-col gap-3 rounded-[16px] border border-line-brand bg-white px-4 py-4" aria-label={`Product ${position} of ${p.missing.length}`}>
@@ -154,7 +154,7 @@ function PhoneReview(p: ReviewProps & PhoneExtra & { onFull: (prices: Record<str
             <span className="text-neutral-600">Row {n(current.line)}{current.sku ? ` · SKU ${current.sku}` : ""}</span>
             <span className="rounded-full bg-danger-tint px-2 py-0.5 font-bold text-danger-ink">No selling price</span>
           </div>
-          <h4 className="font-sans text-[19px] font-semibold leading-snug text-ink-heading">{current.name}</h4>
+          <h4 className="font-heading text-[19px] font-bold leading-snug text-ink-heading">{current.name}</h4>
           <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-[13.5px]">
             {(
               [
@@ -211,7 +211,7 @@ function PhoneReview(p: ReviewProps & PhoneExtra & { onFull: (prices: Record<str
       <div className="flex flex-col gap-3">
         <section className="flex flex-col gap-3 rounded-[16px] border border-line-brand bg-white px-4 py-4">
           <span className="text-[11px] font-bold uppercase tracking-eyebrow text-neutral-500">Finish on a computer</span>
-          <h3 className="font-sans text-[19px] font-semibold leading-snug text-ink-heading">
+          <h3 className="font-heading text-[19px] font-bold leading-snug text-ink-heading">
             {bigScreen.join(", ").replace(/^./, (c) => c.toUpperCase())} {bigScreen.length === 1 && !bigScreen[0].startsWith("stock") ? "is" : "are"} easier on a big screen.
           </h3>
           <p className="text-[13.5px] text-neutral-700">
@@ -249,7 +249,7 @@ function PhoneReview(p: ReviewProps & PhoneExtra & { onFull: (prices: Record<str
     <div className="flex flex-col gap-3">
       <section className="flex flex-col gap-3 rounded-[16px] border border-line-brand bg-white px-4 py-4">
         <span className="text-[11px] font-bold uppercase tracking-eyebrow text-neutral-500">Ready to approve</span>
-        <h3 className="font-sans text-[19px] font-semibold leading-snug text-ink-heading">
+        <h3 className="font-heading text-[19px] font-bold leading-snug text-ink-heading">
           {n(create)} product{create === 1 ? "" : "s"} ready to come in{unpriced > 0 ? `, ${n(unpriced)} still without a price` : ""}.
         </h3>
         <dl className="flex flex-col divide-y divide-neutral-100 text-[13.5px]">

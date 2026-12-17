@@ -87,7 +87,7 @@ export default async function MoneyBills({ searchParams }: { searchParams: { per
           <div className="mb-4 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
             <div>
               <p className="text-[13.5px] font-semibold text-neutral-600">What you owe, {asOfWords}</p>
-              <p className="num font-heading text-[34px] font-medium leading-[1.1] text-ink-heading">{formatGHS(total)}</p>
+              <p className="num font-heading text-[34px] font-extrabold leading-[1.1] text-ink-heading">{formatGHS(total)}</p>
               <p className="mt-0.5 text-[13px] text-neutral-600">
                 {bills === null
                   ? "Stock deliveries you received and have not paid for. Other bills could not be loaded just now."
@@ -120,7 +120,7 @@ export default async function MoneyBills({ searchParams }: { searchParams: { per
             </p>
           )}
 
-          <h2 className="mb-2 font-sans text-[17px] font-semibold text-ink-heading">Bills</h2>
+          <h2 className="mb-2 font-heading text-[17px] font-bold text-ink-heading">Bills</h2>
           {bills === null ? (
             <EmptyState title="Bills could not be loaded just now." detail="Stock deliveries are below. Refresh in a moment for the rest." />
           ) : open.length === 0 ? (
@@ -136,7 +136,7 @@ export default async function MoneyBills({ searchParams }: { searchParams: { per
             </div>
           )}
 
-          <h2 className="mb-2 mt-6 font-sans text-[17px] font-semibold text-ink-heading">Stock deliveries not paid for</h2>
+          <h2 className="mb-2 mt-6 font-heading text-[17px] font-bold text-ink-heading">Stock deliveries not paid for</h2>
           {debts.length === 0 ? (
             <EmptyState title="No outstanding recorded supplier bills." detail="Deliveries you receive on credit show here, by supplier, until you record paying them." />
           ) : (
@@ -145,7 +145,7 @@ export default async function MoneyBills({ searchParams }: { searchParams: { per
 
           {done.length > 0 && (
             <details className="mt-6">
-              <summary className="tap inline-flex min-h-[44px] cursor-pointer items-center font-sans text-[15px] font-semibold text-teal-800">
+              <summary className="tap inline-flex min-h-[44px] cursor-pointer items-center font-heading text-[15px] font-bold text-teal-800">
                 Paid and cancelled bills ({done.length})
               </summary>
               <Panel className="mt-2">
@@ -232,7 +232,7 @@ function BillCard({
     <Panel className="px-5 py-4">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3 className="truncate font-sans text-base font-semibold text-ink-heading">{x.payee}</h3>
+          <h3 className="truncate font-heading text-base font-bold text-ink-heading">{x.payee}</h3>
           <p className="text-[13px] text-neutral-600">
             {categories.get(x.category) ?? x.category} · came {shortDay(x.issuedOn)}
             {x.dueOn ? ` · due ${shortDay(x.dueOn)}` : " · no due day"}
@@ -241,7 +241,7 @@ function BillCard({
           </p>
         </div>
         <div className="flex-none text-right">
-          <p className="num font-sans text-lg font-semibold text-ink-heading">{formatGHS(x.outstanding)}</p>
+          <p className="num font-heading text-lg font-extrabold text-ink-heading">{formatGHS(x.outstanding)}</p>
           <span className={`whitespace-nowrap rounded-full px-2.5 py-[3px] text-[11.5px] font-bold ${s.cls}`}>{s.text}</span>
         </div>
       </div>
@@ -272,8 +272,8 @@ function Suppliers({ debts, businessId, canPay }: { debts: SupplierDebt[]; busin
       {debts.map((d) => (
         <Panel key={d.supplier ?? "none"} className="px-5 py-4">
           <div className="flex items-baseline justify-between gap-3">
-            <h3 className="min-w-0 truncate font-sans text-base font-semibold text-ink-heading">{d.supplier ?? "No supplier named"}</h3>
-            <span className="num flex-none font-sans text-lg font-semibold text-ink-heading">{formatGHS(d.owed)}</span>
+            <h3 className="min-w-0 truncate font-heading text-base font-bold text-ink-heading">{d.supplier ?? "No supplier named"}</h3>
+            <span className="num flex-none font-heading text-lg font-extrabold text-ink-heading">{formatGHS(d.owed)}</span>
           </div>
           <div className="mt-2 overflow-hidden rounded-control border border-neutral-100">
             {d.deliveries.map((x, i) => {

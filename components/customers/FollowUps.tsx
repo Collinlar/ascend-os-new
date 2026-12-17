@@ -347,7 +347,7 @@ export function NewFollowUp({
   }
   return (
     <div className="flex w-full flex-col gap-2.5 rounded-panel border border-line-brand bg-white p-4 sm:max-w-[520px]">
-      <p className="font-sans text-base font-semibold text-ink-heading">New follow-up</p>
+      <p className="font-heading text-base font-bold text-ink-heading">New follow-up</p>
       {!customer && (
         <div className="flex flex-col gap-1">
           <label htmlFor="fu-customer" className="text-[13px] font-semibold text-ink">
@@ -440,7 +440,7 @@ export function SuggestedFollowUps({ items, showCustomer = true }: { items: Sugg
   return (
     <section aria-labelledby="suggested-heading" className="flex flex-col gap-2">
       <div>
-        <h2 id="suggested-heading" className="font-sans text-[15px] font-semibold text-ink-heading">
+        <h2 id="suggested-heading" className="font-heading text-[15px] font-bold text-ink-heading">
           Suggested from your invoices and quotations
         </h2>
         <p className="text-xs text-neutral-600">Nothing is added until you take one. Taking one does not message the customer.</p>

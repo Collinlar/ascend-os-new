@@ -72,7 +72,7 @@ export default async function Sponsorship() {
           </p>
         ) : !outlook.sponsored ? (
           <>
-            <h1 className="mt-6 text-3xl font-medium leading-display text-ink">
+            <h1 className="mt-6 text-3xl font-semibold leading-display text-ink">
               You are paying for your own account.
             </h1>
             <p className="mt-3 max-w-lg text-ink-muted">
@@ -83,7 +83,7 @@ export default async function Sponsorship() {
           </>
         ) : (
           <>
-            <h1 className="mt-6 text-3xl font-medium leading-display text-ink">
+            <h1 className="mt-6 text-3xl font-semibold leading-display text-ink">
               Someone is funding part of your Ascend account.
             </h1>
             <p className="mt-3 max-w-lg text-ink-muted">

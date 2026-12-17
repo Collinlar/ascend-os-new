@@ -124,7 +124,7 @@ export default function ScheduleWeek({
           return (
             <section key={d} aria-label={dayLabel(d)} className={`flex flex-col gap-2 rounded-[20px] border bg-white px-4 py-3 ${isToday ? "border-teal-brand" : "border-line-brand"}`}>
               <div className="flex items-center justify-between gap-2">
-                <h3 className="font-sans text-[15px] font-semibold text-ink-heading">
+                <h3 className="font-heading text-[15px] font-bold text-ink-heading">
                   {dayLabel(d)}
                   {isToday && <span className="ml-2 text-xs font-semibold text-teal-dark">Today</span>}
                 </h3>

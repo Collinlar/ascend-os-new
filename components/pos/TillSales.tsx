@@ -94,7 +94,7 @@ export default function TillSales({ till, onClose }: { till: Till; onClose: () =
                 <span className="num font-semibold">−{formatGHS(open.discountTotal)}</span>
               </div>
             )}
-            <div className="flex justify-between border-t border-neutral-100 px-3 py-2.5 font-sans text-[16px] font-semibold text-ink-heading">
+            <div className="flex justify-between border-t border-neutral-100 px-3 py-2.5 font-heading text-[16px] font-extrabold text-ink-heading">
               <span>Total</span>
               <span className="num">{formatGHS(open.total)}</span>
             </div>
@@ -196,7 +196,7 @@ export default function TillSales({ till, onClose }: { till: Till; onClose: () =
         <span className="text-[13px] text-neutral-600">
           {rows ? `${rows.length} sale${rows.length === 1 ? "" : "s"} today and yesterday` : "Reading this till's sales..."}
         </span>
-        <span className="num font-sans text-[16px] font-semibold text-ink-heading">{formatGHS(total)}</span>
+        <span className="num font-heading text-[16px] font-extrabold text-ink-heading">{formatGHS(total)}</span>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
         {rows?.length === 0 && <p className="px-4 py-10 text-center text-[14px] text-neutral-600">No sales on this till yet today.</p>}

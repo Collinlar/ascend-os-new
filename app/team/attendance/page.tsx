@@ -64,7 +64,7 @@ export default async function Attendance({ searchParams }: { searchParams: { day
         <SubNav label="Team views" items={teamViews(ctx, "/team/attendance")} />
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-col gap-0.5">
-            <h2 className="font-heading text-[20px] font-medium text-ink-heading">{day === today ? `Today, ${label}` : label}</h2>
+            <h2 className="font-heading text-[20px] font-extrabold text-ink-heading">{day === today ? `Today, ${label}` : label}</h2>
             <p className="text-[13px] text-neutral-600">Hours worked and tills run are kept apart. One does not stand in for the other.</p>
           </div>
           <div className="flex items-center gap-1.5">

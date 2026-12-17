@@ -116,7 +116,7 @@ export function AttentionList({ items, all, moreHref, lessHref }: { items: Atten
   return (
     <section aria-labelledby="attention-h" className="mb-6">
       <div className="mb-2 flex items-baseline justify-between gap-3">
-        <h2 id="attention-h" className="font-sans text-[17px] font-semibold text-ink-heading">
+        <h2 id="attention-h" className="font-heading text-[17px] font-bold text-ink-heading">
           Needs your attention
           {sorted.length > 0 && <span className="num ml-2 text-[14px] font-semibold text-neutral-500">{sorted.length}</span>}
         </h2>
@@ -172,7 +172,7 @@ export function IntelligenceEntry({ held }: { held: boolean }) {
     >
       <div className="max-w-xl">
         <p className="text-[11px] font-semibold uppercase tracking-eyebrow text-teal-800">Ascend Intelligence</p>
-        <h2 id="intel-h" className="mt-1 font-heading text-[20px] font-medium leading-[1.2] text-ink-heading">
+        <h2 id="intel-h" className="mt-1 font-heading text-[20px] font-extrabold leading-[1.2] text-ink-heading">
           Make every cedi invested in stock count.
         </h2>
         <p className="mt-1.5 text-[14px] leading-[1.6] text-neutral-700">
@@ -223,7 +223,7 @@ export function Pager({ page, total, href }: { page: number; total: number; href
 export function SectionTitle({ children, aside }: { children: ReactNode; aside?: ReactNode }) {
   return (
     <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-      <h2 className="font-sans text-[17px] font-semibold text-ink-heading">{children}</h2>
+      <h2 className="font-heading text-[17px] font-bold text-ink-heading">{children}</h2>
       {aside}
     </div>
   );

@@ -86,7 +86,7 @@ export default async function StorefrontPage() {
         <div className="flex min-w-0 flex-col gap-4">
           <section className="flex flex-col gap-2 rounded-[20px] border border-line-brand bg-white px-5 py-5">
             <span className="flex flex-wrap items-center gap-2">
-              <h2 className="font-heading text-[20px] font-medium text-ink-heading">Your storefront</h2>
+              <h2 className="font-heading text-[20px] font-extrabold text-ink-heading">Your storefront</h2>
               <StatusPill tone={live ? "ok" : "warn"}>{live ? "Live" : "Not live yet"}</StatusPill>
             </span>
             <p className="text-[13.5px] leading-relaxed text-neutral-700">
@@ -209,7 +209,7 @@ export default async function StorefrontPage() {
 
         <div id="share" className="flex flex-col gap-4 lg:sticky lg:top-[88px]">
           <section className="flex flex-col gap-3 rounded-[20px] border border-line-brand bg-white px-5 py-5">
-            <h2 className="font-sans text-[18px] font-semibold text-ink-heading">Share your business</h2>
+            <h2 className="font-heading text-[18px] font-bold text-ink-heading">Share your business</h2>
             <p className="text-[13px] text-neutral-700">Give customers an easy way to find and order from you. Sharing is always free.</p>
             {url && qr ? (
               <ShareShop url={url} businessName={workspace.businessName} qrSvg={qr} />
@@ -227,7 +227,7 @@ function Section({ id, title, lead, children }: { id: string; title: string; lea
   return (
     <section id={id} className="flex scroll-mt-24 flex-col gap-3 rounded-[20px] border border-line-brand bg-white px-5 py-5">
       <div className="flex flex-col gap-0.5">
-        <h2 className="font-sans text-[17px] font-semibold text-ink-heading">{title}</h2>
+        <h2 className="font-heading text-[17px] font-bold text-ink-heading">{title}</h2>
         <p className="text-[13px] text-neutral-600">{lead}</p>
       </div>
       {children}
@@ -238,7 +238,7 @@ function Section({ id, title, lead, children }: { id: string; title: string; lea
 function Count({ href, n, label, warn }: { href: string; n: number; label: string; warn?: boolean }) {
   return (
     <Link href={href} className="tap flex flex-col gap-0.5 rounded-[14px] border border-neutral-200 px-3.5 py-3 hover:border-teal-brand">
-      <span className={`num font-heading text-[22px] font-medium ${warn ? "text-gold-700" : "text-ink-heading"}`}>{n.toLocaleString("en-GB")}</span>
+      <span className={`num font-heading text-[22px] font-extrabold ${warn ? "text-gold-700" : "text-ink-heading"}`}>{n.toLocaleString("en-GB")}</span>
       <span className="text-[12.5px] text-neutral-700">{label}</span>
     </Link>
   );

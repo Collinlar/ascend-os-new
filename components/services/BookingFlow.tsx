@@ -313,7 +313,7 @@ export default function BookingFlow({
               <path d="M3 4h18v18H3zM16 2v4M8 2v4M3 10h18" />
             </svg>
           </span>
-          <h1 className="font-heading text-[23px] font-medium text-ink-heading">
+          <h1 className="font-heading text-[23px] font-extrabold text-ink-heading">
             {confirmed.requested ? "Request sent" : confirmed.holdUntil && deposit ? "Time held for payment" : isClass ? `You have ${seats} seat${seats === 1 ? "" : "s"}` : "You are booked"}
           </h1>
           <p className="text-[14px] leading-relaxed text-neutral-600">
@@ -437,7 +437,7 @@ export default function BookingFlow({
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={service.photo} alt="" className="max-h-80 w-full rounded-2xl object-cover" />
               )}
-              <h1 className="font-heading text-[24px] font-medium text-ink-heading">{service.name}</h1>
+              <h1 className="font-heading text-[24px] font-extrabold text-ink-heading">{service.name}</h1>
               {about && <details className="text-sm"><summary className="cursor-pointer py-2 font-bold">About {businessName}</summary>{about}</details>}
               <p className="text-[13.5px] text-neutral-600">
                 {quoteFirst ? "Request a quote" : duration(service.durationMinutes)}
@@ -752,7 +752,7 @@ export default function BookingFlow({
               else if (step === "time") setStep("details");
               else book();
             }}
-            className="tap flex h-[50px] w-full items-center justify-center rounded-[14px] bg-teal font-sans text-[15px] font-semibold text-white disabled:opacity-40 lg:ml-auto lg:w-[320px]"
+            className="tap flex h-[50px] w-full items-center justify-center rounded-[14px] bg-teal font-heading text-[15px] font-extrabold text-white disabled:opacity-40 lg:ml-auto lg:w-[320px]"
           >
             {step === "service"
               ? isClass
@@ -981,7 +981,7 @@ function QuoteRequest({ slug, businessName, service }: { slug: string; businessN
   if (sent) {
     return (
       <div className="flex flex-col gap-3 rounded-[16px] bg-success-tint px-4 py-4">
-        <strong className="font-sans text-[18px] text-success-ink font-semibold">Request sent</strong>
+        <strong className="font-heading text-[18px] text-success-ink">Request sent</strong>
         <p className="text-[13.5px] text-ink">{businessName} sends your quotation on WhatsApp. Nothing is paid until you accept it.</p>
         <span>{sent.reference}</span>
         {sent.link ? <a href={sent.link} className="tap flex min-h-[46px] items-center justify-center rounded-[14px] bg-teal font-bold text-white">
@@ -1064,7 +1064,7 @@ function QuoteRequest({ slug, businessName, service }: { slug: string; businessN
             setBusy(false);
           }
         }}
-        className="tap flex h-[50px] items-center justify-center rounded-[14px] bg-teal font-sans text-[15px] font-semibold text-white disabled:opacity-40"
+        className="tap flex h-[50px] items-center justify-center rounded-[14px] bg-teal font-heading text-[15px] font-extrabold text-white disabled:opacity-40"
       >
         {busy ? "Sending your request" : "Ask for a quotation"}
       </button>

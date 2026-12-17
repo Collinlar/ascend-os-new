@@ -74,7 +74,7 @@ export default async function BusinessPage({ params }: { params: { id: string } 
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
         <div className="flex flex-col gap-4">
           <Panel>
-            <h2 className="px-5 pb-2 pt-4 font-sans text-base font-semibold text-ink-heading">Who they are</h2>
+            <h2 className="px-5 pb-2 pt-4 font-heading text-base font-bold text-ink-heading">Who they are</h2>
             {facts.map(([k, v]) => (
               <div key={k} className="flex justify-between gap-4 border-t border-neutral-100 px-5 py-2.5 text-[14px]">
                 <span className="text-neutral-600">{k}</span>
@@ -92,7 +92,7 @@ export default async function BusinessPage({ params }: { params: { id: string } 
           </Panel>
 
           <Panel>
-            <h2 className="px-5 pb-2 pt-4 font-sans text-base font-semibold text-ink-heading">What they run on</h2>
+            <h2 className="px-5 pb-2 pt-4 font-heading text-base font-bold text-ink-heading">What they run on</h2>
             {(ents.data ?? []).length === 0 && <p className="border-t border-neutral-100 px-5 py-3 text-sm text-neutral-600">Nothing switched on.</p>}
             {(ents.data ?? []).map((e, i) => (
               <div key={i} className="flex justify-between gap-4 border-t border-neutral-100 px-5 py-2.5 text-[14px]">
@@ -135,7 +135,7 @@ export default async function BusinessPage({ params }: { params: { id: string } 
           </Panel>
 
           <Panel>
-            <h2 className="px-5 pb-2 pt-4 font-sans text-base font-semibold text-ink-heading">Places</h2>
+            <h2 className="px-5 pb-2 pt-4 font-heading text-base font-bold text-ink-heading">Places</h2>
             {(locations.data ?? []).map((l, i) => (
               <div key={i} className="flex justify-between gap-4 border-t border-neutral-100 px-5 py-2.5 text-[14px]">
                 <span className="text-ink">{l.name as string}</span>
@@ -145,7 +145,7 @@ export default async function BusinessPage({ params }: { params: { id: string } 
           </Panel>
 
           <Panel>
-            <h2 className="px-5 pb-2 pt-4 font-sans text-base font-semibold text-ink-heading">Tills</h2>
+            <h2 className="px-5 pb-2 pt-4 font-heading text-base font-bold text-ink-heading">Tills</h2>
             {(devices.data ?? []).length === 0 && <p className="border-t border-neutral-100 px-5 py-3 text-sm text-neutral-600">No tills set up.</p>}
             {(devices.data ?? []).map((d, i) => (
               <div key={i} className="flex justify-between gap-4 border-t border-neutral-100 px-5 py-2.5 text-[14px]">

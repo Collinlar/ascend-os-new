@@ -76,7 +76,7 @@ export default async function Home() {
   const sec = `${wrap} pt-20 pb-10 md:pt-[120px]`;
   const h2 = "font-heading text-[34px] font-normal leading-[1.1] tracking-heading md:text-site-section";
   const sub = "m-0 text-site-lead text-site-muted";
-  const label = "text-[13px] font-semibold uppercase tracking-eyebrow text-site-label";
+  const label = "text-[13px] font-semibold uppercase tracking-site-label text-site-label";
 
   return (
     <div className="min-h-screen bg-site-bg font-sans text-site-ink">

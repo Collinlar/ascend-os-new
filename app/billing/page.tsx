@@ -76,7 +76,7 @@ export default async function BillingPage() {
     <ModulePage identity={MODULES.billing} tabs={billingTabs("/billing")}>
       <div className="flex max-w-[780px] flex-col gap-4">
         <Card className="!px-0 !py-0 overflow-hidden">
-          <h2 className="px-[18px] pb-3 pt-4 font-sans text-[17px] font-semibold text-ink-heading sm:px-5">Your active services</h2>
+          <h2 className="px-[18px] pb-3 pt-4 font-heading text-[17px] font-bold text-ink-heading sm:px-5">Your active services</h2>
           {ordered.length === 0 ? (
             <div className="flex flex-col gap-3 border-t border-neutral-100 px-[18px] py-5 sm:px-5">
               <p className="text-[14px] font-semibold text-ink">No additional services yet.</p>
@@ -123,7 +123,7 @@ export default async function BillingPage() {
         {ordered.length > 0 && (
           <section className="flex flex-col gap-3 rounded-[20px] border border-line-brand bg-white px-[18px] py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
             <span className="flex flex-col gap-0.5">
-              <span className="font-sans text-[15px] font-semibold text-ink-heading">Need more from Ascend?</span>
+              <span className="font-heading text-[15px] font-bold text-ink-heading">Need more from Ascend?</span>
               <span className="text-[13px] text-neutral-600">Explore ways to grow and improve your business.</span>
             </span>
             <Link href="/explore" className={`${secondaryAction} self-start sm:self-auto`}>

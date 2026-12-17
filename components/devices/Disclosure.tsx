@@ -24,7 +24,7 @@ export default function Disclosure({
   const [open, setOpen] = useState(false);
   return (
     <section id={id} aria-labelledby={`${id}-title`} className="rounded-[18px] border border-line-brand bg-white px-5 py-4">
-      <h2 id={`${id}-title`} className="font-sans text-base font-semibold text-ink-heading">{title}</h2>
+      <h2 id={`${id}-title`} className="font-heading text-base font-bold text-ink-heading">{title}</h2>
       <p className="mt-1 text-[13.5px] text-neutral-700">{summary}</p>
       <button
         type="button"

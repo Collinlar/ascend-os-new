@@ -53,7 +53,7 @@ export default async function DocumentsOverview() {
               <h2 id="start" className="sr-only">
                 Start a document
               </h2>
-              {data.totalDocuments === 0 && <p className="mb-2.5 font-sans text-lg font-semibold text-ink-heading">Create your first quotation or invoice.</p>}
+              {data.totalDocuments === 0 && <p className="mb-2.5 font-heading text-lg font-bold text-ink-heading">Create your first quotation or invoice.</p>}
               <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
                 {STARTS.map((s, i) => (
                   <Link
@@ -65,7 +65,7 @@ export default async function DocumentsOverview() {
                       <Icon name={s.icon} size={18} />
                     </span>
                     <span className="flex min-w-0 flex-col">
-                      <span className="font-sans text-[15px] font-semibold text-ink-heading">{s.title}</span>
+                      <span className="font-heading text-[15px] font-bold text-ink-heading">{s.title}</span>
                       <span className="text-xs leading-snug text-neutral-600">{s.detail}</span>
                     </span>
                   </Link>
@@ -79,7 +79,7 @@ export default async function DocumentsOverview() {
               {access.canSeeFigures && (
                 <section aria-labelledby="figures" className="flex flex-col gap-2">
                   <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-                    <h2 id="figures" className="font-sans text-base font-semibold text-ink-heading">
+                    <h2 id="figures" className="font-heading text-base font-bold text-ink-heading">
                       Invoices
                     </h2>
                     <span className="text-xs text-neutral-600">
@@ -117,7 +117,7 @@ export default async function DocumentsOverview() {
 
               <section aria-labelledby="recent" className="flex flex-col gap-2">
                 <div className="flex items-baseline justify-between gap-3">
-                  <h2 id="recent" className="font-sans text-base font-semibold text-ink-heading">
+                  <h2 id="recent" className="font-heading text-base font-bold text-ink-heading">
                     Recent documents
                   </h2>
                   <Link href="/documents/all" className="tap inline-flex min-h-[44px] items-center text-[13px] font-bold text-teal-700 hover:text-teal-800">
@@ -172,7 +172,7 @@ function Figure({ label, value, sub, bad }: { label: string; value: string; sub:
   return (
     <div className="flex flex-col gap-1 rounded-panel border border-line-brand bg-white px-4 py-3.5">
       <span className="text-[13px] text-neutral-600">{label}</span>
-      <span className={`num font-heading text-[22px] font-medium ${bad ? "text-danger-ink" : "text-ink-heading"}`}>{value}</span>
+      <span className={`num font-heading text-[22px] font-extrabold ${bad ? "text-danger-ink" : "text-ink-heading"}`}>{value}</span>
       <span className={`text-xs leading-snug ${bad ? "text-danger-ink" : "text-neutral-600"}`}>{sub}</span>
     </div>
   );

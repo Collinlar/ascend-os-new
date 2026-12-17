@@ -536,7 +536,7 @@ export default async function Inventory({ searchParams }: { searchParams: Params
                   className="grid grid-cols-[minmax(0,1fr)_84px_96px] items-center gap-3 border-t border-neutral-100 px-5 py-3 hover:bg-neutral-50"
                 >
                   <span className="truncate text-[14px] font-semibold text-ink">{l.name}</span>
-                  <span className="num text-right font-sans text-[16px] font-semibold text-ink-heading">{qty(l.available)}</span>
+                  <span className="num text-right font-heading text-[16px] font-extrabold text-ink-heading">{qty(l.available)}</span>
                   <span className="flex justify-end">
                     <StatusPill line={l} low={l.isLow} />
                   </span>
@@ -714,7 +714,7 @@ export default async function Inventory({ searchParams }: { searchParams: Params
                     </span>
                   </span>
                   <span className="flex flex-none items-center gap-2 lg:hidden">
-                    {l.tracked && <span className="num font-sans text-[18px] font-semibold text-ink-heading">{qty(l.available)}</span>}
+                    {l.tracked && <span className="num font-heading text-[18px] font-extrabold text-ink-heading">{qty(l.available)}</span>}
                     <StatusPill line={l} low={l.isLow} />
                   </span>
                 </span>
@@ -753,7 +753,7 @@ export default async function Inventory({ searchParams }: { searchParams: Params
                     <span className="num hidden text-[13px] text-neutral-700 lg:block lg:text-right">{qty(l.held)}</span>
                   </>
                 )}
-                {l.tracked && <span className="num hidden text-right font-sans text-[16px] font-semibold text-ink-heading lg:block">{qty(l.available)}</span>}
+                {l.tracked && <span className="num hidden text-right font-heading text-[16px] font-extrabold text-ink-heading lg:block">{qty(l.available)}</span>}
                 <span className="hidden justify-end lg:flex">
                   <StatusPill line={l} low={l.isLow} />
                 </span>
@@ -804,7 +804,7 @@ export default async function Inventory({ searchParams }: { searchParams: Params
         <Panel className="mb-4 px-5 py-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
-              <h2 className="font-heading text-[20px] font-medium leading-[1.2] text-ink-heading">{l.name}</h2>
+              <h2 className="font-heading text-[20px] font-extrabold leading-[1.2] text-ink-heading">{l.name}</h2>
               <p className="mt-0.5 text-[12.5px] text-neutral-600">
                 {[l.sku ? `SKU ${l.sku}` : null, l.barcode ? `Barcode ${l.barcode}` : null, l.category, l.tracked ? "Counted" : "Not counted yet"].filter(Boolean).join(" · ")}
               </p>
@@ -902,7 +902,7 @@ export default async function Inventory({ searchParams }: { searchParams: Params
               </span>
               {m.reason && <span className="block text-[12.5px] text-neutral-700">&ldquo;{m.reason}&rdquo;</span>}
             </span>
-            <span className={`num flex-none font-sans text-[16px] font-semibold ${m.quantity < 0 ? "text-ink-heading" : "text-teal-800"}`}>
+            <span className={`num flex-none font-heading text-[16px] font-extrabold ${m.quantity < 0 ? "text-ink-heading" : "text-teal-800"}`}>
               {m.quantity > 0 ? "+" : m.quantity < 0 ? "−" : ""}
               {qty(Math.abs(m.quantity))}
             </span>
@@ -1393,15 +1393,15 @@ export default async function Inventory({ searchParams }: { searchParams: Params
                 {canAdjust && (
                   <div className="mt-3 grid grid-cols-3 gap-3 text-[12.5px] text-neutral-600">
                     <span>
-                      <span className={`num block font-sans text-[17px] font-semibold ${s.owed > 0 ? "text-danger-ink" : "text-ink-heading"}`}>{formatGHS(s.owed)}</span>
+                      <span className={`num block font-heading text-[17px] font-extrabold ${s.owed > 0 ? "text-danger-ink" : "text-ink-heading"}`}>{formatGHS(s.owed)}</span>
                       Owed
                     </span>
                     <span>
-                      <span className="num block font-sans text-[17px] font-semibold text-ink-heading">{formatGHS(s.onOrderValue)}</span>
+                      <span className="num block font-heading text-[17px] font-extrabold text-ink-heading">{formatGHS(s.onOrderValue)}</span>
                       {s.openOrders ? `On ${s.openOrders} open ${s.openOrders === 1 ? "order" : "orders"}` : "On order"}
                     </span>
                     <span>
-                      <span className="num block font-sans text-[17px] font-semibold text-ink-heading">{formatGHS(s.delivered90d)}</span>
+                      <span className="num block font-heading text-[17px] font-extrabold text-ink-heading">{formatGHS(s.delivered90d)}</span>
                       Delivered, 90 days
                     </span>
                   </div>

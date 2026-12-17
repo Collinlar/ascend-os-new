@@ -139,7 +139,7 @@ export default async function ShopHome() {
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex min-w-0 flex-col gap-1">
               <span className="flex flex-wrap items-center gap-2">
-                <h2 className="font-heading text-[24px] font-medium leading-tight tracking-[-0.02em] text-ink-heading">{workspace.businessName}</h2>
+                <h2 className="font-heading text-[24px] font-extrabold leading-tight tracking-[-0.02em] text-ink-heading">{workspace.businessName}</h2>
                 <StatusPill tone="ok">Live</StatusPill>
                 {o.verified && (
                   <StatusPill tone="teal">
@@ -160,7 +160,7 @@ export default async function ShopHome() {
 
         <section aria-labelledby="perf" className="flex flex-col gap-2.5">
           <div className="flex items-baseline justify-between gap-3">
-            <h2 id="perf" className="font-sans text-base font-semibold text-ink-heading">
+            <h2 id="perf" className="font-heading text-base font-bold text-ink-heading">
               Last 30 days
             </h2>
             <span className="text-[12px] text-neutral-600">All places</span>
@@ -172,7 +172,7 @@ export default async function ShopHome() {
             {/* Not a 30-day figure: what is waiting now, however old. */}
             <div className="col-span-2 flex flex-col gap-1 rounded-[18px] border-[1.5px] border-dashed border-gold-rule bg-gold-light px-4 py-3.5 lg:col-span-1 lg:min-w-[200px]">
               <span className="text-[12.5px] font-semibold text-gold-700">Awaiting confirmation now</span>
-              <span className="num font-heading text-[22px] font-medium text-ink-heading">{c ? c.new : "–"}</span>
+              <span className="num font-heading text-[22px] font-extrabold text-ink-heading">{c ? c.new : "–"}</span>
               <span className="text-xs text-neutral-700">{c && c.new > 0 ? `${formatGHS(c.newValue)} requested, any age` : "Nothing waiting for your answer"}</span>
             </div>
           </div>
@@ -210,7 +210,7 @@ export default async function ShopHome() {
           <div className="flex flex-col gap-4">
             {appearance.paused && (
               <section className="flex flex-col gap-1.5 rounded-[20px] border border-gold bg-gold-light px-[18px] py-4">
-                <h2 className="font-sans text-base font-semibold text-gold-dark">Your Shop is paused</h2>
+                <h2 className="font-heading text-base font-bold text-gold-dark">Your Shop is paused</h2>
                 <p className="text-[13.5px] text-gold-dark">Customers can look but cannot order.{appearance.pausedNote ? ` They see: ${appearance.pausedNote}` : ""}</p>
                 <Link href="/shop/settings" className="tap flex min-h-[44px] items-center self-start text-[13.5px] font-bold text-gold-dark underline underline-offset-4">
                   Start taking orders again
@@ -296,7 +296,7 @@ function Activation({ o, url, settingsSaved, businessName }: { o: ShopOverview; 
     <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
       <section className="flex flex-col gap-4 rounded-[20px] border border-line-brand bg-white px-5 py-6 sm:px-7">
         <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-neutral-600">Your online Shop</p>
-        <h2 className="font-heading text-[26px] font-medium leading-[1.15] tracking-[-0.02em] text-ink-heading">
+        <h2 className="font-heading text-[26px] font-extrabold leading-[1.15] tracking-[-0.02em] text-ink-heading">
           {hasProducts ? "Your products are ready. Start selling online." : "Start with what you sell."}
         </h2>
         <p className="max-w-[56ch] text-[14.5px] leading-relaxed text-neutral-700">
@@ -392,7 +392,7 @@ function Figure({ label, value, sub }: { label: string; value: string; sub: stri
   return (
     <div className="flex flex-col gap-1 rounded-[18px] border border-line-brand bg-white px-4 py-3.5">
       <span className="text-[12.5px] font-semibold text-neutral-700">{label}</span>
-      <span className="num font-heading text-[22px] font-medium text-ink-heading">{value}</span>
+      <span className="num font-heading text-[22px] font-extrabold text-ink-heading">{value}</span>
       <span className="text-xs text-neutral-600">{sub}</span>
     </div>
   );
@@ -402,7 +402,7 @@ function Card({ title, aside, children }: { title: string; aside?: ReactNode; ch
   return (
     <section className="flex flex-col gap-2 rounded-[20px] border border-line-brand bg-white px-[18px] py-4">
       <div className="flex items-center justify-between gap-3">
-        <h2 className="font-sans text-base font-semibold text-ink-heading">{title}</h2>
+        <h2 className="font-heading text-base font-bold text-ink-heading">{title}</h2>
         {aside}
       </div>
       {children}

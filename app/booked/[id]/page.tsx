@@ -48,7 +48,7 @@ export default async function Booked({ params }: { params: { id: string } }) {
         {released ? (
           <>
             <p className="text-4xl">⏳</p>
-            <h1 className="mt-4 font-heading text-[26px] font-medium text-ink-heading">
+            <h1 className="mt-4 font-heading text-[26px] font-extrabold text-ink-heading">
               That time was released.
             </h1>
             <p className="mt-3 text-neutral-600">
@@ -59,7 +59,7 @@ export default async function Booked({ params }: { params: { id: string } }) {
         ) : (
           <>
             <p className="text-4xl">{settled ? "✅" : "📅"}</p>
-            <h1 className="mt-4 font-heading text-[26px] font-medium text-ink-heading">
+            <h1 className="mt-4 font-heading text-[26px] font-extrabold text-ink-heading">
               {settled ? "Your booking is secured." : "You are booked."}
             </h1>
             <p className="mt-3 text-neutral-600">

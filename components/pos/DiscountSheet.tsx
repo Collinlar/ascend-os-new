@@ -81,7 +81,7 @@ export default function DiscountSheet({ till, onClose }: { till: Till; onClose: 
                   key={k}
                   onClick={() => pressPin(k)}
                   aria-label={k === "back" ? "Delete the last digit" : k}
-                  className="tap flex h-14 items-center justify-center rounded-control bg-neutral-50 font-heading text-[20px] font-medium text-ink active:bg-teal-50"
+                  className="tap flex h-14 items-center justify-center rounded-control bg-neutral-50 font-heading text-[20px] font-bold text-ink active:bg-teal-50"
                 >
                   {k === "back" ? "←" : k}
                 </button>
@@ -130,7 +130,7 @@ export default function DiscountSheet({ till, onClose }: { till: Till; onClose: 
           )}
           <div className="flex items-baseline justify-between rounded-control bg-neutral-50 px-3.5 py-3">
             <span className="text-[13.5px] text-neutral-600">They pay</span>
-            <span className="num font-heading text-[22px] font-medium text-ink-heading">{formatGHS(cents(subtotal - (valid ? amount : 0)))}</span>
+            <span className="num font-heading text-[22px] font-extrabold text-ink-heading">{formatGHS(cents(subtotal - (valid ? amount : 0)))}</span>
           </div>
           {discount && (
             <button
@@ -146,7 +146,7 @@ export default function DiscountSheet({ till, onClose }: { till: Till; onClose: 
           <button
             disabled={!valid}
             onClick={() => (mayGive && cashier ? apply(cashier) : setAsking(true))}
-            className="tap num flex h-[52px] items-center justify-center rounded-[14px] bg-teal font-sans text-[16px] font-semibold text-white disabled:opacity-40"
+            className="tap num flex h-[52px] items-center justify-center rounded-[14px] bg-teal font-heading text-[16px] font-extrabold text-white disabled:opacity-40"
           >
             {!valid ? "Pick how much to take off" : mayGive ? `Take ${formatGHS(amount)} off` : `Ask a manager to allow ${formatGHS(amount)} off`}
           </button>

@@ -95,7 +95,7 @@ export default function BookingTerms({ businessId, terms, ready }: { businessId:
   return (
     <section className="flex flex-col gap-4 rounded-[20px] border border-line-brand bg-white px-5 py-5">
       <span className="flex flex-col gap-1">
-        <h2 className="font-sans text-base font-semibold text-ink-heading">Booking terms</h2>
+        <h2 className="font-heading text-base font-bold text-ink-heading">Booking terms</h2>
         <p className="text-[13px] leading-relaxed text-neutral-700">
           Customers see these before they book. Each booking keeps the terms it was made under, so changing them here never changes a booking already made.
           {terms.version > 0 ? ` These are version ${terms.version}.` : ""}

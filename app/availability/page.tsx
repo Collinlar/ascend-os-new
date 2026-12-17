@@ -193,7 +193,7 @@ export default async function Availability({ searchParams }: { searchParams: { m
         <div className="mb-6 grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
           <section id="clashes" className={`scroll-mt-24 flex flex-col gap-3 rounded-[20px] border bg-white px-5 py-4 ${data.clashes.length ? "border-gold" : "border-line-brand"}`}>
             <div className="flex items-center justify-between gap-2">
-              <h2 className="font-sans text-base font-semibold text-ink-heading">Bookings to review</h2>
+              <h2 className="font-heading text-base font-bold text-ink-heading">Bookings to review</h2>
               {data.clashes.length > 0 && <StatusPill tone="warn">{String(data.clashes.length)}</StatusPill>}
             </div>
             {data.clashes.length === 0 ? (
@@ -232,7 +232,7 @@ export default async function Availability({ searchParams }: { searchParams: { m
             )}
           </section>
           <section className="flex flex-col gap-3 rounded-[20px] border border-line-brand bg-white px-5 py-4">
-            <h2 className="font-sans text-base font-semibold text-ink-heading">{own ? "Your next bookable days" : `${whose}'s next bookable days`}</h2>
+            <h2 className="font-heading text-base font-bold text-ink-heading">{own ? "Your next bookable days" : `${whose}'s next bookable days`}</h2>
             {data.nextOpen.length === 0 ? (
               <p className="text-sm text-neutral-600">
                 No open days in the next three weeks. Customers cannot book {own ? "you" : whose} until working hours are set below or time is unblocked.

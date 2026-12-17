@@ -223,7 +223,7 @@ export default function OnboardingFlow({ path, resume }: { path: string | null; 
 
         {step === "details" && (
           <>
-            <h1 className="mt-6 text-3xl font-medium leading-display text-ink">
+            <h1 className="mt-6 text-3xl font-semibold leading-display text-ink">
               {copy?.headline ?? "Your business starts here."}
             </h1>
             <p className="mt-3 text-ink-muted">
@@ -304,7 +304,7 @@ export default function OnboardingFlow({ path, resume }: { path: string | null; 
 
         {step === "code" && (
           <>
-            <h1 className="mt-6 text-3xl font-medium leading-display text-ink">
+            <h1 className="mt-6 text-3xl font-semibold leading-display text-ink">
               Check your WhatsApp.
             </h1>
             <p className="mt-3 text-ink-muted">
@@ -351,7 +351,7 @@ export default function OnboardingFlow({ path, resume }: { path: string | null; 
 
         {step === "job" && (
           <>
-            <h1 className="mt-6 text-3xl font-medium leading-display text-ink">
+            <h1 className="mt-6 text-3xl font-semibold leading-display text-ink">
               What would you like to do first?
             </h1>
             <p className="mt-3 text-ink-muted">
@@ -386,7 +386,7 @@ export default function OnboardingFlow({ path, resume }: { path: string | null; 
 
         {step === "creating" && (
           <div className="mt-24 text-center" role="status">
-            <h1 className="text-2xl font-medium text-ink">
+            <h1 className="text-2xl font-semibold text-ink">
               Setting up {businessName}...
             </h1>
             <p className="mt-3 text-ink-muted">

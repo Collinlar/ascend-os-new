@@ -67,7 +67,7 @@ export function ReportPartner({ agentCode, name, signedIn, whatsapp }: { agentCo
         setBusy(false);
       }}
     >
-      <h2 className="font-sans text-[16px] font-semibold text-ink-heading">Report {name}</h2>
+      <h2 className="font-heading text-[16px] font-bold text-ink-heading">Report {name}</h2>
       <fieldset className="flex flex-col gap-1.5">
         <legend className="mb-1 text-[14px] font-semibold text-ink">What happened?</legend>
         {COMPLAINT_KINDS.map((k) => (

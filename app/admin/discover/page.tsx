@@ -129,7 +129,7 @@ export default async function AdminDiscover() {
         }
       />
       <section aria-labelledby="not-delivering" className="mb-8">
-        <h2 id="not-delivering" className="mb-1 text-base font-semibold text-ink font-sans">
+        <h2 id="not-delivering" className="mb-1 text-base font-bold text-ink">
           Campaigns showing to nobody{silent.length ? ` (${silent.length})` : ""}
         </h2>
         <p className="mb-3 text-sm text-neutral-600">
@@ -164,7 +164,7 @@ export default async function AdminDiscover() {
         )}
       </section>
       <section aria-labelledby="campaign-reviews" className="mb-8">
-        <h2 id="campaign-reviews" className="mb-3 text-base font-semibold text-ink font-sans">
+        <h2 id="campaign-reviews" className="mb-3 text-base font-bold text-ink">
           Campaigns waiting for review{reviews.length ? ` (${reviews.length})` : ""}
         </h2>
         <CampaignReview rows={reviews} />

@@ -133,7 +133,7 @@ export default async function AdminOffers() {
       />
       <div className="flex flex-col gap-4">
         <Panel>
-          <h2 className="px-5 pb-2 pt-4 font-sans text-base font-semibold text-ink-heading">
+          <h2 className="px-5 pb-2 pt-4 font-heading text-base font-bold text-ink-heading">
             Paid, not yet running or delivered {q.length > 0 && <span className="text-neutral-500">({q.length})</span>}
           </h2>
           {q.length === 0 ? (
@@ -166,7 +166,7 @@ export default async function AdminOffers() {
         </Panel>
 
         <Panel>
-          <h2 className="px-5 pb-1 pt-4 font-sans text-base font-semibold text-ink-heading">Offer rules, last 30 days</h2>
+          <h2 className="px-5 pb-1 pt-4 font-heading text-base font-bold text-ink-heading">Offer rules, last 30 days</h2>
           <p className="px-5 pb-2 text-[12.5px] text-neutral-600">
             Shown is the number of different businesses an offer reached (a qualified view). Withheld is the same for the holdout, who were eligible but not shown it. Chosen is a tap through to a quote or a campaign. Paid is a quote from the offer that was paid.
             {!canChange && " Only a platform admin can pause or resume an offer."}
@@ -216,7 +216,7 @@ export default async function AdminOffers() {
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <Panel>
             <div className="px-5 py-4">
-              <h2 className="font-sans text-base font-semibold text-ink-heading">Offers experiment (offers_v1)</h2>
+              <h2 className="font-heading text-base font-bold text-ink-heading">Offers experiment (offers_v1)</h2>
               {!exp ? (
                 <p className="mt-2 text-[13px] text-neutral-600">Starts recording after this week&apos;s update (0183).</p>
               ) : (
@@ -256,7 +256,7 @@ export default async function AdminOffers() {
           </Panel>
           <Panel>
             <div className="px-5 py-4">
-              <h2 className="font-sans text-base font-semibold text-ink-heading">Where purchases start, 30 days</h2>
+              <h2 className="font-heading text-base font-bold text-ink-heading">Where purchases start, 30 days</h2>
               {byEntry.size === 0 ? (
                 <p className="mt-2 text-[13px] text-neutral-600">No quotes yet.</p>
               ) : (
@@ -290,7 +290,7 @@ export default async function AdminOffers() {
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
           <Panel>
             <div className="px-5 py-4">
-              <h2 className="font-sans text-base font-semibold text-ink-heading">Workflows</h2>
+              <h2 className="font-heading text-base font-bold text-ink-heading">Workflows</h2>
               <ul className="mt-2 flex flex-col gap-1 text-[13px] text-ink">
                 <li>Invoice reminders: {wfCount("invoice.reminders", "active")} running, {wfCount("invoice.reminders", "paused") + wfCount("invoice.reminders", "stopped")} paused or stopped</li>
                 <li>Booking reminders: {wfCount("booking.reminders", "active")} running, {wfCount("booking.reminders", "draft")} awaiting approval</li>
@@ -301,7 +301,7 @@ export default async function AdminOffers() {
           </Panel>
           <Panel>
             <div className="px-5 py-4">
-              <h2 className="font-sans text-base font-semibold text-ink-heading">Units used, 30 days</h2>
+              <h2 className="font-heading text-base font-bold text-ink-heading">Units used, 30 days</h2>
               <ul className="mt-2 flex flex-col gap-1 text-[13px] text-ink">
                 <li>Smart Setup products: {used.get("smart_setup") ?? 0}</li>
                 <li>WhatsApp messages: {used.get("whatsapp_sends") ?? 0}</li>
@@ -312,7 +312,7 @@ export default async function AdminOffers() {
           </Panel>
           <Panel>
             <div className="px-5 py-4">
-              <h2 className="font-sans text-base font-semibold text-ink-heading">Summaries running</h2>
+              <h2 className="font-heading text-base font-bold text-ink-heading">Summaries running</h2>
               <ul className="mt-2 flex flex-col gap-1 text-[13px] text-ink">
                 <li>Stock Watch: {live.filter((p) => p.product_set_key === "stock_watch").length}</li>
                 <li>Business Pulse: {live.filter((p) => p.product_set_key === "business_pulse").length}</li>

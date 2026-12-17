@@ -117,7 +117,7 @@ export function WinBackDraft({
       </div>
 
       <div className="flex flex-col gap-3 rounded-[16px] border border-line-brand bg-white px-5 py-[18px]">
-        <h3 className="font-sans text-[16px] font-semibold text-ink-heading">What happens when you approve</h3>
+        <h3 className="font-heading text-[16px] font-bold text-ink-heading">What happens when you approve</h3>
         <dl className="flex flex-col gap-2.5 text-[13px]">
           {(
             [

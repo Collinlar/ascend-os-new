@@ -54,7 +54,7 @@ export default async function MyPackagePage({ params }: { params: { id: string }
 
         <header className="flex flex-col gap-1.5">
           <span className="text-[11px] font-bold uppercase tracking-eyebrow text-neutral-500">Your business solution</span>
-          <h2 className="font-heading text-[26px] font-medium leading-[1.15] text-ink-heading sm:text-[30px]">{p.name}</h2>
+          <h2 className="font-heading text-[26px] font-extrabold leading-[1.15] text-ink-heading sm:text-[30px]">{p.name}</h2>
           <span className="flex flex-wrap items-center gap-2">
             <Pill tone={sum.tone}>{sum.chip}</Pill>
             <span className="text-[13.5px] text-neutral-600">{sum.line}</span>
@@ -68,7 +68,7 @@ export default async function MyPackagePage({ params }: { params: { id: string }
 
         {p.waiting.length > 0 && (
           <Card className="!border-gold !bg-gold-light">
-            <h3 className="font-sans text-[16px] font-semibold text-ink-heading">Ascend is waiting for this from you</h3>
+            <h3 className="font-heading text-[16px] font-bold text-ink-heading">Ascend is waiting for this from you</h3>
             <ul className="mt-2 flex flex-col gap-2">
               {p.waiting.map((w, i) => (
                 <li key={i} className="flex flex-col">
@@ -86,7 +86,7 @@ export default async function MyPackagePage({ params }: { params: { id: string }
 
         {p.request?.readyAt && !p.request.deliveredAt && (
           <Card className="!border-gold !bg-gold-light">
-            <h3 className="font-sans text-[16px] font-semibold text-ink-heading">Ascend has finished your setup</h3>
+            <h3 className="font-heading text-[16px] font-bold text-ink-heading">Ascend has finished your setup</h3>
             <p className="mt-1 text-[13.5px] text-ink">Check what was done. When you accept it, the parts that wait for your setup start that day.</p>
             <Link href={`/billing/ask/${p.request.sku}`} className={`${secondaryAction} mt-3`}>
               Check and accept my setup
@@ -96,7 +96,7 @@ export default async function MyPackagePage({ params }: { params: { id: string }
 
         {toPay.map((a) => (
           <div key={a.id} className="flex flex-col gap-2">
-            <h3 className="font-sans text-[17px] font-semibold text-ink-heading">Ascend added to your package</h3>
+            <h3 className="font-heading text-[17px] font-bold text-ink-heading">Ascend added to your package</h3>
             {a.note && <p className="rounded-[14px] bg-teal-light px-4 py-3 text-[13.5px] text-ink">{a.note}</p>}
             <QuoteSheet
               businessId={workspace.businessId}
@@ -144,7 +144,7 @@ export default async function MyPackagePage({ params }: { params: { id: string }
           ))}
 
         <Card className="!px-0 !py-0 overflow-hidden">
-          <h3 className="px-[18px] pb-3 pt-4 font-sans text-[17px] font-semibold text-ink-heading sm:px-5">What is in it</h3>
+          <h3 className="px-[18px] pb-3 pt-4 font-heading text-[17px] font-bold text-ink-heading sm:px-5">What is in it</h3>
           {p.parts.map((x, k) => {
             const use = x.on ? (x.kind === "pass" && x.productSetKey ? USE[x.productSetKey] : x.kind === "pack" && x.capability ? PACK_USE[x.capability] : null) ?? null : null;
             return (
@@ -193,7 +193,7 @@ export default async function MyPackagePage({ params }: { params: { id: string }
 
         {checks.length > 0 && (
           <Card>
-            <h3 className="font-sans text-[16px] font-semibold text-ink-heading">Your setup so far</h3>
+            <h3 className="font-heading text-[16px] font-bold text-ink-heading">Your setup so far</h3>
             <p className="mb-3 mt-1 text-[13px] text-neutral-600">Read from your business as it is now.</p>
             <SetupChecklist items={checks} />
             {p.request && (

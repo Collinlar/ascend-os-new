@@ -184,7 +184,7 @@ export default function ReceiveStock({
       <div className="max-h-[94vh] w-full overflow-y-auto rounded-t-[20px] bg-white px-5 pb-6 pt-5 sm:max-w-lg sm:rounded-[20px]">
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
-            <h2 className="font-sans text-lg font-semibold text-ink-heading">{order ? `Receive ${order.number ?? "this order"}` : "Receive stock"}</h2>
+            <h2 className="font-heading text-lg font-bold text-ink-heading">{order ? `Receive ${order.number ?? "this order"}` : "Receive stock"}</h2>
             <p className="text-[13px] text-neutral-600">
               {order ? `From ${order.supplier}, at ${order.place}. Change any line to what actually came.` : "What came in, and what you paid for it."}
             </p>
@@ -303,7 +303,7 @@ export default function ReceiveStock({
           {anyCost && (
             <p className="flex items-baseline justify-between text-[14px] text-neutral-700">
               <span>Cost of this delivery</span>
-              <span className="num font-sans text-[18px] font-semibold text-ink-heading">{formatGHS(total)}</span>
+              <span className="num font-heading text-[18px] font-extrabold text-ink-heading">{formatGHS(total)}</span>
             </p>
           )}
 

@@ -55,7 +55,7 @@ export default function Basket({
     <div className="mx-auto max-w-[1100px] px-5 pb-40 pt-4 sm:px-11 lg:pb-16">
       <div className="flex items-center gap-3">
         <BackButton onClick={onBack} label="Back to the shop" />
-        <h1 className="text-xl font-medium text-ink">Your basket</h1>
+        <h1 className="text-xl font-extrabold text-ink">Your basket</h1>
       </div>
 
       {lines.length === 0 ? (
@@ -107,7 +107,7 @@ export default function Basket({
 
             {suggestions.length > 0 && (
               <section className="mt-4">
-                <h2 className="text-[15px] font-semibold text-ink font-sans">Goes well with</h2>
+                <h2 className="text-[15px] font-extrabold text-ink">Goes well with</h2>
                 <p className="text-[12.5px] font-medium text-slate-grey">What this shop&rsquo;s customers often buy together</p>
                 <div className="mt-3 grid grid-cols-3 gap-3">
                   {suggestions.map((p) => (

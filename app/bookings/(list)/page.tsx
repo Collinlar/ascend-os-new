@@ -372,7 +372,7 @@ function DateBar({ label, prev, next, today, prevLabel, nextLabel }: { label: st
       <Link href={prev} aria-label={prevLabel} className={`${secondaryAction} px-3`}>
         <Icon name="back" size={16} />
       </Link>
-      <strong className="min-w-0 truncate font-sans text-[17px] text-ink-heading font-semibold">{label}</strong>
+      <strong className="min-w-0 truncate font-heading text-[17px] text-ink-heading">{label}</strong>
       <Link href={next} aria-label={nextLabel} className={`${secondaryAction} px-3`}>
         <Icon name="chev" size={16} />
       </Link>
@@ -389,7 +389,7 @@ function Side({ title, count, more, children }: { title: string; count: number; 
   return (
     <section className="flex flex-col gap-3 rounded-[20px] border border-line-brand bg-white px-[18px] py-4">
       <div className="flex items-center justify-between">
-        <h2 className="font-sans text-base font-semibold text-ink-heading">{title}</h2>
+        <h2 className="font-heading text-base font-bold text-ink-heading">{title}</h2>
         {count > 0 && <StatusPill tone="warn">{String(count)}</StatusPill>}
       </div>
       {children}
@@ -406,7 +406,7 @@ function Fig({ label, value, note, bad }: { label: string; value: string; note?:
   return (
     <span className="flex min-w-0 flex-col gap-0.5">
       <span className="text-xs text-neutral-600">{label}</span>
-      <strong className={`num truncate font-sans text-[18px] ${bad ? "text-danger-ink" : "text-ink-heading"} font-semibold`}>{value}</strong>
+      <strong className={`num truncate font-heading text-[18px] ${bad ? "text-danger-ink" : "text-ink-heading"}`}>{value}</strong>
       {note && <span className="text-[11.5px] text-neutral-600">{note}</span>}
     </span>
   );

@@ -95,7 +95,7 @@ export default function TillStopped({
     <main className="flex min-h-screen items-center justify-center bg-navy px-6 py-10 text-white">
       <div className="w-full max-w-sm text-center">
         <Eyebrow tone="mint">{name}</Eyebrow>
-        <h1 className="mt-3 text-xl font-medium">The owner stopped this till.</h1>
+        <h1 className="mt-3 text-xl font-extrabold">The owner stopped this till.</h1>
         <p className="mt-2 text-sm text-on-dark">
           It cannot sell any more. Sales it made before it was stopped go to the office.
         </p>

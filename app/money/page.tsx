@@ -197,8 +197,8 @@ function MovementPanel({
       </div>
       <div className="mt-3 grid gap-6 sm:grid-cols-2 sm:gap-8">
         <section aria-labelledby="money-in">
-          <h2 id="money-in" className="text-[13.5px] font-semibold text-neutral-600 font-sans">Recorded money in</h2>
-          <p className="num mt-1 font-heading text-[34px] font-medium leading-[1.1] tracking-[-0.01em] text-ink-heading sm:text-[38px]">{formatGHS(f.in.total)}</p>
+          <h2 id="money-in" className="text-[13.5px] font-semibold text-neutral-600">Recorded money in</h2>
+          <p className="num mt-1 font-heading text-[34px] font-extrabold leading-[1.1] tracking-[-0.01em] text-ink-heading sm:text-[38px]">{formatGHS(f.in.total)}</p>
           <p className="mt-1 text-[12.5px] text-neutral-500">Cash and payments, {period.during}</p>
           {canRecord && (
             <Link href="/money/money-in" className="tap -mb-2 inline-flex min-h-[44px] items-center text-[12.5px] font-semibold text-teal-800 hover:underline">
@@ -215,8 +215,8 @@ function MovementPanel({
           )}
         </section>
         <section aria-labelledby="money-out">
-          <h2 id="money-out" className="text-[13.5px] font-semibold text-neutral-600 font-sans">Recorded money out</h2>
-          <p className={`num mt-1 font-heading font-medium leading-[1.1] tracking-[-0.01em] ${outKnown || spent ? "text-[34px] text-ink-heading sm:text-[38px]" : "text-[24px] text-neutral-600 sm:text-[26px]"}`}>{outValue}</p>
+          <h2 id="money-out" className="text-[13.5px] font-semibold text-neutral-600">Recorded money out</h2>
+          <p className={`num mt-1 font-heading font-extrabold leading-[1.1] tracking-[-0.01em] ${outKnown || spent ? "text-[34px] text-ink-heading sm:text-[38px]" : "text-[24px] text-neutral-600 sm:text-[26px]"}`}>{outValue}</p>
           <p className="mt-1 text-[12.5px] text-neutral-500">
             {outKnown ? `Spending you recorded, ${period.during}` : spent ? `No money out recorded ${period.during}` : "Record what you spend to see it here"}
           </p>
@@ -275,7 +275,7 @@ function OwedPanel({ total, rows, overdue }: { total: number | null; rows: OwedR
         <p className="mt-1 text-[13px] text-neutral-600">We could not load this just now.</p>
       ) : (
         <>
-          <p className="num mt-1 font-heading text-[26px] font-medium leading-[1.15] text-ink-heading">{formatGHS(total)}</p>
+          <p className="num mt-1 font-heading text-[26px] font-extrabold leading-[1.15] text-ink-heading">{formatGHS(total)}</p>
           <p className={`mt-0.5 text-[12.5px] ${overdue > 0 ? "font-semibold text-danger-ink" : "text-neutral-500"}`}>
             {rows.length === 0
               ? "Nobody owes you money"
@@ -300,7 +300,7 @@ function BillsPanel({ total, deliveries, debts, bills }: { total: number | null;
         <p className="mt-1 text-[13px] text-neutral-600">We could not load this just now.</p>
       ) : (
         <>
-          <p className="num mt-1 font-heading text-[26px] font-medium leading-[1.15] text-ink-heading">{formatGHS(total)}</p>
+          <p className="num mt-1 font-heading text-[26px] font-extrabold leading-[1.15] text-ink-heading">{formatGHS(total)}</p>
           <p className="mt-0.5 text-[12.5px] text-neutral-500">
             {bills === null
               ? deliveries === 0
@@ -322,7 +322,7 @@ function RecentPanel({ rows, categories, txHref }: { rows: Awaited<ReturnType<ty
   return (
     <section aria-labelledby="recent" className="overflow-hidden rounded-[20px] border border-line-brand bg-white lg:col-span-5">
       <div className="flex items-baseline justify-between px-[18px] pb-2 pt-4">
-        <h2 id="recent" className="font-sans text-base font-semibold text-ink-heading">Recent money activity</h2>
+        <h2 id="recent" className="font-heading text-base font-bold text-ink-heading">Recent money activity</h2>
       </div>
       {rows === null ? (
         <p className="border-t border-neutral-100 px-[18px] py-4 text-sm text-neutral-600">We could not load your recent activity just now.</p>
@@ -363,7 +363,7 @@ function MonthsPanel({ months, placeName }: { months: MonthFlow[] | null; placeN
   return (
     <Panel className="px-5 py-5 lg:col-span-8 sm:px-6">
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="font-sans text-base font-semibold text-ink-heading">Money movement</h2>
+        <h2 className="font-heading text-base font-bold text-ink-heading">Money movement</h2>
         <span className="text-[12.5px] text-neutral-500">Last 6 months{placeName ? `, ${placeName}` : ""}</span>
       </div>
       <MovementChart months={months} />
@@ -385,7 +385,7 @@ function PaymentsPanel({ settlement: s, flows, period, placeChosen }: { settleme
         {s.awaiting > 0 ? (
           <>
             <p className="text-[13.5px] font-semibold text-ink">Payment received. Settlement pending.</p>
-            <p className="num mt-0.5 font-heading text-[22px] font-medium text-ink-heading">{formatGHS(s.awaiting)}</p>
+            <p className="num mt-0.5 font-heading text-[22px] font-extrabold text-ink-heading">{formatGHS(s.awaiting)}</p>
             <p className="text-[12.5px] text-neutral-500">
               {s.awaitingPayments} {s.awaitingPayments === 1 ? "payment" : "payments"} waiting to be paid out to you, as of now. Already counted in money in.
             </p>
@@ -428,7 +428,7 @@ function IntelligencePanel({ offer, months, spent, businessId }: { offer: IntelO
     return (
       <Panel className="px-5 py-4">
         <Eyebrow>Ascend Intelligence</Eyebrow>
-        <p className="mt-1 font-sans text-[17px] font-semibold text-ink-heading">Included in your Intelligence pass.</p>
+        <p className="mt-1 font-heading text-[17px] font-bold text-ink-heading">Included in your Intelligence pass.</p>
         <Link href="/reports/finance" className={`${secondaryAction} mt-3`}>
           View financial insights
         </Link>
@@ -457,11 +457,11 @@ function IntelligencePanel({ offer, months, spent, businessId }: { offer: IntelO
           <DismissSuggestion suggestionKey={INTEL_KEY} businessId={businessId} />
         </span>
       </div>
-      <p className="mt-1 font-sans text-[17px] font-semibold leading-[1.25] text-ink-heading">Understand the money behind your business.</p>
+      <p className="mt-1 font-heading text-[17px] font-bold leading-[1.25] text-ink-heading">Understand the money behind your business.</p>
       <p className="mt-1 text-[13px] leading-[1.55] text-neutral-600">Explore margins, spending patterns and cash-flow insights with Ascend Intelligence. The same pass covers Sales, Inventory, Customers and Reports.</p>
       {offer.price !== null && (
         <p className="mt-2 text-[13px] text-neutral-600">
-          <strong className="num font-sans text-[18px] font-semibold text-ink-heading">{formatGHS(offer.price)}</strong> for 30 days, does not renew
+          <strong className="num font-heading text-[18px] font-extrabold text-ink-heading">{formatGHS(offer.price)}</strong> for 30 days, does not renew
         </p>
       )}
       <div className="mt-3 flex flex-wrap gap-2">

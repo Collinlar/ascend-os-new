@@ -65,13 +65,13 @@ export default async function AdminPartners() {
         {canChange && (
           <Panel>
             <div className="px-5 py-4">
-              <h2 className="mb-3 font-sans text-base font-semibold text-ink-heading">Add a partner</h2>
+              <h2 className="mb-3 font-heading text-base font-bold text-ink-heading">Add a partner</h2>
               <NewPartner />
             </div>
           </Panel>
         )}
         <Panel>
-          <h2 className="px-5 pb-2 pt-4 font-sans text-base font-semibold text-ink-heading">
+          <h2 className="px-5 pb-2 pt-4 font-heading text-base font-bold text-ink-heading">
             Partners {partners.length > 0 && <span className="text-neutral-500">({partners.length})</span>}
           </h2>
           {partners.length === 0 ? (

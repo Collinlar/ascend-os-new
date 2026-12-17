@@ -138,7 +138,7 @@ export default function RecordExpense({
   if (done) {
     return (
       <section className="rounded-panel border border-line-brand bg-white px-5 py-6" aria-live="polite">
-        <h2 className="font-heading text-[22px] font-medium text-ink-heading">Expense recorded.</h2>
+        <h2 className="font-heading text-[22px] font-extrabold text-ink-heading">Expense recorded.</h2>
         <p className="mt-1 text-[14px] text-neutral-600">
           {done.needsApproval
             ? `${formatGHS(value)} for ${labelOf.get(category ?? "") ?? "your expense"} is waiting for approval in Office. It counts as money out once it is approved.`
@@ -166,7 +166,7 @@ export default function RecordExpense({
 
   return (
     <section className="rounded-panel border border-line-brand bg-white px-5 py-5 sm:px-6">
-      <h2 className="font-heading text-[22px] font-medium text-ink-heading">Record expense</h2>
+      <h2 className="font-heading text-[22px] font-extrabold text-ink-heading">Record expense</h2>
       <p className="mt-0.5 text-[14px] text-neutral-600">Keep track of money you spend on your business.</p>
 
       <div className="mt-5 flex flex-col gap-5">
@@ -178,7 +178,7 @@ export default function RecordExpense({
             value={amount}
             onChange={(e) => edit(setAmount)(e.target.value.replace(/[^\d.]/g, ""))}
             placeholder="How much did you pay?"
-            className={`${input} num font-heading text-[20px] font-medium`}
+            className={`${input} num font-heading text-[20px] font-bold`}
             aria-invalid={amount !== "" && !amountOk}
           />
         </label>
@@ -266,7 +266,7 @@ export default function RecordExpense({
           <div className="rounded-control bg-teal-50 px-4 py-3.5">
             <p className="text-[12px] font-semibold uppercase tracking-[0.12em] text-teal-800">Check before you record</p>
             <p className="mt-1 text-[15px] text-ink">
-              <strong className="num font-heading text-[20px] font-medium">{formatGHS(value)}</strong> for {labelOf.get(category ?? "")}, paid by{" "}
+              <strong className="num font-heading text-[20px] font-extrabold">{formatGHS(value)}</strong> for {labelOf.get(category ?? "")}, paid by{" "}
               {PAID_BY[method ?? "other"]} on {new Date(`${paidOn}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })}
               {places.length > 1 ? (place ? `, for ${placeName}` : ", for the whole business") : ""}
               {payee.trim() ? `, to ${payee.trim()}` : ""}.

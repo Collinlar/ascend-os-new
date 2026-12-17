@@ -432,7 +432,7 @@ function Section({ title, summary, warn, open, children }: { title: string; summ
     <details open={open} className="group rounded-panel border border-line-brand bg-white">
       <summary className="tap flex min-h-[56px] cursor-pointer list-none items-center gap-3 px-4 py-3 sm:px-[18px] [&::-webkit-details-marker]:hidden">
         <span className="flex min-w-0 flex-1 flex-col">
-          <span className="flex items-center gap-2 font-sans text-[16px] font-semibold text-ink-heading">
+          <span className="flex items-center gap-2 font-heading text-[16px] font-bold text-ink-heading">
             {title}
             {warn && <span aria-label="needs attention" className="h-2 w-2 rounded-full bg-gold" />}
           </span>
@@ -447,7 +447,7 @@ function Section({ title, summary, warn, open, children }: { title: string; summ
   );
 }
 function H2({ children }: { children: React.ReactNode }) {
-  return <h2 className="font-sans text-[16px] font-semibold text-ink-heading">{children}</h2>;
+  return <h2 className="font-heading text-[16px] font-bold text-ink-heading">{children}</h2>;
 }
 function Label({ children }: { children: React.ReactNode }) {
   return <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-neutral-600">{children}</span>;

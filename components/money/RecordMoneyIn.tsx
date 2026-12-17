@@ -119,7 +119,7 @@ export default function RecordMoneyIn({
   if (done) {
     return (
       <section className="rounded-panel border border-line-brand bg-white px-5 py-6" aria-live="polite">
-        <h2 className="font-heading text-[22px] font-medium text-ink-heading">Money in recorded.</h2>
+        <h2 className="font-heading text-[22px] font-extrabold text-ink-heading">Money in recorded.</h2>
         <p className="mt-1 text-[14px] text-neutral-600">
           {formatGHS(value)}, {(labelOf.get(category ?? "") ?? "money in").toLowerCase()}, is in your money in. It is not counted as a sale. Totals can take a moment to update.
         </p>
@@ -143,7 +143,7 @@ export default function RecordMoneyIn({
 
   return (
     <section className="rounded-panel border border-line-brand bg-white px-5 py-5 sm:px-6">
-      <h2 className="font-heading text-[22px] font-medium text-ink-heading">Record money in</h2>
+      <h2 className="font-heading text-[22px] font-extrabold text-ink-heading">Record money in</h2>
       <p className="mt-0.5 text-[14px] text-neutral-600">For money that came into the business and is not a sale. Sales are recorded at the till, in the shop or on an invoice.</p>
 
       <div className="mt-5 flex flex-col gap-5">
@@ -155,7 +155,7 @@ export default function RecordMoneyIn({
             value={amount}
             onChange={(e) => edit(setAmount)(e.target.value.replace(/[^\d.]/g, ""))}
             placeholder="How much came in?"
-            className={`${input} num font-heading text-[20px] font-medium`}
+            className={`${input} num font-heading text-[20px] font-bold`}
             aria-invalid={amount !== "" && !amountOk}
           />
         </label>
@@ -234,7 +234,7 @@ export default function RecordMoneyIn({
           <div className="rounded-control bg-teal-50 px-4 py-3.5">
             <p className="text-[12px] font-semibold uppercase tracking-[0.12em] text-teal-800">Check before you record</p>
             <p className="mt-1 text-[15px] text-ink">
-              <strong className="num font-heading text-[20px] font-medium">{formatGHS(value)}</strong>, {(labelOf.get(category ?? "") ?? "").toLowerCase()}, came in by{" "}
+              <strong className="num font-heading text-[20px] font-extrabold">{formatGHS(value)}</strong>, {(labelOf.get(category ?? "") ?? "").toLowerCase()}, came in by{" "}
               {METHOD_WORDS[method ?? "other"]} on {longDay(day)}
               {places.length > 1 ? `, for ${placeName}` : ""}
               {from.trim() ? `, from ${from.trim()}` : ""}.

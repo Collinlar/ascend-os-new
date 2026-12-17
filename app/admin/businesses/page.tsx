@@ -78,7 +78,7 @@ export default async function Businesses({ searchParams }: { searchParams: { sta
                 }`}
               >
                 <span className="text-xs text-neutral-600">{s.label}</span>
-                <span className="num font-heading text-[21px] font-medium text-ink-heading">{(counts.get(s.key) ?? 0).toLocaleString("en-GH")}</span>
+                <span className="num font-heading text-[21px] font-extrabold text-ink-heading">{(counts.get(s.key) ?? 0).toLocaleString("en-GH")}</span>
               </Link>
             ))}
           </div>

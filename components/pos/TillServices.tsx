@@ -60,7 +60,7 @@ export default function TillServices({ businessId, choice: savedChoice, shows: s
 
   return (
     <section aria-labelledby="till-services">
-      <h2 id="till-services" className="text-2xl font-medium tracking-[-0.025em] text-ink">
+      <h2 id="till-services" className="text-2xl font-extrabold tracking-[-0.025em] text-ink">
         What your tills show
       </h2>
       <p className="mt-1 max-w-2xl text-sm font-medium text-slate-grey">

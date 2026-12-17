@@ -180,7 +180,7 @@ export default function OrderHelp({
         </div>
       ) : (
         <section aria-labelledby="order-help" className="rounded-panel border border-line bg-white p-4">
-          <h2 id="order-help" className="text-[15px] font-semibold text-ink font-sans">What happened?</h2>
+          <h2 id="order-help" className="text-[15px] font-extrabold text-ink">What happened?</h2>
           <div className="mt-3 flex flex-col gap-2" role="radiogroup" aria-label="What happened">
             {ORDER_ISSUES.map((i) => (
               <button

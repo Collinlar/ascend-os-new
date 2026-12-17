@@ -54,13 +54,10 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Type style (Landing Page v4, December 2026). Headlines in Outfit at a
-   light weight, tracked -0.02em, so size carries the hierarchy rather than
-   weight: 400 on the website, 500 for a screen title or a large figure in
-   the app, never 700 or 800. Body and interface in Inter: 400 for text,
-   500 for buttons, links and emphasis. A small heading inside a dense app
-   screen is interface, so it is Inter 600 (font-sans font-semibold).
-   The display sizes are headings too, wherever they appear. */
+/* Headlines in Outfit, set tight and balanced; body copy in Inter, set for
+   reading. The display sizes are headings too, wherever they appear. The
+   website (app/page.tsx) sets its own lighter Outfit 400 headings from the
+   Landing Page v4 type style; the app keeps these. */
 h1,
 h2,
 h3,
@@ -70,7 +67,7 @@ h4,
 .text-title {
   font-family: var(--font-heading);
   text-wrap: balance;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.015em;
 }
 /* No colour here on purpose: a heading inherits from the section it sits
    in, so white on a navy band stays white. */
@@ -90,14 +87,14 @@ p {
   font-family: var(--font-plex-mono), ui-monospace, monospace;
 }
 
-/* The label or eyebrow: Inter 600, 13px, uppercase, 0.14em, dark teal.
-   Used above headlines to say which part of Ascend you are in. */
+/* The eyebrow: small, spaced, uppercase. Used above headlines to say which
+   part of the platform you are in. */
 .eyebrow {
   font-family: var(--font-body);
-  font-size: 13px;
-  letter-spacing: 0.14em;
+  font-size: 11px;
+  letter-spacing: 0.18em;
   text-transform: uppercase;
-  color: var(--site-label);
+  color: var(--teal-dark);
   font-weight: 600;
 }
 

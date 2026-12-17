@@ -184,7 +184,7 @@ export default function NavBar({
         <div className="flex items-center gap-2.5 rounded-[14px] bg-neutral-50 p-2.5">
           <span
             aria-hidden
-            className="flex h-[38px] w-[38px] flex-none items-center justify-center rounded-[11px] bg-teal font-sans text-sm font-semibold text-white"
+            className="flex h-[38px] w-[38px] flex-none items-center justify-center rounded-[11px] bg-teal font-heading text-sm font-extrabold text-white"
           >
             {initials(businessName)}
           </span>
@@ -276,7 +276,7 @@ export default function NavBar({
         <div className="flex items-center gap-3 px-4 py-2.5 sm:px-5">
           <span
             aria-hidden
-            className="flex h-9 w-9 flex-none items-center justify-center rounded-[11px] bg-teal font-sans text-[13px] font-semibold text-white"
+            className="flex h-9 w-9 flex-none items-center justify-center rounded-[11px] bg-teal font-heading text-[13px] font-extrabold text-white"
           >
             {initials(businessName)}
           </span>
@@ -357,7 +357,7 @@ export default function NavBar({
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between pb-2">
-              <p className="font-sans text-lg font-semibold text-ink">Everything else</p>
+              <p className="font-heading text-lg font-bold text-ink">Everything else</p>
               <button
                 onClick={() => setMoreOpen(false)}
                 className="tap px-2 text-sm font-semibold text-neutral-600"

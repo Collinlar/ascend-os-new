@@ -115,13 +115,13 @@ export default async function AdvancedReportPage({ params, searchParams }: { par
         <div className="flex min-w-0 flex-col gap-4">
           <section className={card}>
             <span className="text-[11px] font-bold uppercase tracking-eyebrow text-neutral-500">{def.name}</span>
-            <h2 className="font-heading text-[22px] font-medium leading-tight text-ink-heading">{def.question}</h2>
+            <h2 className="font-heading text-[22px] font-bold leading-tight text-ink-heading">{def.question}</h2>
             <p className="text-[14px] leading-relaxed text-neutral-700">{def.detail}</p>
           </section>
 
           {!def.released ? (
             <section className={card}>
-              <h3 className="font-sans text-[16px] font-semibold text-ink-heading">Coming in the next update</h3>
+              <h3 className="font-heading text-[16px] font-bold text-ink-heading">Coming in the next update</h3>
               <p className="text-[13.5px] text-neutral-700">This report is not built yet, so there is nothing to buy. Basic reports stay free and are ready now.</p>
             </section>
           ) : coverage === null ? (
@@ -130,7 +130,7 @@ export default async function AdvancedReportPage({ params, searchParams }: { par
             <>
               <section className={card} aria-labelledby="found">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 id="found" className="font-sans text-[16px] font-semibold text-ink-heading">What we found in your records</h3>
+                  <h3 id="found" className="font-heading text-[16px] font-bold text-ink-heading">What we found in your records</h3>
                   <span className="rounded-full bg-teal-50 px-2.5 py-0.5 text-[12px] font-bold text-teal-800">Real, free to see</span>
                 </div>
                 <p className="text-[14px] leading-relaxed text-ink">
@@ -160,7 +160,7 @@ export default async function AdvancedReportPage({ params, searchParams }: { par
 
               <section className={card} aria-labelledby="looks">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 id="looks" className="font-sans text-[16px] font-semibold text-ink-heading">What a report looks like</h3>
+                  <h3 id="looks" className="font-heading text-[16px] font-bold text-ink-heading">What a report looks like</h3>
                   <span className="rounded-full bg-neutral-100 px-2.5 py-0.5 text-[12px] font-bold text-neutral-700">Illustrative layout</span>
                 </div>
                 <p className="text-[13px] text-neutral-600">No figures are shown until you have the report. We never show made-up losses to sell one.</p>
@@ -184,7 +184,7 @@ export default async function AdvancedReportPage({ params, searchParams }: { par
               </section>
 
               <section className={card} aria-labelledby="scope">
-                <h3 id="scope" className="font-sans text-[16px] font-semibold text-ink-heading">Scope</h3>
+                <h3 id="scope" className="font-heading text-[16px] font-bold text-ink-heading">Scope</h3>
                 <div className="flex flex-col gap-1 text-[13.5px]">
                   <span className="flex justify-between gap-3"><span className="text-neutral-600">Location</span><span className="font-semibold text-ink">{placeName}</span></span>
                   <span className="flex justify-between gap-3"><span className="text-neutral-600">Period</span><span className="font-semibold text-ink">Last 90 days, {dayLabel(coverage.from)} to {dayLabel(coverage.to)}</span></span>
@@ -205,7 +205,7 @@ export default async function AdvancedReportPage({ params, searchParams }: { par
 
           {!def.released || coverage === null ? null : todays ? (
             <section className={card}>
-              <h3 className="font-sans text-[16px] font-semibold text-ink-heading">You made this report today</h3>
+              <h3 className="font-heading text-[16px] font-bold text-ink-heading">You made this report today</h3>
               <p className="text-[13.5px] text-neutral-700">The same place and period opens again at no charge.</p>
               <Link href={`/reports/advanced/view/${todays.id}`} className="tap inline-flex min-h-[48px] items-center justify-center rounded-control bg-teal-700 px-5 text-[14.5px] font-bold text-white hover:bg-teal-800">
                 Open today&apos;s report
@@ -213,7 +213,7 @@ export default async function AdvancedReportPage({ params, searchParams }: { par
             </section>
           ) : status.kind !== "ready" ? (
             <section className={card}>
-              <h3 className="font-sans text-[16px] font-semibold text-ink-heading">{status.label}</h3>
+              <h3 className="font-heading text-[16px] font-bold text-ink-heading">{status.label}</h3>
               <p className="text-[13.5px] text-neutral-700">
                 {status.kind === "needs"
                   ? "This report needs a little more in your records first. Adding it is free, and nothing is sold until the report can say something true."
@@ -227,7 +227,7 @@ export default async function AdvancedReportPage({ params, searchParams }: { par
             </section>
           ) : has ? (
             <section className={card}>
-              <h3 className="font-sans text-[16px] font-semibold text-ink-heading">{has === "pass" ? `In your ${access.pass?.name}` : "Your report is paid"}</h3>
+              <h3 className="font-heading text-[16px] font-bold text-ink-heading">{has === "pass" ? `In your ${access.pass?.name}` : "Your report is paid"}</h3>
               <p className="text-[13.5px] text-neutral-700">
                 {has === "pass"
                   ? "Make it as often as you need while the pass runs. Nothing more is charged."
@@ -239,7 +239,7 @@ export default async function AdvancedReportPage({ params, searchParams }: { par
             </section>
           ) : waiting ? (
             <section className={card}>
-              <h3 className="font-sans text-[16px] font-semibold text-ink-heading">Waiting for your payment</h3>
+              <h3 className="font-heading text-[16px] font-bold text-ink-heading">Waiting for your payment</h3>
               {online && waiting.onlineStatus !== "needs_a_person" && (
                 <PayOnline businessId={workspace.businessId} orderId={waiting.id} returnPath={returnPath} label={`Pay ${ghs(waiting.amount)} by MoMo or card`} />
               )}
@@ -255,7 +255,7 @@ export default async function AdvancedReportPage({ params, searchParams }: { par
             </section>
           ) : !canBuy ? (
             <section className={card}>
-              <h3 className="font-sans text-[16px] font-semibold text-ink-heading">Ask the owner to get it</h3>
+              <h3 className="font-heading text-[16px] font-bold text-ink-heading">Ask the owner to get it</h3>
               <p className="text-[13.5px] text-neutral-700">Only someone who manages this business&apos;s settings can buy for it. Once it is paid, you can make the report here.</p>
             </section>
           ) : quote ? (
@@ -296,7 +296,7 @@ export default async function AdvancedReportPage({ params, searchParams }: { par
             </>
           ) : (
             <section className={card}>
-              <h3 className="font-sans text-[16px] font-semibold text-ink-heading">Buying switches on after this week&apos;s update</h3>
+              <h3 className="font-heading text-[16px] font-bold text-ink-heading">Buying switches on after this week&apos;s update</h3>
               <p className="text-[13.5px] text-neutral-700">Basic reports stay free and are ready now.</p>
             </section>
           )}

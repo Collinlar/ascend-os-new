@@ -144,7 +144,7 @@ export default function ImportProducts({
     <div className="flex flex-col gap-4">
       {saved && (
         <section className="rounded-[20px] border border-success-ink/30 bg-success-tint px-[18px] py-4">
-          <h2 className="font-sans text-[17px] font-semibold text-success-ink">
+          <h2 className="font-heading text-[17px] font-bold text-success-ink">
             {saved.existing
               ? "This file was already brought in"
               : [
@@ -168,7 +168,7 @@ export default function ImportProducts({
       )}
 
       <section className="rounded-[20px] border border-line-brand bg-white px-[18px] py-4 sm:px-5">
-        <h2 className="font-sans text-base font-semibold text-ink-heading">1. Choose your file</h2>
+        <h2 className="font-heading text-base font-bold text-ink-heading">1. Choose your file</h2>
         <p className="mt-1 text-[13.5px] text-neutral-700">
           A CSV or Excel (.xlsx) file with a header row. Up to {MAX_ROWS.toLocaleString("en-GB")} products in one file.
         </p>
@@ -190,7 +190,7 @@ export default function ImportProducts({
 
       {grid && (
         <section className="rounded-[20px] border border-line-brand bg-white px-[18px] py-4 sm:px-5">
-          <h2 className="font-sans text-base font-semibold text-ink-heading">2. Match your columns</h2>
+          <h2 className="font-heading text-base font-bold text-ink-heading">2. Match your columns</h2>
           <p className="mt-1 text-[13.5px] text-neutral-700">
             We guessed from your header row. Change any that are wrong. {(grid.length - 1).toLocaleString("en-GB")} rows found.
           </p>
@@ -237,23 +237,23 @@ export default function ImportProducts({
 
       {check && (
         <section className="rounded-[20px] border border-line-brand bg-white px-[18px] py-4 sm:px-5">
-          <h2 className="font-sans text-base font-semibold text-ink-heading">3. What we found</h2>
+          <h2 className="font-heading text-base font-bold text-ink-heading">3. What we found</h2>
           <dl className="mt-3 grid grid-cols-2 gap-2 text-center sm:grid-cols-4">
             <div className="rounded-[14px] bg-teal-50 px-2 py-3">
               <dt className="text-[12px] font-bold text-teal-800">New</dt>
-              <dd className="num font-heading text-[24px] font-medium text-ink-heading">{check.counts.new.toLocaleString("en-GB")}</dd>
+              <dd className="num font-heading text-[24px] font-extrabold text-ink-heading">{check.counts.new.toLocaleString("en-GB")}</dd>
             </div>
             <div className="rounded-[14px] bg-info-light px-2 py-3">
               <dt className="text-[12px] font-bold text-info-ink">Changes</dt>
-              <dd className="num font-heading text-[24px] font-medium text-ink-heading">{(check.counts.update ?? 0).toLocaleString("en-GB")}</dd>
+              <dd className="num font-heading text-[24px] font-extrabold text-ink-heading">{(check.counts.update ?? 0).toLocaleString("en-GB")}</dd>
             </div>
             <div className="rounded-[14px] bg-neutral-100 px-2 py-3">
               <dt className="text-[12px] font-bold text-neutral-700">Already here</dt>
-              <dd className="num font-heading text-[24px] font-medium text-ink-heading">{check.counts.skip.toLocaleString("en-GB")}</dd>
+              <dd className="num font-heading text-[24px] font-extrabold text-ink-heading">{check.counts.skip.toLocaleString("en-GB")}</dd>
             </div>
             <div className="rounded-[14px] bg-danger-tint px-2 py-3">
               <dt className="text-[12px] font-bold text-danger-ink">Problems</dt>
-              <dd className="num font-heading text-[24px] font-medium text-ink-heading">{check.counts.problem.toLocaleString("en-GB")}</dd>
+              <dd className="num font-heading text-[24px] font-extrabold text-ink-heading">{check.counts.problem.toLocaleString("en-GB")}</dd>
             </div>
           </dl>
           <p className="mt-3 text-[12.5px] text-neutral-600">
@@ -352,7 +352,7 @@ function PastImports({ businessId, past }: { businessId: string; past: PastImpor
   const [error, setError] = useState<{ id: string; text: string } | null>(null);
   return (
     <section className="rounded-[20px] border border-line-brand bg-white px-[18px] py-4 sm:px-5">
-      <h2 className="font-sans text-base font-semibold text-ink-heading">Your imports</h2>
+      <h2 className="font-heading text-base font-bold text-ink-heading">Your imports</h2>
       <ul className="mt-2 flex flex-col">
         {past.map((p) => (
           <li key={p.id} className="flex flex-col gap-2 border-t border-neutral-100 py-3 first:border-t-0">

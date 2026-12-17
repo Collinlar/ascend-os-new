@@ -70,7 +70,7 @@ export default async function NewDocumentPage({
     return (
       <DocumentsFrame tab="overview" canCreate={false} canSettings={access.canSettings} title="New document">
         <div className="flex max-w-[860px] flex-col gap-4">
-          <h2 className="font-sans text-lg font-semibold text-ink-heading">What are you making?</h2>
+          <h2 className="font-heading text-lg font-bold text-ink-heading">What are you making?</h2>
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
             {FIRST.map((t) => (
               <Link key={t.type} href={keep(t.type)} className="tap flex min-h-[72px] items-center gap-3 rounded-panel border border-line-brand bg-white px-4 py-3 hover:border-teal-brand">
@@ -78,7 +78,7 @@ export default async function NewDocumentPage({
                   <Icon name={t.icon} size={19} />
                 </span>
                 <span className="flex min-w-0 flex-col">
-                  <span className="font-sans text-[16px] font-semibold text-ink-heading">{t.title}</span>
+                  <span className="font-heading text-[16px] font-bold text-ink-heading">{t.title}</span>
                   <span className="text-[13px] text-neutral-600">{t.detail}</span>
                 </span>
               </Link>

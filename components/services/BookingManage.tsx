@@ -102,7 +102,7 @@ export default function BookingManage({ view: v }: { view: ManageView }) {
   return (
     <div className="mx-auto flex max-w-md flex-col gap-3.5 px-5 pb-16 pt-6">
       <span className="text-[11px] font-bold uppercase tracking-eyebrow text-teal-700">{kicker}</span>
-      <h1 className="font-heading text-[24px] font-medium leading-tight text-ink-heading">
+      <h1 className="font-heading text-[24px] font-extrabold leading-tight text-ink-heading">
         {v.start ? `${longDay(v.start)}, ${clock(v.start)}` : v.request?.date ? new Date(`${v.request.date}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }) : v.serviceName}
       </h1>
       <p className="text-[14px] text-neutral-600">

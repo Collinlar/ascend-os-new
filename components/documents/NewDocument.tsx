@@ -323,7 +323,7 @@ export default function NewDocument({
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-panel border border-line-brand bg-white px-4 py-3">
         <span className="flex min-w-0 flex-col">
           <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-neutral-600">{type === "receipt" ? "Receipts" : `New ${kind.label.toLowerCase()} · draft`}</span>
-          <span className="truncate font-sans text-[18px] font-semibold text-ink-heading">
+          <span className="truncate font-heading text-[18px] font-bold text-ink-heading">
             {type === "receipt" ? "Made from recorded payments" : start ? `From ${start.option.label}` : party?.name ? `For ${party.name}` : `Your ${kind.label.toLowerCase()}`}
           </span>
         </span>
@@ -632,7 +632,7 @@ export default function NewDocument({
                 </span>
                 {kind.prices ? (
                   <span className="flex flex-col items-end">
-                    <strong className="num font-heading text-[20px] font-medium text-ink-heading">GHS {amount(total)}</strong>
+                    <strong className="num font-heading text-[20px] font-extrabold text-ink-heading">GHS {amount(total)}</strong>
                     {unpricedCount > 0 && (
                       <span className="text-xs font-semibold text-gold-700">
                         {isPO ? `Plus ${unpricedCount} line${unpricedCount === 1 ? "" : "s"} with the price to be confirmed` : `${unpricedCount} line${unpricedCount === 1 ? "" : "s"} still need a price`}
@@ -640,7 +640,7 @@ export default function NewDocument({
                     )}
                   </span>
                 ) : (
-                  <strong className="num font-heading text-[20px] font-medium text-ink-heading">
+                  <strong className="num font-heading text-[20px] font-extrabold text-ink-heading">
                     {lines.reduce((s, l) => s + l.quantity, 0)} items
                   </strong>
                 )}
@@ -871,7 +871,7 @@ function Card({ children }: { children: React.ReactNode }) {
   return <section className="flex flex-col gap-3 rounded-panel border border-line-brand bg-white p-4 sm:p-[18px]">{children}</section>;
 }
 function H2({ children }: { children: React.ReactNode }) {
-  return <h2 className="font-sans text-[16px] font-semibold text-ink-heading">{children}</h2>;
+  return <h2 className="font-heading text-[16px] font-bold text-ink-heading">{children}</h2>;
 }
 function Label({ children }: { children: React.ReactNode }) {
   return <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-neutral-600">{children}</span>;

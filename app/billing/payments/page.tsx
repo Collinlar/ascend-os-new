@@ -92,7 +92,7 @@ export default async function BalanceAndPaymentsPage({ searchParams }: { searchP
         {/* ------------------------------------------------ Ascend Balance */}
         <section aria-labelledby="balance-h" className="rounded-[20px] border border-teal-200 bg-teal-50 px-[18px] py-5 sm:px-6">
           <div className="flex items-start justify-between gap-3">
-            <h2 id="balance-h" className="text-[11px] font-semibold uppercase tracking-[0.18em] text-teal-800 font-sans">
+            <h2 id="balance-h" className="text-[11px] font-bold uppercase tracking-[0.18em] text-teal-800">
               Ascend Balance
             </h2>
             {balance.ok && (
@@ -106,7 +106,7 @@ export default async function BalanceAndPaymentsPage({ searchParams }: { searchP
               <div className="-mt-1 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
                 <div>
                   <p className="text-[13.5px] font-semibold text-teal-800">{balance.sponsored > 0 ? "Your available funds" : "Available to spend"}</p>
-                  <p className="num font-heading text-[40px] font-medium leading-[1.1] text-ink-heading sm:text-[46px]">{ghsExact(balance.ownAvailable)}</p>
+                  <p className="num font-heading text-[40px] font-extrabold leading-[1.1] text-ink-heading sm:text-[46px]">{ghsExact(balance.ownAvailable)}</p>
                 </div>
                 <dl className="flex flex-wrap gap-x-8 gap-y-2 text-[13.5px]">
                   <div>
@@ -201,7 +201,7 @@ export default async function BalanceAndPaymentsPage({ searchParams }: { searchP
             </>
           ) : (
             <div className="mt-2 flex flex-col items-start gap-1">
-              <p className="font-sans text-[18px] font-semibold text-ink-heading">We couldn&apos;t load your latest balance.</p>
+              <p className="font-heading text-[18px] font-bold text-ink-heading">We couldn&apos;t load your latest balance.</p>
               <p className="text-[13.5px] text-neutral-700">Your money is safe. Nothing can be paid from the Balance until it loads.</p>
               <Link href={qs(keep, {})} className="tap inline-flex min-h-[44px] items-center font-bold text-teal-800 underline-offset-2 hover:underline">
                 Try loading it again
@@ -220,11 +220,11 @@ export default async function BalanceAndPaymentsPage({ searchParams }: { searchP
               <dl className="grid grid-cols-2 gap-x-6 gap-y-1 sm:gap-x-12">
                 <div>
                   <dt className="text-[13px] text-neutral-600">Payments to Ascend</dt>
-                  <dd className="num font-heading text-[24px] font-medium text-ink-heading sm:text-[28px]">{ghsExact(s.payments)}</dd>
+                  <dd className="num font-heading text-[24px] font-extrabold text-ink-heading sm:text-[28px]">{ghsExact(s.payments)}</dd>
                 </div>
                 <div>
                   <dt className="text-[13px] text-neutral-600">Service purchases</dt>
-                  <dd className="num font-heading text-[24px] font-medium text-ink-heading sm:text-[28px]">{ghsExact(s.purchases)}</dd>
+                  <dd className="num font-heading text-[24px] font-extrabold text-ink-heading sm:text-[28px]">{ghsExact(s.purchases)}</dd>
                 </div>
               </dl>
             ) : (
@@ -263,7 +263,7 @@ export default async function BalanceAndPaymentsPage({ searchParams }: { searchP
         {/* ----------------------------------------------- Payment activity */}
         <section aria-labelledby="activity-h" className="overflow-hidden rounded-[20px] border border-line-brand bg-white">
           <div className="px-[18px] pt-4 sm:px-5">
-            <h2 id="activity-h" className="font-sans text-[17px] font-semibold text-ink-heading">
+            <h2 id="activity-h" className="font-heading text-[17px] font-bold text-ink-heading">
               Payment activity
             </h2>
           </div>

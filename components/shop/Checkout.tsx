@@ -116,7 +116,7 @@ export default function Checkout({
     >
       <div className="flex items-center gap-3">
         <BackButton onClick={onBack} label="Back to your basket" />
-        <h1 className="text-xl font-medium text-ink">Your details</h1>
+        <h1 className="text-xl font-extrabold text-ink">Your details</h1>
       </div>
 
       <div className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-10">

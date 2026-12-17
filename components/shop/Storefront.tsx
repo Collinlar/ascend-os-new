@@ -436,7 +436,7 @@ export default function Storefront({ initialProductId, previewing, slug, busines
 
       {view === "checkout" && paused && (
         <div className="mx-auto flex max-w-xl flex-col gap-3 px-5 pb-16 pt-8">
-          <h1 className="font-heading text-[22px] font-medium text-ink-heading">{businessName} is not taking orders right now</h1>
+          <h1 className="font-heading text-[22px] font-extrabold text-ink-heading">{businessName} is not taking orders right now</h1>
           <p className="text-[15px] leading-relaxed text-neutral-700">{paused.note ?? "Your basket is kept on this page. Check back soon and place your order then."}</p>
           <button type="button" onClick={() => setView("basket")} className="tap self-start rounded-control border border-line px-4 font-semibold text-ink">
             Back to my basket
@@ -519,7 +519,7 @@ export default function Storefront({ initialProductId, previewing, slug, busines
             Ascend keeps them. */}
         <div className="mx-auto grid max-w-[1280px] gap-6 text-[13.5px] sm:grid-cols-2 lg:grid-cols-4">
           <div className="flex flex-col gap-1.5">
-            <p className="font-sans text-[16px] font-semibold text-ink-heading">{businessName}</p>
+            <p className="font-heading text-[16px] font-bold text-ink-heading">{businessName}</p>
             {verified && <p className="font-semibold text-teal-800">Business verified by AscendSME</p>}
           </div>
           {places.some((p) => p.address || p.city) && (

@@ -63,7 +63,7 @@ export default function AddCustomer({ startOpen }: { startOpen: boolean }) {
   if (!open) return null;
   return (
     <div className="mb-3.5 w-full rounded-panel border border-line-brand bg-white p-4 sm:max-w-[440px]">
-      <p className="font-sans text-base font-semibold text-ink-heading">Add a customer</p>
+      <p className="font-heading text-base font-bold text-ink-heading">Add a customer</p>
       <p className="mt-1 text-[13px] text-neutral-600">A name is enough. A number lets you message them about their orders; it does not sign them up for offers.</p>
       <label htmlFor="cust-name" className="mt-3 block text-[13px] font-semibold text-ink">
         Their name

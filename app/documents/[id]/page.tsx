@@ -153,7 +153,7 @@ export default async function DocumentPage({ params, searchParams }: { params: {
           <article className="flex flex-col gap-6 rounded-[8px] bg-white px-5 py-7 text-[13px] text-ink shadow-[0_18px_40px_rgba(2,91,84,0.10)] sm:px-10 sm:py-10">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <span className="flex items-start gap-3">
-                <span aria-hidden className="flex h-11 w-11 flex-none items-center justify-center rounded-[12px] bg-teal font-sans text-[15px] font-semibold text-white">
+                <span aria-hidden className="flex h-11 w-11 flex-none items-center justify-center rounded-[12px] bg-teal font-heading text-[15px] font-extrabold text-white">
                   {initials}
                 </span>
                 <span className="flex flex-col gap-0.5">
@@ -163,7 +163,7 @@ export default async function DocumentPage({ params, searchParams }: { params: {
                 </span>
               </span>
               <span className="flex flex-col items-end gap-1">
-                <span className="font-sans text-[22px] font-semibold uppercase tracking-[0.04em]">{typeLabel(d.type)}</span>
+                <span className="font-heading text-[22px] font-extrabold uppercase tracking-[0.04em]">{typeLabel(d.type)}</span>
                 <strong className="mono">{d.number ?? "Draft, no number yet"}</strong>
                 <StatusPill tone={st.tone}>{st.text}</StatusPill>
                 {reach && <span className={`text-xs ${reach.tone === "warn" ? "font-semibold text-gold-700" : "text-neutral-600"}`}>{reach.text}</span>}
@@ -205,7 +205,7 @@ export default async function DocumentPage({ params, searchParams }: { params: {
                 {d.taxTotal > 0 && <Row k="Tax" v={amount(d.taxTotal)} />}
                 {isInvoice && d.amounts.paid > 0 && <Row k="Paid" v={`− ${amount(d.amounts.paid)}`} />}
                 {isInvoice && d.amounts.credited > 0 && <Row k="Credited" v={`− ${amount(d.amounts.credited)}`} />}
-                <span className="mt-1 flex justify-between border-t-[1.5px] border-ink pt-2 font-sans text-[17px] font-semibold">
+                <span className="mt-1 flex justify-between border-t-[1.5px] border-ink pt-2 font-heading text-[17px] font-extrabold">
                   <span>{isInvoice && d.number ? "Balance due" : toConfirm > 0 ? "Priced so far" : "Total"}</span>
                   <span className="num">GHS {amount(isInvoice && d.number ? d.amounts.outstanding : d.total)}</span>
                 </span>
@@ -359,7 +359,7 @@ function Card({ title, aside, children }: { title: string; aside?: ReactNode; ch
   return (
     <section className="flex flex-col gap-3 rounded-[20px] border border-line-brand bg-white px-[18px] py-4">
       <div className="flex items-center justify-between gap-3">
-        <h2 className="font-sans text-base font-semibold text-ink-heading">{title}</h2>
+        <h2 className="font-heading text-base font-bold text-ink-heading">{title}</h2>
         {aside}
       </div>
       {children}
@@ -390,7 +390,7 @@ function Tile({ label, value, tone }: { label: string; value: string; tone?: "ok
   return (
     <span className={`flex flex-col gap-0.5 rounded-[12px] px-3 py-2.5 ${tone === "ok" ? "bg-success-tint" : "bg-neutral-100"}`}>
       <span className="text-xs text-neutral-600">{label}</span>
-      <strong className={`num font-sans text-[15px] ${tone === "ok" ? "text-success-ink" : "text-ink"} font-semibold`}>{value}</strong>
+      <strong className={`num font-heading text-[15px] ${tone === "ok" ? "text-success-ink" : "text-ink"}`}>{value}</strong>
     </span>
   );
 }

@@ -273,7 +273,7 @@ async function ManagerToday({ ctx }: { ctx: OfficeContext }) {
                   ? "Whole business, every place"
                   : ctx.locationName ?? "Whole business"}
             </span>
-            <h2 className="font-heading text-[24px] font-medium leading-tight text-ink-heading">
+            <h2 className="font-heading text-[24px] font-extrabold leading-tight text-ink-heading">
               {greeting()}, {first}.
             </h2>
             <p className="text-[14px] text-neutral-700">Here is what is happening in your business today.</p>
@@ -295,7 +295,7 @@ async function ManagerToday({ ctx }: { ctx: OfficeContext }) {
               const body = (
                 <>
                   <span className="text-[12.5px] text-neutral-600">{f.label}</span>
-                  <span className="num font-heading text-[26px] font-medium leading-none text-ink-heading">{f.value}</span>
+                  <span className="num font-heading text-[26px] font-extrabold leading-none text-ink-heading">{f.value}</span>
                   <span className={`text-xs ${f.tone === "bad" ? "text-danger-ink" : f.tone === "warn" ? "text-gold-dark" : "text-neutral-600"}`}>{f.sub}</span>
                 </>
               );
@@ -507,7 +507,7 @@ async function StaffToday({ ctx }: { ctx: OfficeContext }) {
     <ModulePage identity={MODULES.office} title="Overview" tabs={officeTabs(ctx.capabilities, "/work", { runsThePlace: false })}>
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="flex flex-col gap-4">
-          <h2 className="font-heading text-[22px] font-medium leading-tight text-ink-heading">
+          <h2 className="font-heading text-[22px] font-extrabold leading-tight text-ink-heading">
             {greeting()}, {first}.
           </h2>
           {m.attendance && (
@@ -589,7 +589,7 @@ function Card({ title, aside, children }: { title: string; aside?: ReactNode; ch
   return (
     <section className="flex flex-col gap-3 rounded-[20px] border border-line-brand bg-white px-[18px] py-4">
       <div className="flex items-center justify-between gap-3">
-        <h2 className="font-sans text-base font-semibold text-ink-heading">{title}</h2>
+        <h2 className="font-heading text-base font-bold text-ink-heading">{title}</h2>
         {aside}
       </div>
       {children}
@@ -601,7 +601,7 @@ function Pulse({ label, value }: { label: string; value: string }) {
   return (
     <span className="flex min-w-0 flex-col gap-0.5">
       <span className="text-xs text-neutral-600">{label}</span>
-      <strong className="num truncate font-sans text-[16px] text-ink font-semibold">{value}</strong>
+      <strong className="num truncate font-heading text-[16px] text-ink">{value}</strong>
     </span>
   );
 }

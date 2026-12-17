@@ -39,7 +39,7 @@ export default async function SwitchBusiness() {
   return (
     <main className="min-h-screen bg-light-grey">
       <div className="mx-auto max-w-md px-5 py-12">
-        <h1 className="text-2xl font-medium tracking-[-0.02em] text-ink">
+        <h1 className="text-2xl font-extrabold tracking-[-0.02em] text-ink">
           Your businesses
         </h1>
         <p className="mt-2 text-sm text-ink-muted">

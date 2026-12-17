@@ -32,7 +32,7 @@ export default function IncomingCount({
   return (
     <div role="dialog" aria-modal="true" aria-label={`Count in goods from ${transfer.from}`} className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40 sm:items-center">
       <div className="max-h-[94vh] w-full overflow-y-auto rounded-t-[20px] bg-white px-5 pb-6 pt-5 sm:max-w-md sm:rounded-[20px]">
-        <h2 className="font-sans text-lg font-semibold text-ink-heading">Goods from {transfer.from}</h2>
+        <h2 className="font-heading text-lg font-bold text-ink-heading">Goods from {transfer.from}</h2>
         <p className="text-[13px] text-neutral-600">Count what is in the box and type it here.{transfer.note ? ` “${transfer.note}”` : ""}</p>
         <div className="mt-4 overflow-hidden rounded-control border border-line-brand">
           {transfer.lines.map((l, i) => (

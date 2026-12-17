@@ -18,7 +18,7 @@ export default function SetupPath({ path }: { path: Path }) {
       <p className="text-[11px] font-semibold uppercase tracking-eyebrow text-teal-dark">
         {path.goal === "document" ? "Your first step" : "Getting you selling"}
       </p>
-      <h2 className="mt-2 text-lg font-semibold text-ink font-sans">
+      <h2 className="mt-2 text-lg font-semibold text-ink">
         {path.goal === "document"
           ? "Send your first quote or invoice."
           : path.readyToSell

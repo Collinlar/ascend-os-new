@@ -156,7 +156,7 @@ export default async function GetPage({ params, searchParams }: { params: { sku:
           )}
           {justPaid && (
             <Card className="border-success-ink/30 bg-success-tint">
-              <strong className="font-sans text-[17px] text-success-ink font-semibold">
+              <strong className="font-heading text-[17px] text-success-ink">
                 {topUp
                   ? `${ghsExact(justPaid.amount)} added to your Ascend Balance`
                   : justPaid.deliveryStatus === "awaiting_approval"
@@ -200,7 +200,7 @@ export default async function GetPage({ params, searchParams }: { params: { sku:
           )}
 
           <Card>
-            <h2 className="font-sans text-[18px] font-semibold text-ink-heading">{name}</h2>
+            <h2 className="font-heading text-[18px] font-bold text-ink-heading">{name}</h2>
             <p className="mt-1 text-[13.5px] text-neutral-600">
               {topUp ? "Add money to use for Ascend services. Your sales and settlements are never touched." : offer?.blurb}
             </p>
@@ -223,7 +223,7 @@ export default async function GetPage({ params, searchParams }: { params: { sku:
 
           {status && (
             <Card>
-              <h2 className="mb-3 font-sans text-base font-semibold text-ink-heading">Where this purchase is</h2>
+              <h2 className="mb-3 font-heading text-base font-bold text-ink-heading">Where this purchase is</h2>
               <PurchaseStatus steps={status.steps} current={status.current} />
               <p className="mt-3 text-[12.5px] text-neutral-500">Payment and delivery are separate. A receipt shows payment, never that something was delivered.</p>
             </Card>
@@ -232,7 +232,7 @@ export default async function GetPage({ params, searchParams }: { params: { sku:
           {topUp ? (
             !waiting && (
               <Card>
-                <h2 className="font-sans text-base font-semibold text-ink-heading">How much would you like to add?</h2>
+                <h2 className="font-heading text-base font-bold text-ink-heading">How much would you like to add?</h2>
                 <div className="mt-3">
                   <TopUpPicker businessId={workspace.businessId} available={availableNow} />
                 </div>
@@ -241,7 +241,7 @@ export default async function GetPage({ params, searchParams }: { params: { sku:
           ) : (
             bands.length > 1 && (
               <Card>
-                <h2 className="font-sans text-base font-semibold text-ink-heading">Choose your size</h2>
+                <h2 className="font-heading text-base font-bold text-ink-heading">Choose your size</h2>
                 <div className="mt-3 flex flex-col gap-2">
                   {bands.map((b) => (
                     <Link
@@ -285,14 +285,14 @@ export default async function GetPage({ params, searchParams }: { params: { sku:
             </>
           ) : quoted && !quoted.ok && quoted.why === "denied" ? (
             <Card>
-              <h2 className="font-sans text-base font-semibold text-ink-heading">Ask an owner to review it</h2>
+              <h2 className="font-heading text-base font-bold text-ink-heading">Ask an owner to review it</h2>
               <p className="mt-1 text-[13.5px] text-neutral-700">Only someone who manages this business&apos;s settings can buy for it. They see the same price here.</p>
             </Card>
           ) : (
           <>
           {(!topUp || waiting) && (
           <Card>
-            <h2 className="font-sans text-base font-semibold text-ink-heading">Summary</h2>
+            <h2 className="font-heading text-base font-bold text-ink-heading">Summary</h2>
             {topUp ? (
               <div className="mt-2 flex flex-col gap-1.5 text-[13.5px]">
                 <span className="flex justify-between gap-3"><span className="text-neutral-600">You pay</span><span className="num font-semibold text-ink">{ghsExact(waiting ? waiting.amount : 0)}</span></span>
@@ -315,7 +315,7 @@ export default async function GetPage({ params, searchParams }: { params: { sku:
 
           {(!topUp || waiting) && (
           <Card>
-            <h2 className="font-sans text-base font-semibold text-ink-heading">Pay with</h2>
+            <h2 className="font-heading text-base font-bold text-ink-heading">Pay with</h2>
             <div className="mt-2 flex flex-col gap-2">
               {/* Only methods that work today (spec 7.1): no "coming" placeholders. */}
               {online && (

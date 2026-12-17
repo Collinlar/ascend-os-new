@@ -131,7 +131,7 @@ export default async function DeviceDetail({ params }: { params: { id: string } 
 
           <Card title="Sales on this device">
             <p className="text-[13px] text-neutral-500">Recorded today, as far as it has synced</p>
-            <p className="num font-heading text-[28px] font-medium text-ink-heading">{formatGHS(device.recordedToday)}</p>
+            <p className="num font-heading text-[28px] font-extrabold text-ink-heading">{formatGHS(device.recordedToday)}</p>
             {device.queueCount > 0 && device.queueReportedAt && (
               <p className="text-[13px] text-gold-ink">Sales still waiting on the device are not in this figure.</p>
             )}
@@ -211,7 +211,7 @@ async function stoppedShift(device: DeviceFacts) {
 function Card({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="rounded-[18px] border border-line-brand bg-white px-5 py-4">
-      <h2 className="mb-2 font-sans text-base font-semibold text-ink-heading">{title}</h2>
+      <h2 className="mb-2 font-heading text-base font-bold text-ink-heading">{title}</h2>
       {children}
     </section>
   );

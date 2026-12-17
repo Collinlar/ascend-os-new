@@ -44,7 +44,7 @@ export default async function ServicesSettings() {
         </Link>
 
         <section className="flex flex-col gap-3 rounded-[20px] border border-line-brand bg-white px-5 py-5">
-          <h2 className="font-sans text-base font-semibold text-ink-heading">Public booking page</h2>
+          <h2 className="font-heading text-base font-bold text-ink-heading">Public booking page</h2>
           {url ? (
             <>
               <p className="num break-all rounded-[12px] bg-light-grey px-3 py-2 text-[13px] text-ink">{url}</p>
@@ -61,7 +61,7 @@ export default async function ServicesSettings() {
         <BookingTerms businessId={workspace.businessId} terms={terms} ready={terms.ready} />
 
         <section className="flex flex-col gap-2.5 rounded-[20px] border border-line-brand bg-white px-5 py-4">
-          <h2 className="font-sans text-base font-semibold text-ink-heading">Booking reminders</h2>
+          <h2 className="font-heading text-base font-bold text-ink-heading">Booking reminders</h2>
           <p className="text-[13.5px] leading-relaxed text-neutral-700">
             Booking reminders send one message before each confirmed booking, free once you approve them. A cancelled or moved booking gets no reminder for the old time.
           </p>
@@ -71,7 +71,7 @@ export default async function ServicesSettings() {
         </section>
 
         <section className="flex flex-col gap-2.5 rounded-[20px] border border-line-brand bg-white px-5 py-4">
-          <h2 className="font-sans text-base font-semibold text-ink-heading">Deposits and payments</h2>
+          <h2 className="font-heading text-base font-bold text-ink-heading">Deposits and payments</h2>
           <p className="text-[13.5px] leading-relaxed text-neutral-700">
             Set a deposit on each service in Your services. Money you take in cash, MoMo or by bank is recorded on the booking. Customers paying online needs Payments, in Money.
           </p>

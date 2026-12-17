@@ -180,7 +180,7 @@ export default function UploadList({
     return (
       <section className="flex max-w-[720px] flex-col gap-4 rounded-[16px] border border-line-brand bg-white px-5 py-5">
         <span className="text-[11px] font-bold uppercase tracking-eyebrow text-neutral-500">{ready.name}</span>
-        <h2 className="font-heading text-[22px] font-medium leading-tight text-ink-heading">Your file is ready to review.</h2>
+        <h2 className="font-heading text-[22px] font-bold leading-tight text-ink-heading">Your file is ready to review.</h2>
         <p className="text-[14px] text-neutral-700">
           <strong className="num text-ink">{n(ready.grid.length - 1)}</strong> rows. We found {list(found)}. You check every row before anything is added, and importing it yourself is free.
         </p>
@@ -223,7 +223,7 @@ export default function UploadList({
         className={`flex flex-col gap-4 rounded-[16px] border-2 border-dashed px-5 py-6 sm:px-6 ${over ? "border-teal-700 bg-teal-50" : "border-line-brand bg-white"}`}
       >
         <div className="flex flex-col gap-1.5">
-          <h2 className="font-heading text-[22px] font-medium leading-tight text-ink-heading">Upload your product list</h2>
+          <h2 className="font-heading text-[22px] font-bold leading-tight text-ink-heading">Upload your product list</h2>
           <p className="text-[14px] text-neutral-700">Choose a spreadsheet or supported POS export. We&apos;ll check it before anything is added.</p>
         </div>
         <input

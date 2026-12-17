@@ -246,7 +246,7 @@ export default async function Team({ searchParams }: { searchParams: { add?: str
               />
               {data.operators.length > 0 && (
                 <section className="flex flex-col gap-3" aria-label="Ascend access">
-                  <h2 className="text-lg font-semibold tracking-[-0.02em] text-ink font-sans">Ascend access</h2>
+                  <h2 className="text-lg font-extrabold tracking-[-0.02em] text-ink">Ascend access</h2>
                   {data.operators.map((a) => (
                     <OperatorAccess key={a.id} a={a} businessId={data.businessId} canDecide={data.canAuthorize} />
                   ))}
@@ -255,7 +255,7 @@ export default async function Team({ searchParams }: { searchParams: { add?: str
             </div>
             <div className="flex flex-col gap-4">
               <section className="flex flex-col gap-2.5 rounded-[20px] border border-line-brand bg-white px-[18px] py-4">
-                <h2 className="font-sans text-base font-semibold text-ink-heading">Roles</h2>
+                <h2 className="font-heading text-base font-bold text-ink-heading">Roles</h2>
                 {data.roles.map((r) => (
                   <span key={r.key} className="flex items-center justify-between text-[13.5px]">
                     <span className="text-ink">{ROLE_PLURAL[r.key] ?? r.key}</span>
@@ -268,7 +268,7 @@ export default async function Team({ searchParams }: { searchParams: { add?: str
               </section>
               {data.figures.attendance && (
                 <section className="flex flex-col gap-2 rounded-[20px] border border-line-brand bg-white px-[18px] py-4">
-                  <h2 className="font-sans text-base font-semibold text-ink-heading">Hours</h2>
+                  <h2 className="font-heading text-base font-bold text-ink-heading">Hours</h2>
                   <span className="text-[13px] leading-relaxed text-neutral-700">
                     Staff check in from Office on their phone. Opening a till is a separate record and does not check anyone in. The last 7 days count finished sessions only.
                   </span>
@@ -276,7 +276,7 @@ export default async function Team({ searchParams }: { searchParams: { add?: str
               )}
               {data.canManage && (
                 <section className="flex flex-col gap-2 rounded-[20px] border border-line-brand bg-white px-[18px] py-4">
-                  <h2 className="font-sans text-base font-semibold text-ink-heading">Places and activity history</h2>
+                  <h2 className="font-heading text-base font-bold text-ink-heading">Places and activity history</h2>
                   <span className="text-[13px] leading-relaxed text-neutral-700">
                     Where you trade from, and the record of who approved, refunded or changed what, are in Business settings.
                   </span>
@@ -299,7 +299,7 @@ function Figure({ label, value, sub, href }: { label: string; value: string; sub
   const body = (
     <>
       <span className="text-[12.5px] text-neutral-600">{label}</span>
-      <span className="num font-heading text-[22px] font-medium text-ink-heading">{value}</span>
+      <span className="num font-heading text-[22px] font-extrabold text-ink-heading">{value}</span>
       <span className="text-xs text-neutral-600">{sub}</span>
     </>
   );

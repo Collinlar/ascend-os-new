@@ -53,7 +53,7 @@ function FormShell({
 }) {
   return (
     <div className="flex flex-col gap-2.5 rounded-panel border border-line-brand bg-white p-4">
-      <p className="font-sans text-[15px] font-semibold text-ink-heading">{title}</p>
+      <p className="font-heading text-[15px] font-bold text-ink-heading">{title}</p>
       {children}
       {error && (
         <p role="alert" className="text-[13px] font-semibold text-danger-ink">
@@ -420,7 +420,7 @@ export function Shortcuts({
 
   return (
     <section aria-labelledby="start" className="flex flex-col gap-2.5 rounded-[20px] border border-line-brand bg-white px-[18px] py-4">
-      <h2 id="start" className="font-sans text-base font-semibold text-ink-heading">
+      <h2 id="start" className="font-heading text-base font-bold text-ink-heading">
         Start something
       </h2>
       {open === "task" && <TaskForm team={team} onDone={done} onCancel={cancel} />}

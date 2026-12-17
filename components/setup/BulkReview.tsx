@@ -176,7 +176,7 @@ export function ReviewForm(p: ReviewProps) {
         {p.missingTotal > 0 && (
           <section className={card} aria-labelledby="prices">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 id="prices" className="font-sans text-[16px] font-semibold text-ink-heading">
+              <h3 id="prices" className="font-heading text-[16px] font-bold text-ink-heading">
                 {n(p.missingTotal)} product{p.missingTotal === 1 ? " has" : "s have"} no selling price
               </h3>
               <span className={`rounded-full px-2.5 py-0.5 text-[12px] font-bold ${unpriced === 0 ? "bg-success-tint text-success-ink" : skipMissing ? "bg-neutral-100 text-neutral-700" : "bg-gold-100 text-gold-700"}`}>
@@ -221,7 +221,7 @@ export function ReviewForm(p: ReviewProps) {
         {p.duplicates > 0 && (
           <section className={card} aria-labelledby="dups">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 id="dups" className="font-sans text-[16px] font-semibold text-ink-heading">
+              <h3 id="dups" className="font-heading text-[16px] font-bold text-ink-heading">
                 {n(p.duplicates)} row{p.duplicates === 1 ? " repeats" : "s repeat"} a product already in the file
               </h3>
               <span className="rounded-full bg-success-tint px-2.5 py-0.5 text-[12px] font-bold text-success-ink">One of each is kept</span>
@@ -259,7 +259,7 @@ export function ReviewForm(p: ReviewProps) {
 
         {cartonCount > 0 && (
           <section className={card} aria-labelledby="packs">
-            <h3 id="packs" className="font-sans text-[16px] font-semibold text-ink-heading">
+            <h3 id="packs" className="font-heading text-[16px] font-bold text-ink-heading">
               {n(cartonCount)} carton{cartonCount === 1 ? " needs" : "s need"} a pack size
             </h3>
             <p className="text-[13px] text-neutral-700">
@@ -302,7 +302,7 @@ export function ReviewForm(p: ReviewProps) {
 
       <div className="flex flex-col gap-4">
         <section className={card} aria-labelledby="manifest">
-          <h3 id="manifest" className="font-sans text-[16px] font-semibold text-ink-heading">Import manifest</h3>
+          <h3 id="manifest" className="font-heading text-[16px] font-bold text-ink-heading">Import manifest</h3>
           <dl className="flex flex-col divide-y divide-neutral-100 text-[13.5px]">
             {(
               [
@@ -354,7 +354,7 @@ export function ReviewForm(p: ReviewProps) {
           )}
         </section>
         <section className={card} aria-labelledby="where">
-          <h3 id="where" className="font-sans text-[16px] font-semibold text-ink-heading">Where these products appear</h3>
+          <h3 id="where" className="font-heading text-[16px] font-bold text-ink-heading">Where these products appear</h3>
           <p className="flex justify-between gap-3 text-[13px]"><span>Counter and Mobile POS</span><span className="rounded-full bg-success-tint px-2 py-0.5 text-[12px] font-bold text-success-ink">On approval</span></p>
           <p className="flex justify-between gap-3 text-[13px]"><span>Shop and Discover</span><span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[12px] font-bold text-neutral-700">When your shop is open</span></p>
           <p className="text-[12.5px] text-neutral-600">A product for the till does not need a photo or a description.</p>
@@ -415,7 +415,7 @@ export function ImportRunner({ businessId, jobId, total, done: start }: { busine
   const pct = total > 0 ? Math.round((done / total) * 100) : 0;
   return (
     <section className={card} aria-live="polite">
-      <h3 className="font-sans text-[18px] font-semibold text-ink-heading">{error ? "The import paused" : `Bringing in your products, batch ${Math.min(done + 1, total)} of ${total}`}</h3>
+      <h3 className="font-heading text-[18px] font-bold text-ink-heading">{error ? "The import paused" : `Bringing in your products, batch ${Math.min(done + 1, total)} of ${total}`}</h3>
       <div className="h-2.5 overflow-hidden rounded-full bg-neutral-100" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label="Import progress">
         <div className="h-full rounded-full bg-teal-brand transition-[width] duration-500" style={{ width: `${pct}%` }} />
       </div>

@@ -8,7 +8,7 @@ export default function VerifyIndex({ searchParams }: { searchParams: { code?: s
   if (/^AG-[A-HJ-NP-Z2-9]{5}$/.test(code)) redirect(`/verify/${code}`);
   return (
     <section className="rounded-[20px] border border-line-brand bg-white px-[18px] py-5">
-      <h1 className="font-heading text-[22px] font-medium text-ink-heading">Check an Ascend partner</h1>
+      <h1 className="font-heading text-[22px] font-extrabold text-ink-heading">Check an Ascend partner</h1>
       <p className="mt-2 text-[14px] leading-relaxed text-ink">Ask to see their Agent ID. It starts with AG- and is on their card and phone.</p>
       <form method="get" className="mt-4 flex flex-col gap-3">
         <label className="flex flex-col gap-1.5">

@@ -27,7 +27,7 @@ export default function ShopLink({
       <p className="text-[11px] font-semibold uppercase tracking-eyebrow text-teal-dark">
         Your shop address
       </p>
-      <h2 className="mt-2 text-lg font-semibold text-ink font-sans">
+      <h2 className="mt-2 text-lg font-semibold text-ink">
         Send this to your customers.
       </h2>
       <p className="num mt-3 break-all bg-light-grey px-3 py-2 text-sm text-ink">

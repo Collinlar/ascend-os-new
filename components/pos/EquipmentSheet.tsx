@@ -128,7 +128,7 @@ export default function EquipmentSheet({ till, onClose }: { till: Till; onClose:
     <TillSheet title="Printer and scanner" onClose={onClose}>
       <div className="flex min-h-0 flex-col gap-5 overflow-y-auto p-4">
         <section aria-labelledby="eq-printer" className="flex flex-col gap-2.5">
-          <h2 id="eq-printer" className="font-sans text-[15.5px] font-semibold text-ink-heading">
+          <h2 id="eq-printer" className="font-heading text-[15.5px] font-extrabold text-ink-heading">
             Receipts
           </h2>
           {builtIn.found && (
@@ -208,7 +208,7 @@ export default function EquipmentSheet({ till, onClose }: { till: Till; onClose:
         </section>
 
         <section aria-labelledby="eq-scanner" className="flex flex-col gap-2.5 border-t border-neutral-100 pt-4">
-          <h2 id="eq-scanner" className="font-sans text-[15.5px] font-semibold text-ink-heading">
+          <h2 id="eq-scanner" className="font-heading text-[15.5px] font-extrabold text-ink-heading">
             Barcodes
           </h2>
           <button type="button" aria-pressed={scanner.method === "keyboard"} onClick={() => changeScanner("keyboard")} className={choice(scanner.method === "keyboard")}>
