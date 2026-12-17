@@ -46,6 +46,7 @@ export default function ServiceStorefront({ contact, slug, businessName, verifie
     <header className="flex flex-wrap items-center justify-between gap-x-4 py-3">
       <div className="flex items-center gap-3">
         {look.logoUrl ? (
+          // @contrast-ignore white on the accent the business chose; every ACCENTS colour carries white at 5.2:1 or better
           // eslint-disable-next-line @next/next/no-img-element
           <img className="h-12 w-12 rounded-xl object-contain" alt="" src={look.logoUrl} />
         ) : <span aria-hidden style={{ background: hex }} className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-xl font-bold text-white">{businessName[0]}</span>}
@@ -66,6 +67,7 @@ export default function ServiceStorefront({ contact, slug, businessName, verifie
         <h1 className="font-heading text-3xl font-extrabold tracking-tight md:text-5xl">{businessName}</h1>
         {look.summary && <p className="mt-3 max-w-xl leading-relaxed">{look.summary}</p>}
         {services.length > 0 && <div className="mt-5 flex flex-wrap items-center gap-3">
+          {/* @contrast-ignore white on the accent the business chose; every ACCENTS colour carries white at 5.2:1 or better */}
           <a href="#services" style={{ background: hex }} className="rounded-full px-5 py-3 text-sm font-bold text-white">Explore services ↓</a>
           <span className="text-sm">No account needed</span>
         </div>}
@@ -98,6 +100,7 @@ export default function ServiceStorefront({ contact, slug, businessName, verifie
               <div className="mt-auto flex flex-wrap items-end justify-between gap-3 pt-3">
                 <div>{s.price !== null && s.price > 0 && <strong className="text-lg">{s.priceFrom || quote ? "From " : ""}{formatGHS(s.price)}{group && " / seat"}</strong>}
                   <p className="text-sm">{paymentLabel(s)}</p></div>
+                {/* @contrast-ignore white on the accent the business chose; every ACCENTS colour carries white at 5.2:1 or better */}
                 <span style={{ background: hex }} className="rounded-full px-5 py-3 text-sm font-bold text-white">{quote ? "Request a quote" : group ? "View classes" : "Book now"} →</span>
               </div>
             </div>
@@ -130,6 +133,7 @@ export default function ServiceStorefront({ contact, slug, businessName, verifie
         setInvalid(true);
       }}>
         <input name="link" type="password" autoComplete="off" required aria-label="Private booking link" placeholder="Paste private booking link" className="min-h-12 min-w-0 flex-auto rounded-xl border px-3" />
+        {/* @contrast-ignore white on the accent the business chose; every ACCENTS colour carries white at 5.2:1 or better */}
         <button style={{ background: hex }} className="min-h-12 rounded-xl px-4 font-bold text-white">Manage booking</button>
       </form>
       {invalid && <p role="alert" className="mt-2 text-sm">Paste the full private link from this site. A booking reference alone cannot open your booking.</p>}

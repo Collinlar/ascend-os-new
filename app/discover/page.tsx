@@ -70,6 +70,7 @@ export default async function Discover({ searchParams }: { searchParams: Params 
         </Link>
       </header>
       <div className="mx-auto max-w-[1280px] px-4 pb-16 sm:px-8">
+        {/* @contrast-surface teal-900 */}
         <section
           className="rounded-[26px] bg-teal-900 px-4 py-6 text-white sm:px-9 sm:py-9"
           style={{ backgroundImage: "radial-gradient(circle at 94% -40%,#238678 0%,transparent 46%)" }}
@@ -109,6 +110,7 @@ export default async function Discover({ searchParams }: { searchParams: Params 
               </Link>
             ))}
           </nav>
+          {/* @contrast-surface white */}
           <form action="/discover" role="search" key={link({})} className="mt-3">
             <input type="hidden" name="type" value={intent} />
             <div className="grid grid-cols-[1fr_auto] gap-2 rounded-2xl bg-white p-2 sm:grid-cols-[1fr_minmax(140px,24%)_auto]">
