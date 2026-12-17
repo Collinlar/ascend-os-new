@@ -309,7 +309,7 @@ function Detail({ a, others, onDecided }: { a: ApprovalItem; others: string[] | 
       <div className="flex items-start justify-between gap-3">
         <span className="flex min-w-0 flex-col gap-1">
           <span className="text-[11.5px] font-bold uppercase tracking-[0.14em] text-teal-700">{k.label} request</span>
-          <span className="font-heading text-[20px] font-extrabold leading-tight text-ink-heading">
+          <span className="font-heading text-[20px] font-medium leading-tight text-ink-heading">
             {a.amount !== null ? formatGHS(a.amount) : a.days ? daysText(a.days) : a.hours ? hoursText(a.hours.asked) : k.label}
             {a.receipt ? ` on receipt ${a.receipt}` : ""}
           </span>

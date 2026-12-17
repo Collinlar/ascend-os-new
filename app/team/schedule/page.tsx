@@ -60,7 +60,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: { w
         <SubNav label="Team views" items={teamViews(ctx, "/team/schedule")} />
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-col gap-0.5">
-            <h2 className="font-heading text-[20px] font-extrabold text-ink-heading">
+            <h2 className="font-heading text-[20px] font-medium text-ink-heading">
               {week <= today && today <= last ? "This week" : "Week"}, {label(week)} to {label(last)}
             </h2>
             <p className="text-[13px] text-neutral-600">

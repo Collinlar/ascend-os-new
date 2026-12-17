@@ -206,7 +206,7 @@ function Summary({ dir, href }: { dir: Directory; href: (o: { f?: DirectoryFilte
       {cards.map((f) => (
         <Link key={f.label} href={f.to} className="tap flex flex-col gap-[3px] rounded-panel border border-line-brand bg-white px-4 py-3.5 hover:border-teal-brand">
           <span className="text-xs text-neutral-600">{f.label}</span>
-          <span className={`num font-heading text-[21px] font-extrabold ${f.warn ? "text-gold-700" : "text-ink-heading"}`}>{f.value}</span>
+          <span className={`num font-heading text-[21px] font-medium ${f.warn ? "text-gold-700" : "text-ink-heading"}`}>{f.value}</span>
           <span className="text-[12px] text-neutral-600">{f.sub}</span>
         </Link>
       ))}

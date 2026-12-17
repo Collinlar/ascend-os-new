@@ -66,7 +66,7 @@ export default async function Standing() {
 
       <div className="flex flex-col gap-6">
         <Panel className="px-5 py-5">
-          <h2 className="text-sm font-bold uppercase tracking-[0.08em] text-slate-grey">Why</h2>
+          <h2 className="text-sm font-semibold uppercase tracking-[0.08em] text-slate-grey font-sans">Why</h2>
           <p className="mt-1 text-[15px] font-semibold text-ink">{message}</p>
           <p className="mt-2 text-sm font-medium text-slate-grey">
             A person at Ascend made this decision. Nothing here was switched on by a machine.
@@ -74,7 +74,7 @@ export default async function Standing() {
         </Panel>
 
         <section aria-labelledby="limited">
-          <h2 id="limited" className="mb-3 text-base font-bold text-ink">
+          <h2 id="limited" className="mb-3 text-base font-semibold text-ink font-sans">
             What this means
           </h2>
           <Panel>
@@ -96,7 +96,7 @@ export default async function Standing() {
         </section>
 
         <section aria-labelledby="appeal">
-          <h2 id="appeal" className="mb-3 text-base font-bold text-ink">
+          <h2 id="appeal" className="mb-3 text-base font-semibold text-ink font-sans">
             Appeal
           </h2>
           {appeal?.status === "open" ? (

@@ -81,7 +81,7 @@ function OwedList({ rows, owner }: { rows: OwedRow[]; owner: boolean }) {
       <div className="mb-4 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <p className="text-[13.5px] font-semibold text-neutral-600">Owed to you, as of today</p>
-          <p className="num font-heading text-[34px] font-extrabold leading-[1.1] text-ink-heading">{formatGHS(total)}</p>
+          <p className="num font-heading text-[34px] font-medium leading-[1.1] text-ink-heading">{formatGHS(total)}</p>
           <p className="mt-0.5 text-[13px] text-neutral-600">
             {rows.length} unpaid {rows.length === 1 ? "amount" : "amounts"} from {customers === 1 ? "one customer" : `${customers} customers`}
           </p>
@@ -89,15 +89,15 @@ function OwedList({ rows, owner }: { rows: OwedRow[]; owner: boolean }) {
         <dl className="flex flex-wrap gap-x-6 gap-y-2 text-[13px]">
           <div>
             <dt className="text-neutral-500">Overdue</dt>
-            <dd className={`num font-heading text-[18px] font-bold ${late.length ? "text-danger-ink" : "text-ink-heading"}`}>{formatGHS(sum(late))}</dd>
+            <dd className={`num font-sans text-[18px] font-semibold ${late.length ? "text-danger-ink" : "text-ink-heading"}`}>{formatGHS(sum(late))}</dd>
           </div>
           <div>
             <dt className="text-neutral-500">Not due yet</dt>
-            <dd className="num font-heading text-[18px] font-bold text-ink-heading">{formatGHS(sum(notDue))}</dd>
+            <dd className="num font-sans text-[18px] font-semibold text-ink-heading">{formatGHS(sum(notDue))}</dd>
           </div>
           <div>
             <dt className="text-neutral-500">No due date</dt>
-            <dd className="num font-heading text-[18px] font-bold text-ink-heading">{formatGHS(sum(rows.filter((r) => r.bucket === "no_due_date")))}</dd>
+            <dd className="num font-sans text-[18px] font-semibold text-ink-heading">{formatGHS(sum(rows.filter((r) => r.bucket === "no_due_date")))}</dd>
           </div>
         </dl>
       </div>
@@ -167,7 +167,7 @@ function OwedList({ rows, owner }: { rows: OwedRow[]; owner: boolean }) {
       {owner && rows.some((r) => r.origin === "document") && (
         <section className="mt-5 flex flex-col gap-3 rounded-panel border border-line-brand bg-white px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 className="font-heading text-[16px] font-bold text-ink-heading">Spend less time chasing payments.</h2>
+            <h2 className="font-sans text-[16px] font-semibold text-ink-heading">Spend less time chasing payments.</h2>
             <p className="mt-0.5 text-[13px] text-neutral-600">Choose when Ascend should remind customers about unpaid invoices. Invoice reminders are free; you approve every message before any is sent.</p>
           </div>
           <Link href="/automation" className="tap inline-flex min-h-[44px] flex-none items-center rounded-control border-[1.5px] border-line-brand bg-white px-4 text-[13.5px] font-bold text-teal-800 hover:border-teal-brand">

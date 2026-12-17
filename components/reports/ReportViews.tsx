@@ -30,7 +30,7 @@ export function Tiles({ items }: { items: Array<[string, string, string]> }) {
       {items.map(([k, v, s]) => (
         <div key={k} className="flex flex-col gap-1 rounded-[16px] border border-line-brand bg-white px-4 py-3">
           <span className="text-[12.5px] text-neutral-600">{k}</span>
-          <span className="num font-heading text-[22px] font-bold leading-tight text-ink-heading">{v}</span>
+          <span className="num font-heading text-[22px] font-medium leading-tight text-ink-heading">{v}</span>
           <span className="text-[12px] text-neutral-500">{s}</span>
         </div>
       ))}
@@ -45,7 +45,7 @@ export function Table({ title, note, columns, rows, empty }: { title: string; no
   return (
     <section className={card}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="font-heading text-[16px] font-bold text-ink-heading">{title}</h3>
+        <h3 className="font-sans text-[16px] font-semibold text-ink-heading">{title}</h3>
         {note && <span className="text-[12.5px] text-neutral-600">{note}</span>}
       </div>
       {rows.length === 0 ? (
@@ -81,7 +81,7 @@ export function Table({ title, note, columns, rows, empty }: { title: string; no
 export function Actions({ items }: { items: Array<{ label: string; detail: string; href?: string }> }) {
   return (
     <section className={card} aria-labelledby="do">
-      <h3 id="do" className="font-heading text-[16px] font-bold text-ink-heading">What you can do</h3>
+      <h3 id="do" className="font-sans text-[16px] font-semibold text-ink-heading">What you can do</h3>
       <ul className="grid grid-cols-1 gap-2 md:grid-cols-2">
         {items.map((a) => (
           <li key={a.label}>
@@ -106,7 +106,7 @@ export function Actions({ items }: { items: Array<{ label: string; detail: strin
 export function Care({ text }: { text: string }) {
   return (
     <section className={`${card} bg-neutral-50`} aria-labelledby="care">
-      <h3 id="care" className="font-heading text-[15px] font-bold text-ink-heading">Read with care</h3>
+      <h3 id="care" className="font-sans text-[15px] font-semibold text-ink-heading">Read with care</h3>
       <p className="text-[13.5px] leading-relaxed text-neutral-700">{text}</p>
     </section>
   );
@@ -116,7 +116,7 @@ function Bars({ title, items }: { title: string; items: Array<{ label: string; v
   const max = Math.max(...items.map((i) => i.value), 1);
   return (
     <section className={card}>
-      <h3 className="font-heading text-[16px] font-bold text-ink-heading">{title}</h3>
+      <h3 className="font-sans text-[16px] font-semibold text-ink-heading">{title}</h3>
       <div aria-hidden className="flex h-[120px] items-end gap-1">
         {items.map((i) => (
           <div key={i.label} className="flex-1 rounded-t-[4px] bg-teal-brand" style={{ height: `${Math.max(2, (Math.max(i.value, 0) / max) * 100)}%` }} title={`${i.label}: ${i.shown}`} />
@@ -363,17 +363,17 @@ export function ReportBody({ run, multiPlace, missingCosts }: { run: Run; multiP
       return (
         <>
           <section className={card} aria-labelledby="priorities">
-            <h3 id="priorities" className="font-heading text-[18px] font-bold text-ink-heading">Your three priorities this week</h3>
+            <h3 id="priorities" className="font-sans text-[18px] font-semibold text-ink-heading">Your three priorities this week</h3>
             {pr.length === 0 ? (
               <p className="text-[13.5px] text-neutral-700">Nothing needs you urgently. No product is running out, nothing is overdue, and no stock is expiring.</p>
             ) : (
               <ol className="flex flex-col divide-y divide-neutral-100">
                 {pr.map((p, i) => (
                   <li key={i} className="flex flex-col gap-1.5 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-start sm:gap-4">
-                    <span className="num flex h-9 w-9 flex-none items-center justify-center rounded-full bg-teal-50 font-heading text-[16px] font-bold text-teal-800" aria-hidden>{i + 1}</span>
+                    <span className="num flex h-9 w-9 flex-none items-center justify-center rounded-full bg-teal-50 font-sans text-[16px] font-semibold text-teal-800" aria-hidden>{i + 1}</span>
                     <div className="flex min-w-0 flex-1 flex-col gap-1">
                       <span className="text-[11px] font-bold uppercase tracking-eyebrow text-neutral-500">{AREA[String(p.area)] ?? String(p.area)}</span>
-                      <span className="font-heading text-[16px] font-bold text-ink-heading">{String(p.title)}</span>
+                      <span className="font-sans text-[16px] font-semibold text-ink-heading">{String(p.title)}</span>
                       <span className="text-[13.5px] text-ink">{String(p.evidence)}</span>
                       <span className="text-[12.5px] text-neutral-600">{String(p.basis)}</span>
                     </div>
@@ -387,7 +387,7 @@ export function ReportBody({ run, multiPlace, missingCosts }: { run: Run; multiP
           </section>
 
           <section className={card} aria-labelledby="areas">
-            <h3 id="areas" className="font-heading text-[16px] font-bold text-ink-heading">Across your business</h3>
+            <h3 id="areas" className="font-sans text-[16px] font-semibold text-ink-heading">Across your business</h3>
             <ul className="flex flex-col divide-y divide-neutral-100">
               {(
                 [
@@ -407,7 +407,7 @@ export function ReportBody({ run, multiPlace, missingCosts }: { run: Run; multiP
           </section>
 
           <section className={`${card} bg-neutral-50`} aria-labelledby="left-out">
-            <h3 id="left-out" className="font-heading text-[15px] font-bold text-ink-heading">What this review leaves out</h3>
+            <h3 id="left-out" className="font-sans text-[15px] font-semibold text-ink-heading">What this review leaves out</h3>
             <ul className="flex list-disc flex-col gap-1 pl-5 text-[13.5px] text-neutral-700">
               <li>Profit: Gross margin by item is not released yet{missingCosts > 0 ? `, and ${missingCosts} product${missingCosts === 1 ? " has" : "s have"} no cost` : ""}.</li>
               <li>Customer findings: they need more sales linked to customers, and the customer report.</li>

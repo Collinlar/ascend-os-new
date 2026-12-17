@@ -98,7 +98,7 @@ export default function OrderCustomerCare({
   return (
     <section className="flex flex-col gap-3 rounded-[20px] border border-line-brand bg-white px-[18px] py-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-heading text-base font-bold text-ink-heading">The customer&rsquo;s side</h2>
+        <h2 className="font-sans text-base font-semibold text-ink-heading">The customer&rsquo;s side</h2>
         <button type="button" onClick={shareLink} disabled={busy !== null} className={`${secondaryAction} min-h-[40px] disabled:opacity-60`}>
           {busy === "share" ? "Making the link..." : `Send ${customerFirst} the tracking link`}
         </button>

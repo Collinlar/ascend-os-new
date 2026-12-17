@@ -202,7 +202,7 @@ export default async function AdminSetup() {
       />
       <div className="flex flex-col gap-4">
         <Panel>
-          <h2 className="px-5 pb-1 pt-4 font-heading text-base font-bold text-ink-heading">
+          <h2 className="px-5 pb-1 pt-4 font-sans text-base font-semibold text-ink-heading">
             Waiting for a quote {toQuote.length > 0 && <span className="text-neutral-500">({toQuote.length})</span>}
           </h2>
           {!canSell && <p className="px-5 pb-2 text-[12.5px] text-neutral-600">Only a platform admin can quote or decline.</p>}
@@ -231,7 +231,7 @@ export default async function AdminSetup() {
         </Panel>
 
         <Panel>
-          <h2 className="px-5 pb-2 pt-4 font-heading text-base font-bold text-ink-heading">
+          <h2 className="px-5 pb-2 pt-4 font-sans text-base font-semibold text-ink-heading">
             Quoted, waiting for the owner {quoted.length > 0 && <span className="text-neutral-500">({quoted.length})</span>}
           </h2>
           {quoted.length === 0 ? (
@@ -260,7 +260,7 @@ export default async function AdminSetup() {
         </Panel>
 
         <Panel>
-          <h2 className="px-5 pb-1 pt-4 font-heading text-base font-bold text-ink-heading">
+          <h2 className="px-5 pb-1 pt-4 font-sans text-base font-semibold text-ink-heading">
             Paid, Ascend is preparing it {paidRows.length > 0 && <span className="text-neutral-500">({paidRows.length})</span>}
           </h2>
           <p className="px-5 pb-2 text-[12.5px] text-neutral-600">
@@ -329,7 +329,7 @@ export default async function AdminSetup() {
         </Panel>
 
         <Panel>
-          <h2 className="px-5 pb-2 pt-4 font-heading text-base font-bold text-ink-heading">Last 30 days</h2>
+          <h2 className="px-5 pb-2 pt-4 font-sans text-base font-semibold text-ink-heading">Last 30 days</h2>
           {closedRows.length === 0 ? (
             <p className="border-t border-neutral-100 px-5 py-4 text-sm text-neutral-600">Nothing accepted, declined or withdrawn yet.</p>
           ) : (

@@ -84,7 +84,7 @@ export default async function PartnerView({
     <main className="min-h-screen bg-light-grey py-10">
       <div className="mx-auto max-w-2xl bg-white px-6 py-8">
         <p className="text-sm text-ink-muted">Shared business record</p>
-        <h1 className="mt-1 text-2xl font-semibold text-ink">
+        <h1 className="mt-1 text-2xl font-medium text-ink">
           {identity?.name ?? "Business record"}
         </h1>
         {identity && (
@@ -132,7 +132,7 @@ export default async function PartnerView({
 
         {data.report.revenue_summary && data.report.revenue_summary.length > 0 && (
           <section className="mt-8">
-            <h2 className="text-sm font-medium text-ink-muted">Monthly revenue</h2>
+            <h2 className="text-sm font-semibold text-ink-muted font-sans">Monthly revenue</h2>
             <table className="mt-3 w-full text-sm">
               <thead>
                 <tr className="border-b border-line text-left text-ink-muted">
@@ -194,7 +194,7 @@ export default async function PartnerView({
         )}
 
         <section className="mt-10 border-t border-line pt-5">
-          <h2 className="text-sm font-medium text-ink">Read this before deciding</h2>
+          <h2 className="text-sm font-semibold text-ink font-sans">Read this before deciding</h2>
           <ul className="mt-3 space-y-2">
             {data.limitations.map((limitation, i) => (
               <li key={i} className="text-sm text-ink-muted">

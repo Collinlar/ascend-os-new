@@ -13,7 +13,7 @@ export default function Loading() {
         </div>
       </header>
       <div className="mx-auto max-w-[1280px] px-4 pb-16 pt-7 sm:px-8">
-        <h1 className="font-heading text-[clamp(32px,4vw,52px)] font-extrabold leading-[1.05] tracking-[-0.02em] text-ink-heading">
+        <h1 className="font-heading text-[clamp(32px,4vw,52px)] font-medium leading-[1.05] tracking-[-0.02em] text-ink-heading">
           Whatever you need. Find it here.
         </h1>
         <p className="sr-only" role="status">

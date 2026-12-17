@@ -66,7 +66,7 @@ export default function ClassSchedule({
   const input = "min-h-[44px] rounded-control border border-line bg-white px-3 text-base text-ink focus:border-teal focus:outline-none sm:text-sm";
   return (
     <section className="flex flex-col gap-3 rounded-[20px] border border-line-brand bg-white px-[18px] py-4">
-      <h2 className="font-heading text-base font-bold text-ink-heading">Classes</h2>
+      <h2 className="font-sans text-base font-semibold text-ink-heading">Classes</h2>
       {classes.length === 0 ? (
         <p className="text-[13px] text-neutral-600">No classes scheduled. Customers see a class on your booking page once you add one.</p>
       ) : (

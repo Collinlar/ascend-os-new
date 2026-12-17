@@ -54,7 +54,7 @@ export default async function CustomerReturnPage({ searchParams = {} }: { search
           <Link href="/billing" className="tap inline-flex min-h-[44px] items-center self-start text-[13px] font-semibold text-teal-700 hover:text-teal-800">
             My Services
           </Link>
-          <h2 className="font-heading text-[22px] font-extrabold leading-tight text-ink-heading sm:text-[26px]">Customer Return</h2>
+          <h2 className="font-heading text-[22px] font-medium leading-tight text-ink-heading sm:text-[26px]">Customer Return</h2>
           <p className="max-w-[640px] text-[14px] text-neutral-600">Bring regulars back with follow-ups you approve. Only customers who agreed to hear from you, and nothing is sent until you say so.</p>
         </div>
         {note && <p className="rounded-[14px] bg-teal-50 px-4 py-3 text-[13.5px] text-teal-900">{note}</p>}
@@ -71,7 +71,7 @@ export default async function CustomerReturnPage({ searchParams = {} }: { search
               <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
                 <Card className="flex flex-col gap-3">
                   <span className="text-[11px] font-bold uppercase tracking-eyebrow text-neutral-500">Who it could reach today</span>
-                  <p className="font-heading text-[30px] font-extrabold leading-none text-ink-heading">
+                  <p className="font-heading text-[30px] font-medium leading-none text-ink-heading">
                     {n(a60.reachable)} <span className="text-[15px] font-semibold text-neutral-600">of {n(a60.inactive)} regulars</span>
                   </p>
                   <p className="text-[13.5px] text-neutral-700">
@@ -87,7 +87,7 @@ export default async function CustomerReturnPage({ searchParams = {} }: { search
                   )}
                 </Card>
                 <Card className="flex flex-col gap-3">
-                  <h3 className="font-heading text-[16px] font-bold text-ink-heading">What is in it</h3>
+                  <h3 className="font-sans text-[16px] font-semibold text-ink-heading">What is in it</h3>
                   <ul className="flex flex-col divide-y divide-neutral-100">
                     {d.entry.lines.map((l) => (
                       <li key={l.label} className="flex items-start justify-between gap-3 py-2">
@@ -135,7 +135,7 @@ export default async function CustomerReturnPage({ searchParams = {} }: { search
               <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
                 <Card className="flex flex-col gap-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="font-heading text-[17px] font-bold text-ink-heading">Running</h3>
+                    <h3 className="font-sans text-[17px] font-semibold text-ink-heading">Running</h3>
                     <EntitlementChip state="active" label={w.endsAt ? `Until ${day(w.endsAt)}` : "Running"} />
                   </div>
                   {!d.templateApproved && (
@@ -154,7 +154,7 @@ export default async function CustomerReturnPage({ searchParams = {} }: { search
                     ).map(([k, v]) => (
                       <div key={k} className="flex flex-col rounded-[14px] bg-neutral-50 px-3 py-2.5">
                         <dt className="text-[12px] font-semibold text-neutral-500">{k}</dt>
-                        <dd className="num font-heading text-[22px] font-extrabold text-ink-heading">{n(v)}</dd>
+                        <dd className="num font-heading text-[22px] font-medium text-ink-heading">{n(v)}</dd>
                       </div>
                     ))}
                   </dl>
@@ -179,7 +179,7 @@ export default async function CustomerReturnPage({ searchParams = {} }: { search
                   </div>
                 </Card>
                 <Card className="flex flex-col gap-3">
-                  <h3 className="font-heading text-[16px] font-bold text-ink-heading">What you approved</h3>
+                  <h3 className="font-sans text-[16px] font-semibold text-ink-heading">What you approved</h3>
                   <dl className="flex flex-col gap-2.5 text-[13px]">
                     {(
                       [

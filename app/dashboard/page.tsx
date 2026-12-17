@@ -19,7 +19,7 @@ export const dynamic = "force-dynamic";
 
 const ACCRA = "Africa/Accra";
 const panel = "min-w-0 rounded-[20px] border border-line-brand bg-white px-5 py-4";
-const heading = "font-heading text-base font-bold text-ink-heading";
+const heading = "font-sans text-base font-semibold text-ink-heading";
 
 export default async function Dashboard({ searchParams }: { searchParams: { days?: string } }) {
   await checkPageAccess("/dashboard");
@@ -35,7 +35,7 @@ export default async function Dashboard({ searchParams }: { searchParams: { days
     return (
       <main className="flex min-h-screen items-center justify-center bg-canvas px-5">
         <div className="max-w-sm text-center">
-          <h1 className="text-xl font-semibold text-ink">Sign in to open your business.</h1>
+          <h1 className="text-xl font-medium text-ink">Sign in to open your business.</h1>
           <p className="mt-2 text-sm text-ink-muted">
             We send a code to the WhatsApp number your business is set up with.
           </p>
@@ -85,7 +85,7 @@ export default async function Dashboard({ searchParams }: { searchParams: { days
         <header className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <p className="text-[13px] text-neutral-600">{accraLongDate()} · {scope}{!workspace.placeFilter && workspace.places.length === 1 ? ` · ${workspace.locationName}` : ""}</p>
-            <h1 className="mt-1 font-heading text-[28px] font-extrabold leading-tight text-ink-heading">
+            <h1 className="mt-1 font-heading text-[28px] font-medium leading-tight text-ink-heading">
               {greeting()}, {firstName}.
             </h1>
             <p className="mt-1 text-sm text-neutral-600">{metrics.length ? "Here’s how your business is doing." : "Here’s what you can do today."}</p>
@@ -103,7 +103,7 @@ export default async function Dashboard({ searchParams }: { searchParams: { days
           {metrics.map(k => (
             <Link key={k.label} href={k.href} className="tap flex min-w-0 flex-1 flex-col gap-1 rounded-[18px] border border-line-brand bg-white px-4 py-4 hover:border-teal-brand">
               <span className="text-[13px] text-neutral-600">{k.label}</span>
-              <span className="num font-heading text-[22px] font-extrabold text-ink-heading [overflow-wrap:anywhere]">{k.value}</span>
+              <span className="num font-heading text-[22px] font-medium text-ink-heading [overflow-wrap:anywhere]">{k.value}</span>
               <span className="text-xs text-neutral-600">{k.sub}</span>
             </Link>
           ))}
@@ -113,7 +113,7 @@ export default async function Dashboard({ searchParams }: { searchParams: { days
             <AttentionList rows={rows} quiet={data.missing.length ? "No items from the checks available." : "No priority actions right now."} />
             {quick.length > 0 && (
               <section aria-labelledby="quick">
-                <h2 id="quick" className="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-neutral-600">Quick actions</h2>
+                <h2 id="quick" className="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-neutral-600 font-sans">Quick actions</h2>
                 <div className="grid grid-cols-2 gap-2">
                   {quick.map(q => <Link key={q.href} href={q.href} className="tap flex min-h-[48px] items-center gap-2 rounded-control border border-line-brand bg-white px-3 py-2 text-[13px] font-semibold text-teal-800 hover:border-teal-brand">
                     <Icon name={q.icon} size={16} />{q.label}
@@ -176,7 +176,7 @@ function Performance({ days: series, scope, reports, bookings = false }: {
       </nav>
     </div>
     <p className="mt-3 text-[13px] text-neutral-600">{bookings ? "Scheduled bookings" : "Net recorded sales · All channels"} · {scope}</p>
-    <p className="num font-heading text-2xl font-extrabold text-ink-heading">{format(total)}</p>
+    <p className="num font-heading text-2xl font-medium text-ink-heading">{format(total)}</p>
     {high || low || days.some(d => d.count) ? <>
       <div aria-hidden className="relative mt-5 flex h-36 gap-1 sm:gap-2">
         <div className="absolute w-full border-t border-neutral-300" style={{ top: `${high / range * 100}%` }} />
@@ -206,7 +206,7 @@ function ReviewCard({ review }: { review: ReviewAttention }) {
     <section aria-labelledby="review-today" className="flex flex-col gap-2.5 rounded-[20px] border border-line-brand bg-white px-[18px] py-4">
       <div className="flex flex-col gap-0.5">
         <span className="text-[11px] font-semibold uppercase tracking-eyebrow text-teal-800">Business Review</span>
-        <h2 id="review-today" className="font-heading text-base font-bold text-ink-heading">
+        <h2 id="review-today" className="font-sans text-base font-semibold text-ink-heading">
           What needs my attention today?
         </h2>
         {made && <span className="text-[12.5px] text-neutral-600">From your review of {made}{review.stale ? ". Refresh it for this week." : ""}</span>}

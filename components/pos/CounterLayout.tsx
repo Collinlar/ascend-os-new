@@ -133,7 +133,7 @@ export default function CounterLayout({ till, onCloseShift }: { till: Till; onCl
         <img src="/brand/ascendsme-logo.webp" alt="AscendSME" width={120} height={22} className="h-[22px] w-auto brightness-0 invert" />
         <span aria-hidden className="h-[26px] w-px bg-white/15" />
         <span className="flex flex-col">
-          <span className="font-heading text-[15px] font-bold">{device?.label ?? "Till"}</span>
+          <span className="font-sans text-[15px] font-semibold">{device?.label ?? "Till"}</span>
           <span className="text-[12px] text-white/70">{shift ? `Shift open since ${clock(shift.openedAt)}` : "Ascend POS"}</span>
         </span>
         <span className="flex-1" />
@@ -155,7 +155,7 @@ export default function CounterLayout({ till, onCloseShift }: { till: Till; onCl
             <span className="text-[13.5px] font-semibold">{cashier.displayName}</span>
           </span>
         )}
-        <span className="num pl-1.5 font-heading text-[18px] font-bold">{clock(now)}</span>
+        <span className="num pl-1.5 font-sans text-[18px] font-semibold">{clock(now)}</span>
       </header>
 
       {/* @contrast-surface white */}
@@ -303,7 +303,7 @@ export default function CounterLayout({ till, onCloseShift }: { till: Till; onCl
                         </span>
                         <span className="line-clamp-2 px-1 text-[14.5px] font-semibold leading-snug text-ink">{item.name}</span>
                         <span className="mt-auto flex items-baseline justify-between px-1">
-                          <span className="num font-heading text-[16px] font-bold text-ink-heading">{formatGHS(item.price)}</span>
+                          <span className="num font-sans text-[16px] font-semibold text-ink-heading">{formatGHS(item.price)}</span>
                           {item.trackStock && item.localStock !== undefined && (
                             <span
                               className={`num text-[12px] font-semibold ${soldOut ? "text-danger-ink" : tone === "low" ? "text-gold-700" : "text-neutral-500"}`}
@@ -321,7 +321,7 @@ export default function CounterLayout({ till, onCloseShift }: { till: Till; onCl
             <aside className="flex w-[400px] flex-none flex-col border-l border-neutral-100 bg-white xl:w-[440px]" aria-label="This sale">
               <div className="flex flex-none items-center justify-between px-5 pb-3 pt-4">
                 <span className="flex flex-col">
-                  <span className="font-heading text-[19px] font-extrabold text-ink-heading">This sale</span>
+                  <span className="font-sans text-[19px] font-semibold text-ink-heading">This sale</span>
                   <span className="text-[12.5px] text-neutral-500">
                     {items === 0 ? "Nothing in it yet" : `${items} item${items === 1 ? "" : "s"}`}
                   </span>
@@ -355,7 +355,7 @@ export default function CounterLayout({ till, onCloseShift }: { till: Till; onCl
                     <span className="flex h-[60px] w-[60px] items-center justify-center rounded-full bg-teal-50 text-teal-700">
                       <Icon name="sell" size={26} />
                     </span>
-                    <span className="font-heading text-[17px] font-bold text-ink-heading">Ready for the next customer</span>
+                    <span className="font-sans text-[17px] font-semibold text-ink-heading">Ready for the next customer</span>
                     <span className="text-[13.5px] text-neutral-600">Scan an item or tap a product to start.</span>
                   </div>
                 ) : (
@@ -409,8 +409,8 @@ export default function CounterLayout({ till, onCloseShift }: { till: Till; onCl
                 )}
                 <DiscountRow till={till} onOpen={() => setSheet("discount")} />
                 <div className="flex items-baseline justify-between border-t border-dashed border-neutral-200 pt-2">
-                  <span className="font-heading text-[17px] font-bold text-ink-heading">Total</span>
-                  <span className="num font-heading text-[30px] font-extrabold tracking-[-0.02em] text-ink-heading">{formatGHS(total)}</span>
+                  <span className="font-sans text-[17px] font-semibold text-ink-heading">Total</span>
+                  <span className="num font-heading text-[30px] font-medium tracking-[-0.02em] text-ink-heading">{formatGHS(total)}</span>
                 </div>
                 <div className="mt-1 flex gap-2">
                   <button
@@ -426,7 +426,7 @@ export default function CounterLayout({ till, onCloseShift }: { till: Till; onCl
                       setPaying(true);
                     }}
                     disabled={cart.length === 0}
-                    className="tap num flex h-16 flex-1 items-center justify-center rounded-card bg-teal font-heading text-[19px] font-extrabold text-white shadow-[0_12px_26px_rgba(0,122,111,0.25)] disabled:opacity-40 disabled:shadow-none"
+                    className="tap num flex h-16 flex-1 items-center justify-center rounded-card bg-teal font-sans text-[19px] font-semibold text-white shadow-[0_12px_26px_rgba(0,122,111,0.25)] disabled:opacity-40 disabled:shadow-none"
                   >
                     Charge {formatGHS(total)}
                   </button>
@@ -452,7 +452,7 @@ export default function CounterLayout({ till, onCloseShift }: { till: Till; onCl
               </button>
               <span className="flex flex-col">
                 <span className="text-[12.5px] text-neutral-600">{till.customer ? `To pay, ${till.customer.name}` : "To pay"}</span>
-                <span className="num font-heading text-[44px] font-extrabold tracking-[-0.02em] text-ink-heading">{formatGHS(total)}</span>
+                <span className="num font-heading text-[44px] font-medium tracking-[-0.02em] text-ink-heading">{formatGHS(total)}</span>
               </span>
               <div className="min-h-0 flex-1 overflow-y-auto border-t border-neutral-200">
                 {cart.map((l) => (
@@ -482,7 +482,7 @@ export default function CounterLayout({ till, onCloseShift }: { till: Till; onCl
                 <div className="flex flex-col gap-3.5">
                   <span className="flex flex-col">
                     <span className="text-[13px] text-neutral-500">Cash received</span>
-                    <span className={`num font-heading text-[46px] font-extrabold tracking-[-0.02em] ${tendered ? "text-ink-heading" : "text-neutral-500"}`}>
+                    <span className={`num font-heading text-[46px] font-medium tracking-[-0.02em] ${tendered ? "text-ink-heading" : "text-neutral-500"}`}>
                       {formatGHS(paid)}
                     </span>
                   </span>
@@ -504,8 +504,8 @@ export default function CounterLayout({ till, onCloseShift }: { till: Till; onCl
                       !tendered ? "bg-neutral-50 text-neutral-600" : enough ? "bg-success-tint text-success-ink" : "bg-gold-100 text-gold-700"
                     }`}
                   >
-                    <span className="font-heading text-[17px] font-bold">{enough || !tendered ? "Change" : "Still to pay"}</span>
-                    <span className="num font-heading text-[34px] font-extrabold">
+                    <span className="font-sans text-[17px] font-semibold">{enough || !tendered ? "Change" : "Still to pay"}</span>
+                    <span className="num font-heading text-[34px] font-medium">
                       {formatGHS(enough ? cents(paid - total) : tendered ? cents(total - paid) : 0)}
                     </span>
                   </div>
@@ -516,7 +516,7 @@ export default function CounterLayout({ till, onCloseShift }: { till: Till; onCl
                       key={k}
                       onClick={() => setTendered((t) => pressKey(t, k))}
                       aria-label={k === "back" ? "Delete the last digit" : k === "." ? "Decimal point" : k}
-                      className="tap flex items-center justify-center rounded-[14px] bg-neutral-50 font-heading text-[24px] font-bold text-ink active:bg-teal-50"
+                      className="tap flex items-center justify-center rounded-[14px] bg-neutral-50 font-heading text-[24px] font-medium text-ink active:bg-teal-50"
                     >
                       {k === "back" ? "←" : k}
                     </button>
@@ -527,7 +527,7 @@ export default function CounterLayout({ till, onCloseShift }: { till: Till; onCl
               <button
                 onClick={finish}
                 disabled={!pay.payment || saving}
-                className="tap num flex h-16 flex-none items-center justify-center rounded-[18px] bg-teal font-heading text-[19px] font-extrabold text-white disabled:opacity-40"
+                className="tap num flex h-16 flex-none items-center justify-center rounded-[18px] bg-teal font-sans text-[19px] font-semibold text-white disabled:opacity-40"
               >
                 {pay.label}
               </button>
@@ -542,7 +542,7 @@ export default function CounterLayout({ till, onCloseShift }: { till: Till; onCl
             {/* The receipt as it went to the printer. */}
             <div className="flex w-[400px] flex-none justify-center overflow-y-auto bg-neutral-50 p-7">
               <div className="mono flex w-[320px] flex-col gap-2.5 self-start bg-white px-5 pb-6 pt-5 text-[12px] leading-relaxed text-ink shadow-[0_8px_24px_rgba(2,60,55,0.08)]">
-                <span className="text-center font-heading text-[16px] font-extrabold">{lastReceipt.doc.businessName}</span>
+                <span className="text-center font-sans text-[16px] font-semibold">{lastReceipt.doc.businessName}</span>
                 <span className="border-t-[1.5px] border-dashed border-neutral-300" />
                 <span className="flex justify-between">
                   <span>Receipt</span>
@@ -613,7 +613,7 @@ export default function CounterLayout({ till, onCloseShift }: { till: Till; onCl
                 <Icon name="check" size={34} />
               </span>
               <span className="flex flex-col gap-1">
-                <span className="font-heading text-[30px] font-extrabold text-ink-heading">Sale complete</span>
+                <span className="font-heading text-[30px] font-medium text-ink-heading">Sale complete</span>
                 <span className="mono text-[14px] text-neutral-600">
                   {lastReceipt.number} · {formatGHS(lastReceipt.total)} · {lastReceipt.doc.paymentMethod}
                 </span>
@@ -621,8 +621,8 @@ export default function CounterLayout({ till, onCloseShift }: { till: Till; onCl
               {/* @contrast-surface navy */}
               {(lastReceipt.doc.change ?? 0) > 0 && (
                 <div className="flex items-center justify-between rounded-[20px] bg-navy px-[22px] py-[18px] text-white">
-                  <span className="font-heading text-[18px] font-bold">Give change</span>
-                  <span className="num font-heading text-[40px] font-extrabold text-teal-mint-bright">{formatGHS(lastReceipt.doc.change ?? 0)}</span>
+                  <span className="font-sans text-[18px] font-semibold">Give change</span>
+                  <span className="num font-heading text-[40px] font-medium text-teal-mint-bright">{formatGHS(lastReceipt.doc.change ?? 0)}</span>
                 </div>
               )}
               {/* @contrast-surface white */}
@@ -648,7 +648,7 @@ export default function CounterLayout({ till, onCloseShift }: { till: Till; onCl
               <button
                 autoFocus
                 onClick={nextSale}
-                className="tap flex h-[66px] items-center justify-center rounded-[18px] bg-teal font-heading text-[19px] font-extrabold text-white"
+                className="tap flex h-[66px] items-center justify-center rounded-[18px] bg-teal font-sans text-[19px] font-semibold text-white"
               >
                 Start the next sale
               </button>

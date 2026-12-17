@@ -100,7 +100,7 @@ export default function ShiftClose({
     return (
       <TillFrame title="Shift closed" intro={`Expected ${formatGHS(result.expected)} in the drawer.`}>
         <p
-          className={`mt-5 rounded-control px-4 py-3 font-heading text-[18px] font-bold ${
+          className={`mt-5 rounded-control px-4 py-3 font-sans text-[18px] font-semibold ${
             result.difference === 0 ? "bg-success-tint text-success-ink" : "bg-gold-100 text-gold-700"
           }`}
         >
@@ -144,7 +144,7 @@ export default function ShiftClose({
             value={expenseAmount}
             onChange={(e) => setExpenseAmount(e.target.value)}
             placeholder="0"
-            className="num mt-1 h-12 w-full rounded-control border-[1.5px] border-line-brand bg-white px-3 font-heading text-[18px] font-bold text-ink-heading placeholder:text-neutral-500 focus:border-teal focus:outline-none"
+            className="num mt-1 h-12 w-full rounded-control border-[1.5px] border-line-brand bg-white px-3 font-sans text-[18px] font-semibold text-ink-heading placeholder:text-neutral-500 focus:border-teal focus:outline-none"
           />
           <label htmlFor="expenseReason" className="block pt-1 text-[13.5px] font-semibold text-ink">
             What was it for?
@@ -218,7 +218,7 @@ export default function ShiftClose({
         <button
           onClick={finish}
           disabled={busy || declared.trim() === ""}
-          className="tap flex h-14 flex-[2] items-center justify-center rounded-[14px] bg-navy font-heading text-[17px] font-extrabold text-white disabled:opacity-40"
+          className="tap flex h-14 flex-[2] items-center justify-center rounded-[14px] bg-navy font-sans text-[17px] font-semibold text-white disabled:opacity-40"
         >
           {busy ? "Closing your shift..." : "Close my shift"}
         </button>
@@ -231,7 +231,7 @@ function Row({ label, value, strong }: { label: string; value: string; strong?: 
   return (
     <div className="flex items-baseline justify-between gap-3">
       <dt className={strong ? "font-semibold text-ink" : "text-neutral-600"}>{label}</dt>
-      <dd className={`num ${strong ? "font-heading text-[18px] font-extrabold text-ink-heading" : "font-semibold text-ink"}`}>{value}</dd>
+      <dd className={`num ${strong ? "font-sans text-[18px] font-semibold text-ink-heading" : "font-semibold text-ink"}`}>{value}</dd>
     </div>
   );
 }

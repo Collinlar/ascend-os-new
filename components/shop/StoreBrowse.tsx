@@ -126,7 +126,7 @@ export default function StoreBrowse({
   const servicesFirst = bookable && (!retail || look.layout === "services");
   const bookingSection = services.length > 0 && (
     <section id="services" className="mt-9 scroll-mt-24">
-      <h2 className="font-heading text-[20px] font-extrabold text-ink-heading">Book with us</h2>
+      <h2 className="font-heading text-[20px] font-medium text-ink-heading">Book with us</h2>
       <p className="mt-1 text-[14px] text-neutral-600">Pick a time on the booking page.</p>
       <div className="mt-3 flex flex-col rounded-[20px] border border-neutral-100">
         {services.map((sv) => (
@@ -156,7 +156,7 @@ export default function StoreBrowse({
     <main className="mx-auto max-w-[1280px] px-4 pb-10 pt-4 sm:px-8">
       <section className="flex overflow-hidden rounded-[22px]" style={{ background: accent.tint }}>
         <div className="min-w-0 flex-1 self-center p-4 sm:p-8">
-          <h1 className="break-words font-heading text-2xl font-extrabold leading-tight tracking-tight sm:text-4xl" style={{ color: accent.hex }}>{businessName}</h1>
+          <h1 className="break-words font-heading text-2xl font-medium leading-tight tracking-tight sm:text-4xl" style={{ color: accent.hex }}>{businessName}</h1>
           {look.summary && <p className="mt-2 line-clamp-3 text-sm text-ink sm:text-base">{look.summary}</p>}
           <a href={servicesFirst ? "#services" : "#products"} style={{ background: accent.hex }}
             className="mt-3 inline-flex min-h-[44px] items-center rounded-full bg-teal px-5 text-sm font-bold text-white">
@@ -223,7 +223,7 @@ export default function StoreBrowse({
             </div>
           )}
           <div className="relative my-3 flex items-center justify-between gap-2">
-            <h2 aria-live="polite" className="font-heading text-lg font-bold">{picked?.name ?? "Shop products"} <span className="text-sm text-neutral-600">({shown.length})</span></h2>
+            <h2 aria-live="polite" className="font-sans text-lg font-semibold">{picked?.name ?? "Shop products"} <span className="text-sm text-neutral-600">({shown.length})</span></h2>
             <details className="flex-none">
               <summary className="cursor-pointer py-3 text-sm font-bold">Sort &amp; filter{filtering ? " •" : ""}</summary>
               <div className="absolute right-0 z-20 flex w-full max-w-xs flex-wrap gap-2 rounded-panel border border-line bg-white p-3 shadow-card">
@@ -268,7 +268,7 @@ export default function StoreBrowse({
       )}
       {!servicesFirst && bookingSection}
       <section id="about" className="mt-10 scroll-mt-24 rounded-panel p-5" style={{ background: accent.tint }}>
-        <h2 className="font-heading text-lg font-bold">About {businessName}</h2>
+        <h2 className="font-sans text-lg font-semibold">About {businessName}</h2>
         <p className="mb-2 text-sm">{[city, since && `On Ascend since ${since}`, verified && "Verified by AscendSME"].filter(Boolean).join(" · ")}</p>
         {look.summary && <p className="mb-3 text-sm">{look.summary}</p>}
         {retail && <div className="mb-3 flex flex-wrap gap-4 text-sm">
@@ -330,7 +330,7 @@ function Tile({
           <span className="absolute left-2 top-2 z-10 rounded-full bg-white/95 px-2.5 py-1 text-[12px] font-bold text-danger-ink">Sold out</span>
         )}
       </div>
-      <h3 className="mt-3 break-words text-sm font-semibold leading-5 sm:text-base">
+      <h3 className="mt-3 break-words text-sm font-semibold leading-5 sm:text-base font-sans">
         <a className="after:absolute after:inset-0" href={`/s/${slug}?product=${product.id}`}
           onClick={(e) => {
             if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;

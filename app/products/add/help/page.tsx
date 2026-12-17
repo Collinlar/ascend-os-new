@@ -71,7 +71,7 @@ export default async function HelpPage({ searchParams }: { searchParams: { from?
       </Link>
       <div className="flex max-w-[760px] flex-col gap-4">
         <div className="flex flex-col gap-1">
-          <h2 className="font-heading text-[24px] font-bold leading-tight text-ink-heading">Let Ascend help with your products.</h2>
+          <h2 className="font-heading text-[24px] font-medium leading-tight text-ink-heading">Let Ascend help with your products.</h2>
           <p className="text-[14px] text-neutral-700">
             Matching a list, counting stock, photos, training or moving from another system. Tell us what you need and Ascend writes you a quote. Adding products yourself stays free.
           </p>

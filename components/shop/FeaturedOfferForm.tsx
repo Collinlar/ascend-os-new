@@ -95,7 +95,7 @@ export default function FeaturedOfferForm({
         // @contrast-ignore white on the deep navy ground (#0F172A), 17:1
         <div className="flex flex-col gap-1 rounded-[18px] bg-navy-deep px-4 py-4 text-white" aria-label="Preview of the offer">
           <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-teal-mint-bright">{headline}</span>
-          {body && <span className="font-heading text-[16px] font-bold leading-snug">{body}</span>}
+          {body && <span className="font-sans text-[16px] font-semibold leading-snug">{body}</span>}
         </div>
       )}
       <span className="flex flex-wrap items-center gap-3">

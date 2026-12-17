@@ -132,7 +132,7 @@ export default function TerminalLayout({ till, onCloseShift }: { till: Till; onC
           </button>
         )}
         <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate font-heading text-[17px] font-extrabold leading-tight text-ink-heading">{title}</span>
+          <span className="truncate font-sans text-[17px] font-semibold leading-tight text-ink-heading">{title}</span>
           <span className="truncate text-[11.5px] text-neutral-500">{subtitle}</span>
         </span>
         {held.length > 0 && screen === "sell" && (
@@ -322,7 +322,7 @@ export default function TerminalLayout({ till, onCloseShift }: { till: Till; onC
                       </span>
                       <span className="line-clamp-2 px-0.5 text-[13.5px] font-semibold leading-snug text-ink">{item.name}</span>
                       <span className="mt-auto flex items-baseline justify-between gap-1 px-0.5">
-                        <span className="num font-heading text-[14.5px] font-bold text-ink-heading">{formatGHS(item.price)}</span>
+                        <span className="num font-sans text-[14.5px] font-semibold text-ink-heading">{formatGHS(item.price)}</span>
                         {item.trackStock && item.localStock !== undefined && (
                           <span
                             className={`num text-[11.5px] font-semibold ${soldOut ? "text-danger-ink" : tone === "low" ? "text-gold-700" : "text-neutral-500"}`}
@@ -343,7 +343,7 @@ export default function TerminalLayout({ till, onCloseShift }: { till: Till; onC
               >
                 <span className="flex h-7 min-w-[28px] items-center justify-center rounded-full bg-white/20 px-1.5 text-[13px] font-bold">{items}</span>
                 <span className="flex-1 text-left text-[14.5px] font-semibold">View this sale</span>
-                <span className="num font-heading text-[17px] font-extrabold">{formatGHS(total)}</span>
+                <span className="num font-sans text-[17px] font-semibold">{formatGHS(total)}</span>
                 <Icon name="chev" size={16} />
               </button>
             )}
@@ -404,8 +404,8 @@ export default function TerminalLayout({ till, onCloseShift }: { till: Till; onC
               )}
               <DiscountRow till={till} onOpen={() => setSheet("discount")} />
               <div className="flex items-baseline justify-between">
-                <span className="font-heading text-[15px] font-bold text-ink-heading">Total</span>
-                <span className="num font-heading text-[26px] font-extrabold tracking-[-0.02em] text-ink-heading">{formatGHS(total)}</span>
+                <span className="font-sans text-[15px] font-semibold text-ink-heading">Total</span>
+                <span className="num font-heading text-[26px] font-medium tracking-[-0.02em] text-ink-heading">{formatGHS(total)}</span>
               </div>
               <div className="flex gap-1.5">
                 <button
@@ -423,7 +423,7 @@ export default function TerminalLayout({ till, onCloseShift }: { till: Till; onC
                     setScreen("pay");
                   }}
                   disabled={cart.length === 0}
-                  className="tap num flex h-[54px] flex-1 items-center justify-center rounded-[14px] bg-teal font-heading text-[17px] font-extrabold text-white disabled:opacity-40"
+                  className="tap num flex h-[54px] flex-1 items-center justify-center rounded-[14px] bg-teal font-sans text-[17px] font-semibold text-white disabled:opacity-40"
                 >
                   Charge {formatGHS(total)}
                 </button>
@@ -436,7 +436,7 @@ export default function TerminalLayout({ till, onCloseShift }: { till: Till; onC
           <div className="flex min-h-0 flex-1 flex-col bg-white">
             <div className="flex flex-none items-baseline justify-between px-3.5 pb-2 pt-3">
               <span className="text-[12.5px] text-neutral-600">{till.customer ? `To pay, ${till.customer.name}` : "To pay"}</span>
-              <span className="num font-heading text-[28px] font-extrabold tracking-[-0.02em] text-ink-heading">{formatGHS(total)}</span>
+              <span className="num font-heading text-[28px] font-medium tracking-[-0.02em] text-ink-heading">{formatGHS(total)}</span>
             </div>
             <div className="flex-none px-3 pb-2">
               <PayTabs choice={pay} />
@@ -449,7 +449,7 @@ export default function TerminalLayout({ till, onCloseShift }: { till: Till; onC
             <div className="flex min-h-0 flex-1 flex-col gap-2 px-3">
               <div className="flex items-center justify-between rounded-control bg-neutral-50 px-3 py-2">
                 <span className="text-[12.5px] text-neutral-600">Received</span>
-                <span className={`num font-heading text-[24px] font-extrabold ${tendered ? "text-ink-heading" : "text-neutral-500"}`}>
+                <span className={`num font-heading text-[24px] font-medium ${tendered ? "text-ink-heading" : "text-neutral-500"}`}>
                   {formatGHS(paid)}
                 </span>
               </div>
@@ -472,7 +472,7 @@ export default function TerminalLayout({ till, onCloseShift }: { till: Till; onC
                     key={k}
                     onClick={() => key(k)}
                     aria-label={k === "back" ? "Delete the last digit" : k === "." ? "Decimal point" : k}
-                    className="tap flex items-center justify-center rounded-[10px] bg-neutral-50 font-heading text-[19px] font-bold text-ink active:bg-teal-50"
+                    className="tap flex items-center justify-center rounded-[10px] bg-neutral-50 font-sans text-[19px] font-semibold text-ink active:bg-teal-50"
                   >
                     {k === "back" ? "←" : k}
                   </button>
@@ -484,7 +484,7 @@ export default function TerminalLayout({ till, onCloseShift }: { till: Till; onC
                 }`}
               >
                 <span className="text-[13.5px] font-bold">{enough || !tendered ? "Change" : "Still to pay"}</span>
-                <span className="num font-heading text-[20px] font-extrabold">
+                <span className="num font-heading text-[20px] font-medium">
                   {formatGHS(enough ? cents(paid - total) : tendered ? cents(total - paid) : 0)}
                 </span>
               </div>
@@ -493,7 +493,7 @@ export default function TerminalLayout({ till, onCloseShift }: { till: Till; onC
             <button
               onClick={finish}
               disabled={!pay.payment || saving}
-              className="tap num mx-3 mb-3 mt-2.5 flex h-14 flex-none items-center justify-center rounded-[14px] bg-teal font-heading text-[16.5px] font-extrabold text-white disabled:opacity-40"
+              className="tap num mx-3 mb-3 mt-2.5 flex h-14 flex-none items-center justify-center rounded-[14px] bg-teal font-sans text-[16.5px] font-semibold text-white disabled:opacity-40"
             >
               {pay.label}
             </button>
@@ -507,7 +507,7 @@ export default function TerminalLayout({ till, onCloseShift }: { till: Till; onC
                 <Icon name="check" size={28} />
               </span>
               <span className="flex flex-col">
-                <span className="font-heading text-[21px] font-extrabold text-ink-heading">Sale complete</span>
+                <span className="font-heading text-[21px] font-medium text-ink-heading">Sale complete</span>
                 <span className="mono text-[12.5px] text-neutral-600">
                   {lastReceipt.number} · {formatGHS(lastReceipt.total)} · {lastReceipt.doc.paymentMethod}
                 </span>
@@ -519,8 +519,8 @@ export default function TerminalLayout({ till, onCloseShift }: { till: Till; onC
             {/* @contrast-surface navy */}
             {(lastReceipt.doc.change ?? 0) > 0 && (
               <div className="flex items-center justify-between rounded-card bg-navy px-4 py-3.5 text-white">
-                <span className="font-heading text-[15px] font-bold">Give change</span>
-                <span className="num font-heading text-[30px] font-extrabold text-teal-mint-bright">{formatGHS(lastReceipt.doc.change ?? 0)}</span>
+                <span className="font-sans text-[15px] font-semibold">Give change</span>
+                <span className="num font-heading text-[30px] font-medium text-teal-mint-bright">{formatGHS(lastReceipt.doc.change ?? 0)}</span>
               </div>
             )}
             {/* @contrast-surface white */}
@@ -547,7 +547,7 @@ export default function TerminalLayout({ till, onCloseShift }: { till: Till; onC
             <div className="flex-1" />
             <button
               onClick={() => setScreen("sell")}
-              className="tap flex h-14 items-center justify-center rounded-[14px] bg-teal font-heading text-[17px] font-extrabold text-white"
+              className="tap flex h-14 items-center justify-center rounded-[14px] bg-teal font-sans text-[17px] font-semibold text-white"
             >
               Start the next sale
             </button>

@@ -29,7 +29,7 @@ export default function BookingLink({
       <p className="text-[11px] font-semibold uppercase tracking-eyebrow text-teal-dark">
         Your booking page
       </p>
-      <h2 className="mt-2 text-lg font-extrabold tracking-[-0.02em] text-ink">
+      <h2 className="mt-2 text-lg font-semibold tracking-[-0.02em] text-ink font-sans">
         Send this to anyone who wants a time.
       </h2>
       <p className="num mt-3 break-all rounded-panel bg-light-grey px-3 py-2 text-sm text-ink">

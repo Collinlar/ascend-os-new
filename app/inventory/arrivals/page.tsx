@@ -53,7 +53,7 @@ export default async function Arrivals() {
           {mine.map((t) => (
             <Panel key={t.id} className="px-5 py-4">
               <p className="text-[11px] font-semibold uppercase tracking-eyebrow text-neutral-500">To {t.to}</p>
-              <h2 className="mt-1 font-heading text-[17px] font-bold text-ink-heading">
+              <h2 className="mt-1 font-sans text-[17px] font-semibold text-ink-heading">
                 {t.lines.length} {t.lines.length === 1 ? "product" : "products"} from {t.from}
               </h2>
               <p className="mt-0.5 text-[12.5px] text-neutral-600">

@@ -146,6 +146,27 @@ const config: Config = {
           // reads at 2.61:1. This carries white at 5.18.
           700: "#C2410C",
         },
+        // Website and marketing (type and visual style from Landing Page v4,
+        // December 2026). A warmer, quieter ground than the app: off-white
+        // page, soft green-grey panels, deep teal for dark sections. Every
+        // text pair still reaches 4.5:1. The brand teal #00A99D carries
+        // white at only 2.9:1, so a teal pill with white text uses
+        // site-action, the same hue deeper.
+        site: {
+          bg: "#FCFCFA",
+          soft: "#F2F5F3",
+          ink: "#14201F",
+          muted: "#5D6766",
+          label: "#00766E",
+          action: "#00766E",
+          "action-hover": "#006B62",
+          teal: "#00A99D",
+          deep: "#0A2E2A",
+          accent: "#7FE0D6",
+          // Muted text on the deep teal (8.9:1).
+          "on-deep": "#9FD9D2",
+          line: "rgba(20,32,31,0.08)",
+        },
         tier: {
           foundation: "#64748B",
           growth: "#008678",
@@ -161,12 +182,26 @@ const config: Config = {
       },
       fontSize: {
         // The design leans on a tight display scale.
-        display: ["46px", { lineHeight: "1.1", letterSpacing: "-0.025em" }],
+        // Headings are Outfit at a light weight with -0.02em tracking
+        // (Landing Page v4 type style). Size carries the hierarchy, not
+        // weight.
+        display: ["46px", { lineHeight: "1.1", letterSpacing: "-0.02em" }],
         headline: ["38px", { lineHeight: "1.15", letterSpacing: "-0.02em" }],
-        title: ["26px", { lineHeight: "1.2", letterSpacing: "-0.015em" }],
+        title: ["26px", { lineHeight: "1.2", letterSpacing: "-0.02em" }],
+        // Website scale, desktop sizes. Each has a phone size, set with a
+        // breakpoint where it is used: hero 40, section 34, closing 34,
+        // quote 21.
+        "site-hero": ["62px", { lineHeight: "1.08", letterSpacing: "-0.02em" }],
+        "site-section": ["48px", { lineHeight: "1.1", letterSpacing: "-0.02em" }],
+        "site-close": ["52px", { lineHeight: "1.1", letterSpacing: "-0.02em" }],
+        "site-card": ["30px", { lineHeight: "1.15", letterSpacing: "-0.02em" }],
+        "site-quote": ["26px", { lineHeight: "1.35", letterSpacing: "-0.02em" }],
+        "site-lead": ["18px", { lineHeight: "1.55" }],
       },
       letterSpacing: {
-        eyebrow: "0.18em",
+        // Labels and eyebrows: Inter 600, uppercase, 0.14em.
+        eyebrow: "0.14em",
+        heading: "-0.02em",
       },
       borderRadius: {
         // The design leans on a soft 16px card; controls 12px; chips and
@@ -176,6 +211,9 @@ const config: Config = {
         hero: "24px",
         control: "12px",
         chip: "10px",
+        // Website: flat cards at 20px, photos at 22px.
+        "site-card": "20px",
+        photo: "22px",
       },
       boxShadow: {
         // Teal-tinted depth is the brand signature, never neutral grey.
@@ -203,6 +241,11 @@ const config: Config = {
           "0%": { transform: "scale(.85)", opacity: "0" },
           "100%": { transform: "scale(1)", opacity: "1" },
         },
+        // Website motion: restrained fades only, 0.3 to 0.5s.
+        fadein: {
+          from: { opacity: "0" },
+          to: { opacity: "1" },
+        },
         pulsedot: {
           "0%,100%": { opacity: ".28" },
           "50%": { opacity: "1" },
@@ -213,6 +256,7 @@ const config: Config = {
         sheetup: "sheetup .24s ease-out",
         popin: "popin .18s ease-out",
         pulsedot: "pulsedot 1.6s ease-in-out infinite",
+        fadein: "fadein .4s ease-out",
       },
     },
   },

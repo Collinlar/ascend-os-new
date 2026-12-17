@@ -102,7 +102,7 @@ export default function ConnectDevice({
           </li>
           <li>
             <p className="font-semibold">2. Type this code on it</p>
-            <p className="num mt-1 font-heading text-4xl font-extrabold tracking-widest text-teal-dark">{made.code}</p>
+            <p className="num mt-1 font-heading text-4xl font-medium tracking-widest text-teal-dark">{made.code}</p>
             <p className="mt-1 text-[13px] text-neutral-700">
               It works once, for {made.minutes} minutes, and only for your business. We will not show it again.
             </p>
@@ -135,7 +135,7 @@ export default function ConnectDevice({
 
   return (
     <Shell>
-      <h2 className="font-heading text-lg font-bold text-ink-heading">Connect a selling device</h2>
+      <h2 className="font-sans text-lg font-semibold text-ink-heading">Connect a selling device</h2>
 
       {/* The phone in the owner's hand can skip the code entirely. */}
       <div className="mt-3">

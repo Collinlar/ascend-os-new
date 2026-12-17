@@ -128,7 +128,7 @@ export function DeviceManagement({
 
   return (
     <section className="rounded-[18px] border border-line-brand bg-white px-5 py-4">
-      <h2 className="mb-2 font-heading text-base font-bold text-ink-heading">Manage this device</h2>
+      <h2 className="mb-2 font-sans text-base font-semibold text-ink-heading">Manage this device</h2>
 
       {renaming ? (
         <form
@@ -169,7 +169,7 @@ export function DeviceManagement({
           </button>
         ) : (
           <div role="dialog" aria-labelledby="revoke-title" className="flex flex-col gap-3 rounded-[14px] bg-danger-tint px-4 py-4">
-            <h3 id="revoke-title" className="font-heading text-[15px] font-bold text-danger-ink">Revoke {device.label}&apos;s access?</h3>
+            <h3 id="revoke-title" className="font-sans text-[15px] font-semibold text-danger-ink">Revoke {device.label}&apos;s access?</h3>
             <ul className="flex list-disc flex-col gap-1.5 pl-5 text-[13px] text-ink">
               <li>It will no longer be able to act for your business once the restriction reaches it.</li>
               <li>Its past sales, receipts and shifts stay in your records.</li>

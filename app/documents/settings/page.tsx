@@ -57,7 +57,7 @@ export default async function DocumentSettings() {
                 className={`tap flex min-h-[64px] items-center gap-3 px-4 py-3 hover:bg-teal-50 ${i > 0 ? "border-t border-neutral-100" : ""}`}
               >
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="font-heading text-[15px] font-bold text-ink-heading">{s.title}</span>
+                  <span className="font-sans text-[15px] font-semibold text-ink-heading">{s.title}</span>
                   <span className="text-[13px] text-neutral-600">{s.what}</span>
                   <span className="truncate text-xs text-teal-800">{summary(s.key, data)}</span>
                 </span>

@@ -163,7 +163,7 @@ export default function CategoryManager({ businessId, summary }: { businessId: s
       {/* Names that read as one category: "Drinks", "drinks" and "Drink". */}
       {alike.length > 0 && (
         <section aria-labelledby="alike-title" className="rounded-[16px] border border-gold-rule/40 bg-gold-light px-4 py-3.5">
-          <h2 id="alike-title" className="font-heading text-[15px] font-bold text-ink">
+          <h2 id="alike-title" className="font-sans text-[15px] font-semibold text-ink">
             {alike.length === 1 ? "These look like one category." : `${n(alike.length)} groups look like one category each.`}
           </h2>
           <p className="mt-0.5 text-[13px] text-neutral-700">Customers see them as separate groups on the till and your Shop.</p>

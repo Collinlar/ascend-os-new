@@ -159,7 +159,7 @@ export default function MotReview({
 
       {needsWork.length > 0 && (
         <section className="mt-8">
-          <h2 className="text-sm font-medium text-ink-muted">What to do</h2>
+          <h2 className="text-sm font-semibold text-ink-muted font-sans">What to do</h2>
           <div className="mt-3 space-y-3">
             {needsWork.map((check) => {
               const verdict = VERDICT[check.verdict] ?? VERDICT.attention;
@@ -184,7 +184,7 @@ export default function MotReview({
 
       {fine.length > 0 && (
         <section className="mt-8">
-          <h2 className="text-sm font-medium text-ink-muted">Checked and fine</h2>
+          <h2 className="text-sm font-semibold text-ink-muted font-sans">Checked and fine</h2>
           <div className="mt-3 space-y-2">
             {fine.map((check) => {
               const verdict = VERDICT[check.verdict] ?? VERDICT.pass;

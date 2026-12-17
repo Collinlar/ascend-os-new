@@ -109,7 +109,7 @@ export default async function AskPage({ params, searchParams }: { params: { sku:
         <div className="flex min-w-0 flex-col gap-4">
           <Card>
             <div className="flex flex-wrap items-start justify-between gap-2">
-              <h2 className="font-heading text-[18px] font-bold text-ink-heading">{name}</h2>
+              <h2 className="font-sans text-[18px] font-semibold text-ink-heading">{name}</h2>
               {state && <Pill tone={state.tone}>{state.label}</Pill>}
             </div>
             <p className="mt-1 text-[13.5px] text-neutral-600">{offer.blurb}</p>
@@ -117,7 +117,7 @@ export default async function AskPage({ params, searchParams }: { params: { sku:
           </Card>
 
           <Card>
-            <h2 className="mb-3 font-heading text-base font-bold text-ink-heading">Where this is</h2>
+            <h2 className="mb-3 font-sans text-base font-semibold text-ink-heading">Where this is</h2>
             <PurchaseStatus steps={status.steps} current={status.current} label="Where this request is" />
             <p className="mt-3 text-[12.5px] text-neutral-500">
               Paying never gives anyone access to your business. Ascend asks you first, and you can say no.
@@ -126,7 +126,7 @@ export default async function AskPage({ params, searchParams }: { params: { sku:
 
           {r && (
             <Card>
-              <h2 className="font-heading text-base font-bold text-ink-heading">What you asked for</h2>
+              <h2 className="font-sans text-base font-semibold text-ink-heading">What you asked for</h2>
               <dl className="mt-2 grid grid-cols-1 gap-x-4 gap-y-2 text-[13.5px] sm:grid-cols-[180px_1fr]">
                 {r.helpScope.length > 0 && (
                   <>
@@ -198,7 +198,7 @@ export default async function AskPage({ params, searchParams }: { params: { sku:
         <div className="order-first flex min-w-0 flex-col gap-4 lg:order-none">
           {requests === null ? (
             <Card>
-              <h2 className="font-heading text-base font-bold text-ink-heading">Ask Ascend</h2>
+              <h2 className="font-sans text-base font-semibold text-ink-heading">Ask Ascend</h2>
               <p className="mt-1 text-[13.5px] text-neutral-700">Asking for a quote here switches on after this week&apos;s update.</p>
               {wa && (
                 <a href={wa} target="_blank" rel="noopener noreferrer" className="tap mt-2 inline-flex min-h-[44px] items-center text-[13.5px] font-bold text-teal-700 hover:text-teal-800">
@@ -208,7 +208,7 @@ export default async function AskPage({ params, searchParams }: { params: { sku:
             </Card>
           ) : !r ? (
             <Card>
-              <h2 className="font-heading text-base font-bold text-ink-heading">Ask for a quote</h2>
+              <h2 className="font-sans text-base font-semibold text-ink-heading">Ask for a quote</h2>
               <p className="mb-4 mt-1 text-[13.5px] text-neutral-700">
                 {setup ? "Tell Ascend what you need ready. You get a quote with what is included, what is not, and how long it takes." : "Tell Ascend where you are. You get a quote that confirms it works with what you have."}
               </p>
@@ -231,7 +231,7 @@ export default async function AskPage({ params, searchParams }: { params: { sku:
             </Card>
           ) : r.status === "new" ? (
             <Card>
-              <h2 className="font-heading text-base font-bold text-ink-heading">{r.askedAgainAt ? "Ascend is writing a fresh quote" : "Ascend is writing your quote"}</h2>
+              <h2 className="font-sans text-base font-semibold text-ink-heading">{r.askedAgainAt ? "Ascend is writing a fresh quote" : "Ascend is writing your quote"}</h2>
               <p className="mt-1 text-[13.5px] text-neutral-700">
                 Your request {r.reference} is with Ascend. Your quote appears on this page, with what is included and how long it takes. Nothing is charged until you pay it.
               </p>
@@ -278,7 +278,7 @@ export default async function AskPage({ params, searchParams }: { params: { sku:
             </>
           ) : r.status === "quoted" ? (
             <Card>
-              <h2 className="font-heading text-base font-bold text-ink-heading">This quote is no longer held</h2>
+              <h2 className="font-sans text-base font-semibold text-ink-heading">This quote is no longer held</h2>
               <p className="mb-3 mt-1 text-[13.5px] text-neutral-700">Ask again and Ascend writes a fresh quote. Nothing was charged.</p>
               <SetupRequestForm
                 businessId={workspace.businessId}
@@ -295,7 +295,7 @@ export default async function AskPage({ params, searchParams }: { params: { sku:
             <>
             {checking && (
               <Card className="border-gold/50">
-                <h2 className="font-heading text-base font-bold text-ink-heading">Ready for you to check</h2>
+                <h2 className="font-sans text-base font-semibold text-ink-heading">Ready for you to check</h2>
                 {r.readyNote && <p className="mt-1 whitespace-pre-line rounded-[12px] bg-neutral-50 px-3 py-2 text-[13.5px] text-ink">{r.readyNote}</p>}
                 <p className="mb-3 mt-2 text-[13px] text-neutral-700">Read from your business just now:</p>
                 <SetupChecklist items={checklist} />
@@ -310,7 +310,7 @@ export default async function AskPage({ params, searchParams }: { params: { sku:
             )}
             {r.correctionAt && !r.readyAt && !r.deliveredAt && (
               <Card>
-                <h2 className="font-heading text-base font-bold text-ink-heading">Ascend is fixing what you asked</h2>
+                <h2 className="font-sans text-base font-semibold text-ink-heading">Ascend is fixing what you asked</h2>
                 {r.correctionNote && <p className="mt-1 whitespace-pre-line rounded-[12px] bg-neutral-50 px-3 py-2 text-[13.5px] text-ink">{r.correctionNote}</p>}
                 <p className="mt-2 text-[13px] text-neutral-700">You check it again when Ascend says it is ready.</p>
               </Card>
@@ -318,7 +318,7 @@ export default async function AskPage({ params, searchParams }: { params: { sku:
             {assignment && !r.deliveredAt && <OperatorAccess a={assignment} businessId={workspace.businessId} canDecide={canDecide} />}
             {!checking && (
             <Card>
-              <h2 className="font-heading text-base font-bold text-ink-heading">
+              <h2 className="font-sans text-base font-semibold text-ink-heading">
                 {r.order?.status === "waiting" ? "Your order is waiting for payment" : r.deliveredAt || r.order?.deliveryStatus === "delivered" ? "Delivered" : "Paid. Ascend is preparing it"}
               </h2>
               <p className="mt-1 text-[13.5px] text-neutral-700">
@@ -340,7 +340,7 @@ export default async function AskPage({ params, searchParams }: { params: { sku:
             </>
           ) : (
             <Card>
-              <h2 className="font-heading text-base font-bold text-ink-heading">Ascend could not take this on</h2>
+              <h2 className="font-sans text-base font-semibold text-ink-heading">Ascend could not take this on</h2>
               {r.declineReason && <p className="mt-1 whitespace-pre-line text-[13.5px] text-ink">{r.declineReason}</p>}
               <p className="mb-3 mt-2 text-[13px] text-neutral-600">Nothing was charged. You can ask again when it suits you.</p>
               <SetupRequestForm

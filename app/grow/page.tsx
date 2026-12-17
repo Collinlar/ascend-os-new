@@ -60,7 +60,7 @@ export default async function Grow() {
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <h2 className="font-heading text-[22px] font-extrabold leading-tight text-ink-heading sm:text-[24px]">{o.title}</h2>
+              <h2 className="font-heading text-[22px] font-medium leading-tight text-ink-heading sm:text-[24px]">{o.title}</h2>
               <p className="text-[14px] leading-relaxed text-neutral-600">{o.body}</p>
             </div>
 
@@ -72,7 +72,7 @@ export default async function Grow() {
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                   {o.carriesOver.map((c) => (
                     <span key={c.label} className="flex flex-col gap-0.5 rounded-control bg-white px-3 py-2.5">
-                      <span className="num font-heading text-[22px] font-extrabold text-teal-800">{c.n.toLocaleString("en-GH")}</span>
+                      <span className="num font-heading text-[22px] font-medium text-teal-800">{c.n.toLocaleString("en-GH")}</span>
                       <span className="text-[12px] leading-snug text-neutral-600">{c.label}</span>
                     </span>
                   ))}
@@ -93,7 +93,7 @@ export default async function Grow() {
 
             <div className="flex items-center justify-between rounded-[14px] bg-neutral-50 px-4 py-3.5">
               <span className="text-[13px] text-neutral-600">Price</span>
-              <span className="font-heading text-[15px] font-extrabold text-ink-heading">Free to switch on</span>
+              <span className="font-sans text-[15px] font-semibold text-ink-heading">Free to switch on</span>
             </div>
 
             <AddSet businessId={workspace.businessId} productSet={o.key} name={o.name} goTo={o.home} fine={o.fine} />
@@ -102,7 +102,7 @@ export default async function Grow() {
 
         {held.length > 0 && (
           <section className="mt-6">
-            <h2 className="font-heading text-base font-bold text-ink-heading">What your business already runs on</h2>
+            <h2 className="font-sans text-base font-semibold text-ink-heading">What your business already runs on</h2>
             <Panel className="mt-3">
               {held.map((o, i) => (
                 <Link

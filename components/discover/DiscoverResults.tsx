@@ -106,7 +106,7 @@ export function ResultCard({ row, area }: { row: Card; area: string }) {
         <span
           style={{ backgroundColor: tint.bg, color: tint.ink }}
           className={
-            "flex shrink-0 items-center justify-center overflow-hidden font-heading text-2xl font-bold " +
+            "flex shrink-0 items-center justify-center overflow-hidden font-heading text-2xl font-medium " +
             (shop
               ? "h-14 w-14 rounded-2xl"
               : "h-24 w-24 rounded-xl sm:aspect-[5/3] sm:h-auto sm:w-full sm:rounded-none")
@@ -135,7 +135,7 @@ export function ResultCard({ row, area }: { row: Card; area: string }) {
           <span className="text-xs font-semibold text-teal-700">
             {[shop ? row.category_label : service ? "Service" : "Product", row.city].filter(Boolean).join(" · ")}
           </span>
-          <span className="break-words font-heading text-[17px] font-bold leading-tight text-ink-heading group-hover:underline">
+          <span className="break-words font-sans text-[17px] font-semibold leading-tight text-ink-heading group-hover:underline">
             {label}
           </span>
           {shop ? (

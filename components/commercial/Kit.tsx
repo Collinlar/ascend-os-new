@@ -153,7 +153,7 @@ export function BalanceCard({
       </div>
       <p className="mt-3 flex items-baseline justify-between gap-3">
         <span className="text-[13px] font-semibold text-neutral-600">Available</span>
-        <span className="num font-heading text-[26px] font-extrabold text-ink-heading">{ghsExact(b.available)}</span>
+        <span className="num font-heading text-[26px] font-medium text-ink-heading">{ghsExact(b.available)}</span>
       </p>
       <dl className="mt-2 flex flex-col gap-1.5 text-[13px]">
         <div className="flex justify-between gap-3"><dt className="text-neutral-600">Your money</dt><dd className="num font-semibold text-ink">{ghsExact(b.own)}</dd></div>
@@ -222,7 +222,7 @@ export function OfferCard({
 }) {
   return (
     <article className="flex flex-col gap-2 rounded-[20px] border border-line-brand bg-white px-[18px] pb-1.5 pt-4 sm:px-5">
-      <h3 className="font-heading text-[16px] font-bold leading-snug text-ink-heading">{title}</h3>
+      <h3 className="font-sans text-[16px] font-semibold leading-snug text-ink-heading">{title}</h3>
       <p className="text-[13.5px] leading-relaxed text-neutral-700">{line}</p>
       <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-2">
         {action ? (

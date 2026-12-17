@@ -25,7 +25,7 @@ export default function OtherJobs({ held }: { held: ProductSetKey[] }) {
   if (others.length === 0) return null;
   return (
     <section aria-labelledby="other-jobs" className="flex flex-col gap-2.5">
-      <h2 id="other-jobs" className="text-[11px] font-semibold uppercase tracking-[0.18em] text-neutral-600">
+      <h2 id="other-jobs" className="text-[11px] font-semibold uppercase tracking-[0.18em] text-neutral-600 font-sans">
         Do something else
       </h2>
       <ul className={`grid grid-cols-1 gap-2 min-[420px]:grid-cols-2 ${WIDE[others.length]}`}>

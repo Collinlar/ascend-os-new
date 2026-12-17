@@ -239,7 +239,7 @@ export default function NewCampaign({
         <span className="flex h-12 w-12 items-center justify-center rounded-full bg-teal-50 text-teal-800">
           <Icon name="clock" size={24} />
         </span>
-        <h2 className="font-heading text-[22px] font-extrabold text-ink-heading">Submitted for review</h2>
+        <h2 className="font-heading text-[22px] font-medium text-ink-heading">Submitted for review</h2>
         <p className="text-[14px] leading-relaxed text-neutral-700">
           Ascend checks it against Discover rules before it runs. Nothing is charged until it is approved and someone clicks. Your available Balance holds {formatGHS(done.most)} for it meanwhile.
         </p>
@@ -258,7 +258,7 @@ export default function NewCampaign({
   if (goals.length === 0) {
     return (
       <div className="flex max-w-xl flex-col gap-3 rounded-[20px] border border-line-brand bg-white px-6 py-7">
-        <h2 className="font-heading text-[20px] font-extrabold text-ink-heading">Nothing of yours is visible on Discover yet.</h2>
+        <h2 className="font-heading text-[20px] font-medium text-ink-heading">Nothing of yours is visible on Discover yet.</h2>
         <p className="text-[14px] leading-relaxed text-neutral-700">
           A campaign promotes something customers can already find. Products with a photo and a price on your live Shop, and services with a price on your booking page, are listed for free.
         </p>
@@ -478,7 +478,7 @@ export default function NewCampaign({
             </div>
             <div className="flex flex-col gap-1 border-t border-neutral-100 pt-3">
               <span className="text-[13px] text-neutral-600">Maximum campaign budget</span>
-              <span className="num font-heading text-[34px] font-extrabold leading-none text-ink-heading">{formatGHS(most)}</span>
+              <span className="num font-heading text-[34px] font-medium leading-none text-ink-heading">{formatGHS(most)}</span>
               <span className="text-[13px] text-neutral-700">
                 {formatGHS(daily)} a day for {days} days
               </span>
@@ -623,7 +623,7 @@ function Funding({
 
 function Thumb({ photo, name, size }: { photo: string | null; name: string; size: number }) {
   return (
-    <span className="flex flex-none items-center justify-center overflow-hidden rounded-[12px] bg-teal-50 font-heading text-lg font-extrabold text-teal-800" style={{ width: size, height: size }}>
+    <span className="flex flex-none items-center justify-center overflow-hidden rounded-[12px] bg-teal-50 font-sans text-lg font-semibold text-teal-800" style={{ width: size, height: size }}>
       {photo ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={photo} alt="" width={size} height={size} loading="lazy" className="h-full w-full object-cover" />
@@ -637,7 +637,7 @@ function Card({ children }: { children: React.ReactNode }) {
   return <section className="flex flex-col gap-3 rounded-panel border border-line-brand bg-white p-4 sm:p-[18px]">{children}</section>;
 }
 function H2({ children }: { children: React.ReactNode }) {
-  return <h2 className="font-heading text-[17px] font-bold text-ink-heading">{children}</h2>;
+  return <h2 className="font-sans text-[17px] font-semibold text-ink-heading">{children}</h2>;
 }
 function Label({ children }: { children: React.ReactNode }) {
   return <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-neutral-600">{children}</span>;

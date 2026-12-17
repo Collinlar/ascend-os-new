@@ -76,7 +76,7 @@ export default function OwnTillPin({
     <div className="flex flex-1 flex-col items-center justify-center px-6 py-12 text-center">
       <form onSubmit={save} className="w-full max-w-sm">
         <Eyebrow tone="mint">{businessLabel ?? "Ascend POS"}</Eyebrow>
-        <h2 className="mt-3 text-xl font-extrabold tracking-[-0.02em]">Pick your till PIN.</h2>
+        <h2 className="mt-3 text-xl font-medium tracking-[-0.02em]">Pick your till PIN.</h2>
         <p className="mt-2 text-sm text-on-dark">
           Four digits you type each time you start selling. Your name goes on every receipt you serve. Give your staff
           their own PINs later, under Devices.

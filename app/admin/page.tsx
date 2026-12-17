@@ -135,7 +135,7 @@ export default async function Admin() {
 
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <Panel>
-          <h2 className="px-5 pb-2 pt-4 font-heading text-base font-bold text-ink-heading">Needs one of us</h2>
+          <h2 className="px-5 pb-2 pt-4 font-sans text-base font-semibold text-ink-heading">Needs one of us</h2>
           {needs.length === 0 ? (
             <p className="border-t border-neutral-100 px-5 py-4 text-sm text-neutral-600">Nothing is waiting. Every desk is clear.</p>
           ) : (
@@ -157,7 +157,7 @@ export default async function Admin() {
         <div className="flex flex-col gap-4">
           {f && Object.keys(f.by_product).length > 0 && (
             <Panel>
-              <h2 className="px-5 pb-2 pt-4 font-heading text-base font-bold text-ink-heading">Businesses by product</h2>
+              <h2 className="px-5 pb-2 pt-4 font-sans text-base font-semibold text-ink-heading">Businesses by product</h2>
               {Object.entries(f.by_product)
                 .sort((a, b) => Number(b[1]) - Number(a[1]))
                 .map(([k, n]) => (
@@ -169,7 +169,7 @@ export default async function Admin() {
             </Panel>
           )}
           <Panel>
-            <h2 className="px-5 pb-2 pt-4 font-heading text-base font-bold text-ink-heading">Discover</h2>
+            <h2 className="px-5 pb-2 pt-4 font-sans text-base font-semibold text-ink-heading">Discover</h2>
             <div className="flex justify-between border-t border-neutral-100 px-5 py-2.5 text-[14px]">
               <span className="text-neutral-700">Listed</span>
               <span className="num font-semibold text-ink">{d.listed}</span>

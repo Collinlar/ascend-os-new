@@ -73,7 +73,7 @@ export default async function ReportsOverview({ searchParams }: { searchParams: 
           <section aria-labelledby="attention" className={card}>
             <div className="flex flex-col gap-0.5">
               <span className="text-[11px] font-bold uppercase tracking-eyebrow text-teal-800">Business Review</span>
-              <h2 id="attention" className="font-heading text-[18px] font-bold text-ink-heading">Three things worth your attention</h2>
+              <h2 id="attention" className="font-sans text-[18px] font-semibold text-ink-heading">Three things worth your attention</h2>
               {reviewRun && <span className="text-[12.5px] text-neutral-600">From your review of {dayLabel(reviewRun.to, true)}</span>}
             </div>
             {reviewRun ? (
@@ -84,7 +84,7 @@ export default async function ReportsOverview({ searchParams }: { searchParams: 
                   {priorities.slice(0, 3).map((p, i) => (
                     <li key={i} className="flex flex-col gap-1 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
                       <span className="flex min-w-0 flex-col">
-                        <span className="font-heading text-[15px] font-bold text-ink-heading">{String(p.title ?? "")}</span>
+                        <span className="font-sans text-[15px] font-semibold text-ink-heading">{String(p.title ?? "")}</span>
                         <span className="text-[13px] text-neutral-700">{String(p.evidence ?? "")}</span>
                       </span>
                       {typeof p.href === "string" && (
@@ -131,7 +131,7 @@ export default async function ReportsOverview({ searchParams }: { searchParams: 
 
         {(latest || runs.length > 0) && (
           <section aria-labelledby="past" className={card}>
-            <h2 id="past" className="font-heading text-base font-bold text-ink-heading">Past reports</h2>
+            <h2 id="past" className="font-sans text-base font-semibold text-ink-heading">Past reports</h2>
             <ul className="flex flex-col divide-y divide-neutral-100">
               {latest && (
                 <li>

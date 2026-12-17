@@ -72,7 +72,7 @@ export default async function GrowthOverview() {
   const campaignsSection = shown.length > 0 && (
     <section className="flex flex-col overflow-hidden rounded-[20px] border border-line-brand bg-white">
       <div className="flex flex-wrap items-baseline justify-between gap-2 px-[18px] pb-1 pt-4 sm:px-6">
-        <h2 className="font-heading text-[19px] font-bold text-ink-heading">{lead}</h2>
+        <h2 className="font-sans text-[19px] font-semibold text-ink-heading">{lead}</h2>
         <Link href="/growth/campaigns" className="tap inline-flex min-h-[44px] items-center text-[13.5px] font-semibold text-teal-700 underline-offset-2 hover:underline">
           {campaigns.length > shown.length ? `All ${campaigns.length} campaigns` : "All campaigns"}
         </Link>
@@ -120,7 +120,7 @@ export default async function GrowthOverview() {
         {campaignsSection}
 
         <section className="flex flex-col gap-3">
-          <h2 className="font-heading text-[24px] font-extrabold leading-[1.15] text-ink-heading sm:text-[28px]">
+          <h2 className="font-heading text-[24px] font-medium leading-[1.15] text-ink-heading sm:text-[28px]">
             {fresh && !fresh.eligible && fresh.why !== "cannot_send"
               ? "Get your business ready to be found."
               : campaigns.length === 0
@@ -131,7 +131,7 @@ export default async function GrowthOverview() {
             {routes.map((r) => (
               <li key={r.key} className="flex flex-col gap-4 border-t border-neutral-100 px-[18px] py-5 first:border-t-0 sm:px-6 md:flex-row md:items-center md:gap-8">
                 <div className="flex min-w-0 flex-1 flex-col gap-1">
-                  <h3 className="font-heading text-[20px] font-bold leading-tight text-ink-heading">{r.title}</h3>
+                  <h3 className="font-heading text-[20px] font-medium leading-tight text-ink-heading">{r.title}</h3>
                   <p className="text-[14px] leading-relaxed text-neutral-600">{r.eligible ? r.line : r.why ? WHY[r.why] : r.line}</p>
                 </div>
                 <div className="flex flex-none md:w-[230px] md:justify-end">
@@ -163,11 +163,11 @@ export default async function GrowthOverview() {
 
         {suggestions.length > 0 && (
           <section className="flex flex-col gap-3">
-            <h2 className="font-heading text-[19px] font-bold text-ink-heading">Worth doing next</h2>
+            <h2 className="font-sans text-[19px] font-semibold text-ink-heading">Worth doing next</h2>
             <div className="flex flex-col gap-3 md:flex-row">
               {suggestions.slice(0, 2).map((s) => (
                 <div key={s.key} className="flex flex-1 flex-col gap-2 rounded-[16px] border border-line-brand bg-teal-50 px-[18px] py-4">
-                  <strong className="font-heading text-[16px] text-ink-heading">{s.title}</strong>
+                  <strong className="font-sans text-[16px] text-ink-heading font-semibold">{s.title}</strong>
                   <span className="text-[13.5px] leading-snug text-neutral-700">{s.why}</span>
                   <Link href={s.href} className={`${secondaryAction} mt-1 self-start`}>
                     {s.action}
@@ -181,7 +181,7 @@ export default async function GrowthOverview() {
         {measured && t && (
           <section className="flex flex-col gap-3 rounded-[20px] border border-line-brand bg-white px-[18px] py-4 sm:px-6">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h2 className="font-heading text-[17px] font-bold text-ink-heading">Performance</h2>
+              <h2 className="font-sans text-[17px] font-semibold text-ink-heading">Performance</h2>
               <span className="text-xs text-neutral-600">{stale ? "All campaigns · last 30 days · reporting delayed" : "All campaigns · last 30 days"}</span>
             </div>
             <dl className="grid grid-cols-3 gap-3">
@@ -203,7 +203,7 @@ function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex min-w-0 flex-col gap-0.5">
       <dt className="text-[12.5px] leading-tight text-neutral-600">{label}</dt>
-      <dd className="num font-heading text-[22px] font-extrabold text-ink-heading">{value}</dd>
+      <dd className="num font-heading text-[22px] font-medium text-ink-heading">{value}</dd>
     </div>
   );
 }

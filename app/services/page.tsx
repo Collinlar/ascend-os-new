@@ -81,7 +81,7 @@ export default async function ServicesOverview({ searchParams }: { searchParams:
       <ModulePage identity={MODULES.services} tabs={tabs} action={actions}>
         <section className="flex max-w-[640px] flex-col gap-4 rounded-[20px] border border-line-brand bg-white px-5 py-6 sm:px-7">
           <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-neutral-600">Your booking page</span>
-          <h2 className="font-heading text-[24px] font-extrabold leading-[1.15] text-ink-heading">Let customers book or request what you do.</h2>
+          <h2 className="font-heading text-[24px] font-medium leading-[1.15] text-ink-heading">Let customers book or request what you do.</h2>
           <p className="text-[14px] leading-relaxed text-neutral-700">
             Add a service and Ascend gives you a free booking page to send on WhatsApp. No till, no products and no payment setup needed.
           </p>
@@ -119,7 +119,7 @@ export default async function ServicesOverview({ searchParams }: { searchParams:
             <div className="flex flex-wrap items-start justify-between gap-3">
               <span className="flex min-w-0 flex-col gap-1">
                 <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-neutral-600">Your booking page</span>
-                <strong className="font-heading text-[19px] text-ink-heading">
+                <strong className="font-sans text-[19px] text-ink-heading font-semibold">
                   {noLive ? "Your service is almost ready." : "Your booking page is live. Share it with your customers."}
                 </strong>
                 <span className="text-[13px] text-neutral-600">
@@ -286,7 +286,7 @@ function Metric({ label, value, note, warn }: { label: string; value: string; no
   return (
     <span className="flex min-w-0 flex-col gap-0.5">
       <dt className="text-[12.5px] text-neutral-600">{label}</dt>
-      <dd className={`num truncate font-heading text-[22px] font-bold ${warn ? "text-gold-dark" : "text-ink-heading"}`}>{value}</dd>
+      <dd className={`num truncate font-heading text-[22px] font-medium ${warn ? "text-gold-dark" : "text-ink-heading"}`}>{value}</dd>
       <dd className="text-[12px] leading-snug text-neutral-600">{note}</dd>
     </span>
   );
@@ -296,7 +296,7 @@ function Panel({ title, more, children }: { title: string; more?: { href: string
   return (
     <section className="flex flex-col gap-3 rounded-[20px] border border-line-brand bg-white px-5 py-4">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="font-heading text-base font-bold text-ink-heading">{title}</h2>
+        <h2 className="font-sans text-base font-semibold text-ink-heading">{title}</h2>
         {more && (
           <Link href={more.href} className="tap inline-flex min-h-[44px] items-center text-[13px] font-bold text-teal-800 hover:underline">
             {more.label}

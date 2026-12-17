@@ -31,7 +31,7 @@ export function PageHeader({
   return (
     <div className="mb-5 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between sm:gap-6">
       <div className="flex flex-col gap-1">
-        <h1 className="font-heading text-[26px] font-extrabold leading-[1.1] text-ink-heading sm:text-[28px]">{title}</h1>
+        <h1 className="font-heading text-[26px] font-medium leading-[1.1] text-ink-heading sm:text-[28px]">{title}</h1>
         {intro && <p className="max-w-2xl text-sm text-neutral-600">{intro}</p>}
       </div>
       {action && <div className="flex flex-none flex-wrap gap-2">{action}</div>}
@@ -94,7 +94,7 @@ export function EmptyState({
 }) {
   return (
     <div className="rounded-[18px] border border-line-brand bg-white px-6 py-12 text-center">
-      <p className="font-heading text-base font-bold text-ink-heading">{title}</p>
+      <p className="font-sans text-base font-semibold text-ink-heading">{title}</p>
       {detail && <p className="mx-auto mt-2 max-w-sm text-sm text-neutral-600">{detail}</p>}
       {action && <div className="mt-5 flex justify-center">{action}</div>}
     </div>
@@ -115,7 +115,7 @@ export function FigureRow({
         <div key={f.label} className="flex flex-col gap-[3px] rounded-panel border border-line-brand bg-white px-4 py-3.5">
           <span className="text-xs text-neutral-500">{f.label}</span>
           <span
-            className={`num font-heading text-[21px] font-extrabold ${
+            className={`num font-heading text-[21px] font-medium ${
               f.tone === "bad" ? "text-danger-ink" : f.tone === "warn" ? "text-gold-700" : "text-ink-heading"
             }`}
           >

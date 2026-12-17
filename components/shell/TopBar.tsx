@@ -197,7 +197,7 @@ export function Bell() {
           aria-label="Needs you"
           className="absolute right-0 top-[calc(100%+6px)] z-50 w-[min(340px,calc(100vw-32px))] max-h-[75vh] overflow-y-auto rounded-panel border border-neutral-100 bg-white shadow-float"
         >
-          <p className="px-4 pb-2 pt-3.5 font-heading text-[15px] font-bold text-ink-heading">Needs you</p>
+          <p className="px-4 pb-2 pt-3.5 font-sans text-[15px] font-semibold text-ink-heading">Needs you</p>
           {partial && rows && <p className="px-4 pb-2 text-xs text-neutral-600">Some checks are unavailable.</p>}
           {failed && rows === null ? (
             <div className="border-t border-neutral-100 px-4 py-3.5 text-sm text-neutral-600">

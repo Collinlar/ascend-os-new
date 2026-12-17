@@ -92,7 +92,7 @@ export default function Projects({
       <div className="flex flex-col gap-4">
         {form || (
           <section className="flex flex-col items-start gap-2 rounded-[20px] border border-line-brand bg-white px-5 py-6">
-            <h2 className="font-heading text-lg font-bold text-ink-heading">Group related work into a project.</h2>
+            <h2 className="font-sans text-lg font-semibold text-ink-heading">Group related work into a project.</h2>
             <p className="max-w-[540px] text-[13.5px] leading-relaxed text-neutral-700">
               Opening a branch in Kumasi, a client&apos;s wedding, the Christmas push. Give it a lead and a date, list its milestones, and put its tasks in it. You see what is left at a glance.
             </p>
@@ -270,7 +270,7 @@ function ProjectDetail({
       <div className="flex items-start justify-between gap-3">
         <span className="flex min-w-0 flex-col gap-1">
           <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-neutral-600">Project</span>
-          <h2 className="font-heading text-[20px] font-extrabold leading-tight text-ink-heading">{p.name}</h2>
+          <h2 className="font-heading text-[20px] font-medium leading-tight text-ink-heading">{p.name}</h2>
           {p.detail && <p className="text-[13.5px] leading-relaxed text-neutral-700">{p.detail}</p>}
         </span>
         <StatusPill tone={statusPill.tone}>{statusPill.text}</StatusPill>

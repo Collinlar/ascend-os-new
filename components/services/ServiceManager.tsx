@@ -326,7 +326,7 @@ export default function ServiceManager({
         <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
           <div className="flex flex-col gap-5 rounded-[20px] border border-line-brand bg-white p-5">
             <fieldset className="flex flex-col gap-2">
-              <legend className="mb-2 font-heading text-[17px] font-bold text-ink-heading">How would you like customers to get this service?</legend>
+              <legend className="mb-2 font-sans text-[17px] font-semibold text-ink-heading">How would you like customers to get this service?</legend>
               <div className="grid gap-2 sm:grid-cols-3">
                 {CHOICES.map((c) => (
                   <button

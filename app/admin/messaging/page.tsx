@@ -112,7 +112,7 @@ export default async function AdminMessaging() {
       <MessagingDesk requests={requests} businesses={businesses} canAct={admin.role === "admin"} />
 
       <section aria-labelledby="flags" className="mt-8">
-        <h2 id="flags" className="mb-3 text-base font-bold text-ink">
+        <h2 id="flags" className="mb-3 text-base font-semibold text-ink font-sans">
           What to look at
         </h2>
         {flags.length === 0 ? (
@@ -134,7 +134,7 @@ export default async function AdminMessaging() {
       </section>
 
       <section aria-labelledby="summary" className="mt-8">
-        <h2 id="summary" className="mb-3 text-base font-bold text-ink">
+        <h2 id="summary" className="mb-3 text-base font-semibold text-ink font-sans">
           The last 30 days
         </h2>
         {summary.length === 0 ? (

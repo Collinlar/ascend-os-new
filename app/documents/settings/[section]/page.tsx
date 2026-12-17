@@ -48,7 +48,7 @@ function Delivery() {
   return (
     <div className="flex max-w-[760px] flex-col gap-3">
       <section className="flex flex-col gap-2 rounded-panel border border-line-brand bg-white p-4 sm:p-[18px]">
-        <h2 className="font-heading text-[16px] font-bold text-ink-heading">How a document reaches the customer</h2>
+        <h2 className="font-sans text-[16px] font-semibold text-ink-heading">How a document reaches the customer</h2>
         <ul className="flex flex-col gap-2 text-[13.5px] leading-relaxed text-ink">
           <li>
             <strong>Through Ascend.</strong> When you issue a quotation, invoice, proforma or receipt, you choose WhatsApp, email or both. Ascend sends a secure link, and the document shows Sent, Delivered or Read only when WhatsApp or the email service confirms it. Each WhatsApp message uses your Ascend Balance.
@@ -62,7 +62,7 @@ function Delivery() {
         </ul>
       </section>
       <section className="flex flex-col gap-2 rounded-panel border border-line-brand bg-white p-4 sm:p-[18px]">
-        <h2 className="font-heading text-[16px] font-bold text-ink-heading">Payment reminders</h2>
+        <h2 className="font-sans text-[16px] font-semibold text-ink-heading">Payment reminders</h2>
         <p className="text-[13.5px] leading-relaxed text-ink">
           While an invoice is overdue, Ascend reminds the customer once a week, six times at most, and stops as soon as it is paid or credited. It is on for every invoice, and each WhatsApp reminder uses your Ascend Balance like any message. You can change the timing in Automation.
         </p>

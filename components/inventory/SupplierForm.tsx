@@ -80,7 +80,7 @@ export default function SupplierForm({ businessId, supplier }: { businessId: str
     <div role="dialog" aria-modal="true" aria-label={supplier ? `Change ${supplier.name}` : "Add a supplier"} className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40 sm:items-center">
       <div className="max-h-[94vh] w-full overflow-y-auto rounded-t-[20px] bg-white px-5 pb-6 pt-5 sm:max-w-lg sm:rounded-[20px]">
         <div className="mb-4 flex items-start justify-between gap-3">
-          <h2 className="font-heading text-lg font-bold text-ink-heading">{supplier ? supplier.name : "Add a supplier"}</h2>
+          <h2 className="font-sans text-lg font-semibold text-ink-heading">{supplier ? supplier.name : "Add a supplier"}</h2>
           <button type="button" onClick={() => setOpen(false)} aria-label="Close" className="tap -mr-2 flex h-11 w-11 items-center justify-center rounded-control text-neutral-600 hover:bg-neutral-100">
             <Icon name="close" size={18} />
           </button>

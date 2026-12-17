@@ -16,7 +16,7 @@ function Lists() {
   return (
     <div className="mt-3 grid grid-cols-1 gap-3 text-[13px] sm:grid-cols-2">
       <div>
-        <h3 className="text-[12px] font-bold uppercase tracking-eyebrow text-neutral-500">They can</h3>
+        <h3 className="text-[12px] font-semibold uppercase tracking-eyebrow text-neutral-500 font-sans">They can</h3>
         <ul className="mt-1 flex flex-col gap-1">
           {OPERATOR_CAN.map((t) => (
             <li key={t} className="flex gap-2 text-ink">
@@ -27,7 +27,7 @@ function Lists() {
         </ul>
       </div>
       <div>
-        <h3 className="text-[12px] font-bold uppercase tracking-eyebrow text-neutral-500">They can never</h3>
+        <h3 className="text-[12px] font-semibold uppercase tracking-eyebrow text-neutral-500 font-sans">They can never</h3>
         <ul className="mt-1 flex flex-col gap-1">
           {OPERATOR_CANNOT.map((t) => (
             <li key={t} className="flex gap-2 text-ink">
@@ -79,7 +79,7 @@ export function OperatorAccess({ a, businessId, canDecide }: { a: Assignment; bu
     return (
       <Card className="border-gold/50">
         <div className="flex flex-wrap items-start justify-between gap-2">
-          <h2 className="font-heading text-base font-bold text-ink-heading">Let {a.operatorName} work in your business?</h2>
+          <h2 className="font-sans text-base font-semibold text-ink-heading">Let {a.operatorName} work in your business?</h2>
           <Pill tone="warn">Waiting for you</Pill>
         </div>
         <p className="mt-1 text-[13.5px] text-ink">
@@ -109,7 +109,7 @@ export function OperatorAccess({ a, businessId, canDecide }: { a: Assignment; bu
     return (
       <Card>
         <div className="flex flex-wrap items-start justify-between gap-2">
-          <h2 className="font-heading text-base font-bold text-ink-heading">{a.operatorName} is setting up your business</h2>
+          <h2 className="font-sans text-base font-semibold text-ink-heading">{a.operatorName} is setting up your business</h2>
           <Pill tone="teal">Until {day(a.endsAt)}</Pill>
         </div>
         <p className="mt-1 text-[13.5px] text-ink">Their access ends {when(a.endsAt)}. Every change they make is in your audit log under their name.</p>

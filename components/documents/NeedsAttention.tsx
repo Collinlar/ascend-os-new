@@ -70,7 +70,7 @@ export default function NeedsAttention({ a, showAmounts, canAct }: { a: Attentio
 
   return (
     <section aria-labelledby="attention" className="flex flex-col gap-3 rounded-panel border border-line-brand bg-white px-[18px] py-4">
-      <h2 id="attention" className="font-heading text-base font-bold text-ink-heading">
+      <h2 id="attention" className="font-sans text-base font-semibold text-ink-heading">
         Needs your attention
       </h2>
       {empty && <p className="text-sm text-neutral-600">You&rsquo;re up to date. No documents currently need your action.</p>}

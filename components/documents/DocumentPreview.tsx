@@ -53,7 +53,7 @@ export default function DocumentPreview({ look, doc, size = "md" }: { look: Prev
       <img src={look.logoUrl} alt="" width={box} height={box} className="flex-none rounded-[8px] object-contain" style={{ width: box, height: box }} />
     ) : (
       // @contrast-ignore the brand colour the business chose, white initials on it
-      <span aria-hidden className="flex flex-none items-center justify-center rounded-[8px] font-heading font-extrabold text-white" style={{ width: box, height: box, fontSize: box * 0.32, background: acc ?? "#374151" }}>
+      <span aria-hidden className="flex flex-none items-center justify-center rounded-[8px] font-heading font-medium text-white" style={{ width: box, height: box, fontSize: box * 0.32, background: acc ?? "#374151" }}>
         {initials}
       </span>
     );
@@ -66,12 +66,12 @@ export default function DocumentPreview({ look, doc, size = "md" }: { look: Prev
           <span className="flex min-w-0 items-center gap-3">
             {look.logoUrl && <Logo box={40} />}
             <span className="flex min-w-0 flex-col gap-0.5">
-              <strong className="truncate font-heading text-[15px]">{look.name}</strong>
+              <strong className="truncate font-sans text-[15px] font-semibold">{look.name}</strong>
               {look.address && <span className="truncate text-[11px] opacity-90">{look.address}</span>}
             </span>
           </span>
           <span className="flex flex-none flex-col items-end gap-0.5">
-            <span className="font-heading text-[15px] font-extrabold tracking-[0.05em] sm:text-[19px]">{doc.title}</span>
+            <span className="font-sans text-[15px] font-semibold tracking-[0.05em] sm:text-[19px]">{doc.title}</span>
             <strong className="text-[11px]">{doc.number ?? "Numbered when issued"}</strong>
           </span>
         </div>
@@ -82,14 +82,14 @@ export default function DocumentPreview({ look, doc, size = "md" }: { look: Prev
             <span className="flex min-w-0 items-start gap-3">
               <Logo box={40} />
               <span className="flex min-w-0 flex-col gap-0.5">
-                <strong className="truncate font-heading text-[14px]">{look.name}</strong>
+                <strong className="truncate font-sans text-[14px] font-semibold">{look.name}</strong>
                 {look.address && <span className="text-[11px] text-neutral-600">{look.address}</span>}
                 {contact && <span className="text-[11px] text-neutral-600">{contact}</span>}
                 {look.tin && <span className="text-[11px] text-neutral-600">TIN {look.tin}</span>}
               </span>
             </span>
             <span className="flex flex-none flex-col items-end gap-0.5">
-              <span className="font-heading text-[15px] font-extrabold tracking-[0.05em] sm:text-[18px]" style={{ color: acc ?? "#121212" }}>
+              <span className="font-sans text-[15px] font-semibold tracking-[0.05em] sm:text-[18px]" style={{ color: acc ?? "#121212" }}>
                 {doc.title}
               </span>
               <span className="text-[11px] font-semibold text-neutral-700">{doc.number ?? "Numbered when issued"}</span>
@@ -99,7 +99,7 @@ export default function DocumentPreview({ look, doc, size = "md" }: { look: Prev
         {look.template === "compact" && (
           <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 pb-2.5" style={{ borderBottom: `2px solid ${rule}` }}>
             <span className="flex items-baseline gap-2.5">
-              <span className="font-heading text-[14px] font-extrabold" style={{ color: acc ?? "#121212" }}>
+              <span className="font-sans text-[14px] font-semibold" style={{ color: acc ?? "#121212" }}>
                 {doc.title}
               </span>
               <strong className="text-[11px]">{doc.number ?? "Numbered when issued"}</strong>
@@ -180,7 +180,7 @@ export default function DocumentPreview({ look, doc, size = "md" }: { look: Prev
                 <span>Subtotal</span>
                 <span className="num">{amount(total)}</span>
               </span>
-              <span className="num flex justify-between gap-3 pt-1.5 font-heading text-[14px] font-extrabold" style={{ borderTop: `1.5px solid ${rule}` }}>
+              <span className="num flex justify-between gap-3 pt-1.5 font-sans text-[14px] font-semibold" style={{ borderTop: `1.5px solid ${rule}` }}>
                 <span>{doc.totalLabel ?? "Total"}</span>
                 <span>GHS {amount(total)}</span>
               </span>

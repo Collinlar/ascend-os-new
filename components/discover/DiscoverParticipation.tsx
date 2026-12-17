@@ -33,7 +33,7 @@ export default function DiscoverParticipation({
         if (result.ok) router.refresh();
       }}
     >
-      <h2 className="font-heading text-lg font-bold">Include on Discover</h2>
+      <h2 className="font-sans text-lg font-semibold">Include on Discover</h2>
       <p>
         Choose which public offerings customers can find. Only eligible listings appear. Unchecking both removes your
         business from Discover and leaves your direct links active.

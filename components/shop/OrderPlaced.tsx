@@ -76,7 +76,7 @@ export default function OrderPlaced({
             />
           </svg>
         </div>
-        <h1 className="mt-4 text-[22px] font-extrabold tracking-[-0.02em] text-ink">
+        <h1 className="mt-4 text-[22px] font-medium tracking-[-0.02em] text-ink">
           Your order is with {businessName}.
         </h1>
         <p className="mt-2 text-[13.5px] font-medium leading-relaxed text-ink-muted">
@@ -90,7 +90,7 @@ export default function OrderPlaced({
         )}
       </div>
 
-      <h2 className="mt-9 text-sm font-extrabold text-ink">What happens next</h2>
+      <h2 className="mt-9 text-sm font-semibold text-ink font-sans">What happens next</h2>
       <ol className="mt-3 rounded-panel border border-line bg-white p-4">
         {steps.map((step, i) => (
           <li key={step.title} className="flex gap-3.5">
