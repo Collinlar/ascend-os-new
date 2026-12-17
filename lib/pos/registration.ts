@@ -244,8 +244,13 @@ export type LeaveResult = { ok: true } | { ok: false; reason: "shift_open" | "no
 // the drawer is counted on the till it was opened on, and a shift left open
 // on the server would never close.
 export async function leaveThisTill(cashierMembershipId?: string): Promise<LeaveResult> {
-  const shift = await getAll<{ id: string; held?: unknown }>(STORE.shift);
-  if (shift.some((row) => row.id === "active")) return { ok: false, reason: "shift_open" };
+  const shift = await getAll<{ id: string; held?: unknown; closed?: boolean }>(STORE.shift);
+  // Closing a shift keeps its row ("active", closed: true) for the close
+  // screen and the next open to read. Only a row not marked closed is an
+  // open shift. Checking the id alone refused every till that had ever
+  // closed a shift, so none of them could be set up as another till
+  // (found 17 December 2026 on CLASmart's Tablet).
+  if (shift.some((row) => row.id === "active" && !row.closed)) return { ok: false, reason: "shift_open" };
 
   const token = await getDeviceToken();
   if (token) {
