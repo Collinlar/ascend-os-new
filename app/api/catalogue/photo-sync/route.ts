@@ -126,7 +126,7 @@ async function handlePOST(request: NextRequest) {
     const { data: item } = await db.from("catalogue_item").select("id, name, description, category").eq("business_id", business).eq("id", body.itemId).maybeSingle();
     if (!item) return NextResponse.json({ error: "We could not find that product. It may have been removed." }, { status: 404 });
 
-    // Counting first makes sure the free 10 exist (ensure_smart_setup_trial),
+    // Counting first makes sure the free ones exist (ensure_smart_setup_trial),
     // for a business that comes here before ever using photo naming.
     await smartSetupLeft(business).catch(() => null);
     const unit = await db.rpc("use_pack_unit", { p: { business_id: business, capability: "smart_setup", entity_type: ENTITY, entity_id: body.itemId } });

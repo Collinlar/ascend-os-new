@@ -63,7 +63,7 @@ export async function loadPacks(businessId: string): Promise<PackSummary[]> {
 }
 
 /**
- * Smart Setup units left, giving the business its free first 10 the first
+ * Smart Setup units left, giving the business its free first few (0223) the first
  * time it is asked. Null before 0156: photo naming works as it always did.
  */
 export async function smartSetupLeft(businessId: string): Promise<number | null> {

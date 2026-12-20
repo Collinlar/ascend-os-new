@@ -12,6 +12,7 @@ const ITEMS: ControlNavItem[] = [
   { href: "/admin/businesses", label: "Businesses" },
   { href: "/admin/revenue", label: "Revenue" },
   { href: "/admin/billing", label: "Payments" },
+  { href: "/admin/prices", label: "Prices" },
   { href: "/admin/offers", label: "Offers" },
   { href: "/admin/setup", label: "Setup" },
   { href: "/admin/packages", label: "Packages" },

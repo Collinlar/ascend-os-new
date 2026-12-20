@@ -322,7 +322,7 @@ export default function AddProducts({
               <>
                 Your photo capacity is used up. You can still name products yourself for free, or{" "}
                 <a href="/billing/get/smart_setup_10" className="font-semibold text-teal-700 underline-offset-2 hover:underline">
-                  get 10 more for GHS 10
+                  get more photo products
                 </a>
                 .
               </>

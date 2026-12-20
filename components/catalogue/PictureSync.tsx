@@ -3,7 +3,7 @@
 // Picture Sync (20 December 2026): drop a folder of photos, Ascend finds
 // which of your products each one is, you check every pair, and only the
 // photos you approve go on. Each approved photo uses one Smart Setup unit
-// (the first 10 are free), once per product. A photo that matches nothing
+// (the first few are free, 0223), once per product. A photo that matches nothing
 // can become a new product from what Ascend reads in it. Prices and stock
 // are never touched.
 //
@@ -246,7 +246,7 @@ export default function PictureSync({
         </ul>
         {left !== null && left <= 0 && (
           <a href="/billing/get/smart_setup_10" className="tap inline-flex min-h-[44px] items-center self-start text-[13.5px] font-bold text-teal-700 hover:text-teal-800">
-            Get 10 more for GHS 10
+            Get more photo products
           </a>
         )}
         {!aiOn && <p className="text-[13px] text-neutral-700">Photo reading is off on this site, so only file names are matched. You can choose the rest yourself.</p>}

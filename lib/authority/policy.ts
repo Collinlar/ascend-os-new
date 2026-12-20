@@ -162,6 +162,7 @@ export const ROUTE_POLICY: Record<string, Partial<Record<Method, Policy>>> = {
   "pos/sync-before-stop": { POST: { kind: "device", why: "Stopped till, its own device token: only sales and shifts it made before the stop, within the lease after it" } },
   "admin/discover": { POST: { kind: "admin", why: "Platform moderation" } },
   "admin/billing": { POST: { kind: "admin", why: "Recording money paid to Ascend and assigning Account Managers; checked again in the database" } },
+  "admin/prices": { POST: { kind: "admin", why: "Changing prices and free allowances; checked again in the database, every change kept with its reason" } },
   "admin/partners": { POST: { kind: "admin", why: "Creating, checking and pausing field partners (admins only); checked again in the database" } },
   "admin/setup": { POST: { kind: "admin", why: "Writing and declining setup quotes (admins only); checked again in the database" } },
   "admin/packages": { POST: { kind: "admin", sales: true, why: "Drafting, approving and retiring business solution packages and quoting one to a business (a sales person drafts, quotes and asks for approval; the rest is admins only); checked again in the database" } },

@@ -45,7 +45,7 @@ async function handlePOST(request: NextRequest) {
     );
   }
 
-  // K4: a suggestion needs a Smart Setup unit left (the first 10 are free).
+  // K4: a suggestion needs a Smart Setup unit left (the first few are free, 0223).
   // It uses none: only a product the merchant saves does. Before 0156 the
   // count is unknown and photo naming works as it always did.
   const membership = await activeMembership<{ business_id: string }>(personId, "business_id");
@@ -55,7 +55,7 @@ async function handlePOST(request: NextRequest) {
       return NextResponse.json(
         {
           error:
-            "Your Smart Setup products are used up. Get 10 more for GHS 10, or give this product a name yourself for free.",
+            "Your photo products are used up. Get more from Billing, or give this product a name yourself for free.",
           outOfUnits: true,
         },
         { status: 402 }
