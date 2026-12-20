@@ -518,6 +518,7 @@ export const PAGE_POLICY: Record<string, MemberRule> = {
   "/products": { permission: ["catalogue.manage"], capability: ["catalogue.core"] },
   "/products/add": { permission: ["catalogue.manage"], capability: ["catalogue.core"] },
   "/products/photos": { permission: ["catalogue.manage"], capability: ["catalogue.core"] },
+  "/products/barcodes": { permission: ["catalogue.manage"], capability: ["catalogue.core"] },
   "/products/import": { permission: ["catalogue.manage"], capability: ["catalogue.core"] },
   "/products/setup": { permission: ["catalogue.manage"], capability: ["catalogue.core"] },
   "/products/categories": { permission: ["catalogue.manage"], capability: ["catalogue.core"] },

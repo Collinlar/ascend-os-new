@@ -15,6 +15,7 @@ export const OPERATOR_PAGES: ReadonlySet<string> = new Set([
   "/products",
   "/products/add",
   "/products/import",
+  "/products/barcodes",
   // Tidying categories and bulk changes: what an operator can already do
   // one product at a time through catalogue/items.
   "/products/categories",

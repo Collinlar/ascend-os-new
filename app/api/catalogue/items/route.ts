@@ -168,8 +168,12 @@ async function handlePATCH(request: NextRequest) {
 
     if (denied) return denied;
     if (/barcode_taken/.test(error.message)) {
+      // Named, so the person scanning can tell a wrong pack from a duplicate.
+      const { data: holder } = body.barcode
+        ? await db.from("catalogue_item").select("name").eq("business_id", body.businessId).eq("barcode", body.barcode).neq("id", body.itemId).limit(1).maybeSingle()
+        : { data: null };
       return NextResponse.json(
-        { error: "Another product already uses that barcode." },
+        { error: holder ? `${(holder as { name: string }).name} already has this barcode. Check the pack.` : "Another product already uses that barcode." },
         { status: 409 }
       );
     }

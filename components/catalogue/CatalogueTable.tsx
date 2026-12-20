@@ -271,6 +271,13 @@ export default function CatalogueTable({
         ))}
       </nav>
 
+      {/* Barcodes, fast (20 December 2026): scan down the shelf. */}
+      {f.fix === "barcode" && data.counts.barcode > 0 && (
+        <Link href="/products/barcodes" className="tap inline-flex min-h-[44px] items-center gap-1.5 self-start rounded-control border-[1.5px] border-neutral-200 bg-white px-4 text-[13.5px] font-bold text-teal-700 hover:border-teal-brand">
+          <Icon name="tag" size={16} />
+          Scan barcodes for these {n(data.counts.barcode)} products
+        </Link>
+      )}
       {/* Picture Sync (20 December 2026): the photos for these, in one go. */}
       {f.fix === "photo" && data.counts.photo > 0 && (
         <Link href="/products/photos" className="tap inline-flex min-h-[44px] items-center gap-1.5 self-start rounded-control border-[1.5px] border-neutral-200 bg-white px-4 text-[13.5px] font-bold text-teal-700 hover:border-teal-brand">
