@@ -3,7 +3,8 @@ import { notFound } from "next/navigation";
 import { currentAdmin } from "@/lib/auth/admin";
 import { supabaseServer } from "@/lib/supabase";
 import { PageHeader, PageShell, Panel } from "@/components/shell/Page";
-import { ManagerForm } from "@/components/admin/BillingDesk";
+import { GiveUnits, ManagerForm } from "@/components/admin/BillingDesk";
+import { loadSetupPicture } from "@/lib/admin/setup-picture";
 
 export const dynamic = "force-dynamic";
 
@@ -52,6 +53,7 @@ export default async function BusinessPage({ params }: { params: { id: string } 
     db.from("entitlement").select("product_set_key, source, status, expires_at").eq("business_id", b.id).in("status", ["active", "grace"]).not("product_set_key", "is", null),
   ]);
 
+  const setup = await loadSetupPicture(b.id as string).catch(() => null);
   const state = (risk.data?.state as string | undefined) ?? "normal";
   const facts: [string, string][] = [
     ["Business ID", b.id as string],
@@ -60,7 +62,7 @@ export default async function BusinessPage({ params }: { params: { id: string } 
     ["Status", (b.status as string) + (b.status_reason ? `: ${b.status_reason}` : "")],
     ["Team", `${team.count ?? 0} ${team.count === 1 ? "person" : "people"}`],
     ["Products", `${products.count ?? 0} active`],
-    ["Customers", `${customers.count ?? 0}`],
+    ["Customers", `${customers.count ?? 0}${setup?.importedCustomers ? `, ${setup.importedCustomers} from a spreadsheet` : ""}`],
     ["Last sale", lastSale.data ? day(lastSale.data.occurred_at as string) : "Never"],
   ];
 
@@ -115,6 +117,67 @@ export default async function BusinessPage({ params }: { params: { id: string } 
             </p>
             <ManagerForm businessId={b.id as string} current={manager} />
           </Panel>
+
+          {/* Setup (20 December 2026): units, what used them, Bulk Setup jobs, and giving units (0221). */}
+          {setup && (
+            <Panel>
+              <h2 className="px-5 pb-2 pt-4 font-heading text-base font-bold text-ink-heading">Setup and photos</h2>
+              <div className="grid grid-cols-2 gap-2 border-t border-neutral-100 px-5 py-3">
+                <div>
+                  <p className="text-[12.5px] text-neutral-600">Photo products left</p>
+                  <p className="num font-heading text-[22px] font-bold text-ink-heading">{setup.left.smart_setup.toLocaleString("en-GB")}</p>
+                </div>
+                <div>
+                  <p className="text-[12.5px] text-neutral-600">Bulk Setup products left</p>
+                  <p className="num font-heading text-[22px] font-bold text-ink-heading">{setup.left.bulk_setup.toLocaleString("en-GB")}</p>
+                </div>
+              </div>
+              {setup.used.map((u) => (
+                <div key={u.what} className="flex justify-between gap-4 border-t border-neutral-100 px-5 py-2 text-[13.5px]">
+                  <span className="text-neutral-700">{u.what}</span>
+                  <span className="num font-semibold text-ink">{u.units.toLocaleString("en-GB")}</span>
+                </div>
+              ))}
+              {setup.packs.length > 0 && (
+                <details className="border-t border-neutral-100 px-5 py-2 text-[13px]">
+                  <summary className="tap min-h-[44px] cursor-pointer py-2 font-semibold text-teal-800">Every pack ({setup.packs.length})</summary>
+                  {setup.packs.map((p) => (
+                    <div key={p.id} className="flex justify-between gap-3 py-1.5">
+                      <span className="min-w-0 text-ink">
+                        {p.name}
+                        <span className="block text-[12px] text-neutral-600">
+                          {p.source.replace(/_/g, " ")} · {day(p.createdAt)}
+                          {p.expiresAt ? ` · until ${day(p.expiresAt)}` : ""}
+                        </span>
+                      </span>
+                      <span className="num whitespace-nowrap text-neutral-700">
+                        {p.left} of {p.units} left
+                      </span>
+                    </div>
+                  ))}
+                </details>
+              )}
+              <div className="border-t border-neutral-100 px-5 py-3">
+                <p className="mb-1 text-[13px] font-semibold text-ink">Bulk Setup files</p>
+                {setup.jobs.length === 0 ? (
+                  <p className="text-[13px] text-neutral-600">None yet.</p>
+                ) : (
+                  setup.jobs.map((j) => (
+                    <div key={j.id} className="flex justify-between gap-3 py-1 text-[13px]">
+                      <span className="min-w-0 truncate text-ink">{j.fileName}</span>
+                      <span className="whitespace-nowrap text-neutral-600">
+                        {j.rows.toLocaleString("en-GB")} rows · {j.status} · {day(j.at)}
+                      </span>
+                    </div>
+                  ))
+                )}
+              </div>
+              <div className="border-t border-neutral-100 px-5 py-3">
+                <p className="mb-2 text-[13px] font-semibold text-ink">Give units</p>
+                <GiveUnits businessId={b.id as string} />
+              </div>
+            </Panel>
+          )}
 
           <Panel className="px-5 py-4">
             <p className="text-[11px] font-semibold uppercase tracking-eyebrow text-neutral-500">Risk</p>

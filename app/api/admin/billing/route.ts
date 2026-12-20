@@ -11,7 +11,9 @@ import { withAuthority } from "@/lib/authority/with-authority";
 export const dynamic = "force-dynamic";
 
 interface Body {
-  action?: "record_payment" | "record_refund" | "set_manager" | "remove_manager";
+  action?: "record_payment" | "record_refund" | "set_manager" | "remove_manager" | "give_units";
+  capability?: string;
+  units?: number;
   way?: string;
   reason?: string;
   orderId?: string;
@@ -88,6 +90,27 @@ async function handlePOST(request: NextRequest) {
         [/function .* does not exist|Could not find the function/, "Refunds switch on after this week's update.", 503],
       ];
       const hit = said.find(([re]) => re.test(error.message));
+      return NextResponse.json({ error: hit?.[1] ?? "That did not go through." }, { status: hit?.[2] ?? 500 });
+    }
+    return NextResponse.json(data);
+  }
+
+  // Setup units given by hand (0221): Smart Setup (photos) or Bulk Setup
+  // (lists), with a reason, audited in the database.
+  if (body.action === "give_units") {
+    const { data, error } = await db.rpc("give_pack_units", {
+      p: { admin_person_id: admin.personId, business_id: body.businessId ?? "", capability: body.capability ?? "", units: String(Math.trunc(Number(body.units)) || ""), reason: body.reason ?? "" },
+    });
+    if (error) {
+      const said: Array<[RegExp, string, number]> = [
+        [/admin_only/, "Only a platform admin can give units.", 403],
+        [/business_not_found/, "We could not find that business.", 404],
+        [/capability_not_giftable/, "Pick photo products or Bulk Setup products.", 422],
+        [/units_out_of_range/, "Give between 1 and 5,000 units.", 422],
+        [/reason_needed/, "Say why, in a few words. The business's audit log keeps it.", 422],
+        [/give_pack_units|function .* does not exist|PGRST202/, "Giving units switches on after migration 0221 is run.", 503],
+      ];
+      const hit = said.find(([re]) => re.test(error.message) || re.test(String((error as { code?: string }).code ?? "")));
       return NextResponse.json({ error: hit?.[1] ?? "That did not go through." }, { status: hit?.[2] ?? 500 });
     }
     return NextResponse.json(data);

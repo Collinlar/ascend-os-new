@@ -162,6 +162,46 @@ export function ManagerForm({ businessId, current }: { businessId: string; curre
   );
 }
 
+// Setup units given by hand (0221): to put right a failed import, help a
+// first setup, or as agreed in a sale. Always with a reason.
+export function GiveUnits({ businessId }: { businessId: string }) {
+  const router = useRouter();
+  const [capability, setCapability] = useState("smart_setup");
+  const [units, setUnits] = useState("10");
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState<string | null>(null);
+  const give = async () => {
+    setBusy(true);
+    setError(null);
+    setDone(null);
+    const r = await post({ action: "give_units", businessId, capability, units: Number(units), reason });
+    setBusy(false);
+    if (!r.ok) return setError(r.data.error ?? "That did not go through.");
+    setDone(`Given. They now have ${Number(r.data.left).toLocaleString("en-GB")} ${capability === "bulk_setup" ? "Bulk Setup products" : "photo products"} left.`);
+    setReason("");
+    router.refresh();
+  };
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="grid grid-cols-[minmax(0,1fr)_96px] gap-2">
+        <select className={input} value={capability} onChange={(e) => setCapability(e.target.value)} aria-label="What to give">
+          <option value="smart_setup">Photo products</option>
+          <option value="bulk_setup">Bulk Setup, 90 days</option>
+        </select>
+        <input className={input} value={units} onChange={(e) => setUnits(e.target.value)} inputMode="numeric" aria-label="How many" />
+      </div>
+      <input className={input} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Why, like: import failed on 20 Dec" aria-label="Why you are giving them" maxLength={160} />
+      <button type="button" className={`${button} self-start`} disabled={busy || reason.trim().length < 8 || !(Number(units) >= 1)} onClick={give}>
+        {busy ? "Giving..." : `Give ${Number(units) >= 1 ? Number(units).toLocaleString("en-GB") : ""} units`}
+      </button>
+      {done && <p role="status" className="text-[13px] text-success-ink">{done}</p>}
+      {error && <p role="alert" className="text-[13px] text-danger-ink">{error}</p>}
+    </div>
+  );
+}
+
 // Money going back on a paid order (round 7, F4): to the business's Balance,
 // or sent back by Finance with a reference. Once per order. Any partner
 // commission on it is taken back in proportion. It does not switch off what

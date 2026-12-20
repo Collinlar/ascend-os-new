@@ -46,6 +46,7 @@ const money = (v: unknown) => (typeof v === "number" || (typeof v === "string" &
 // query does not page through thousands of order steps to find twenty rows.
 const ACTIONS = [
   "business.created",
+  "units.given",
   "approval.approved",
   "approval.rejected",
   "refund.requested",
@@ -95,6 +96,12 @@ function sentence(r: Raw, members: Map<string, string>, devices: Map<string, str
   switch (r.action) {
     case "business.created":
       return "Set up the business on Ascend";
+    case "units.given": {
+      // 0221: Ascend gave setup units by hand, with the reason it wrote.
+      const n = Number(d.units ?? 0);
+      const kind = d.capability === "bulk_setup" ? (n === 1 ? "Bulk Setup product" : "Bulk Setup products") : n === 1 ? "photo product" : "photo products";
+      return `Gave you ${n.toLocaleString("en-GB")} ${kind}${typeof d.reason === "string" && d.reason ? `: ${d.reason}` : ""}`;
+    }
     case "approval.approved":
     case "approval.rejected": {
       const yes = r.action === "approval.approved";
@@ -263,7 +270,9 @@ export async function loadActivity(businessId: string, limit = 25): Promise<Acti
     out.push({
       id: String(r.id),
       at: r.created_at,
-      who: operator
+      who: r.action === "units.given"
+        ? `${name ?? "Someone"} from Ascend`
+        : operator
         ? `${name ?? "Someone"} from Ascend, with your approval`
         : name ?? (known ? "A team member with no name on record" : "Not recorded"),
       what,
