@@ -286,6 +286,7 @@ export const ROUTE_POLICY: Record<string, Partial<Record<Method, Policy>>> = {
   // Protection Act, so recording it is the owner's and managers' (customers.manage).
   // Adding someone by hand; the same record the till and the shop would make.
   customers: { POST: member("active", { permission: ["customers.manage"] }) },
+  "customers/import": { POST: member("active", { permission: ["customers.manage"] }) },
   "customers/[id]/consent": {
     POST: member({ table: "customer", param: "id" }, { permission: ["customers.manage"] }),
   },
@@ -512,6 +513,7 @@ export const PAGE_POLICY: Record<string, MemberRule> = {
   "/bookings/new": { permission: ["bookings.manage", "bookings.manage_assigned"], capability: ["services.bookings"] },
   "/documents": { permission: ["documents.view"], capability: ["documents.issue"] },
   "/customers": { permission: ["customers.view"], capability: ["customers.core", "customers.basic"] },
+  "/customers/import": { permission: ["customers.manage"], capability: ["customers.core", "customers.basic"] },
   "/products": { permission: ["catalogue.manage"], capability: ["catalogue.core"] },
   "/products/add": { permission: ["catalogue.manage"], capability: ["catalogue.core"] },
   "/products/import": { permission: ["catalogue.manage"], capability: ["catalogue.core"] },

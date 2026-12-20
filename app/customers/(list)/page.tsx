@@ -73,6 +73,12 @@ export default async function Customers({ searchParams }: { searchParams: { q?: 
       }
     >
       {ctx.canManage && <AddCustomer startOpen={searchParams.add === "1"} />}
+      {ctx.canManage && (dir?.summary.customers ?? 0) > 0 && (
+        <Link href="/customers/import" className="tap mb-3 inline-flex min-h-[44px] items-center gap-1.5 self-start text-[13.5px] font-semibold text-teal-700 hover:text-teal-800">
+          <Icon name="file" size={16} />
+          Bring in more from a spreadsheet
+        </Link>
+      )}
       {dir === null ? (
         <EmptyState
           title="We could not open your customers just now."
@@ -86,13 +92,18 @@ export default async function Customers({ searchParams }: { searchParams: { q?: 
       ) : dir.summary.customers === 0 ? (
         <EmptyState
           title="Your customers will appear here."
-          detail="Add a customer, or link one when you sell, book or send an invoice. Selling without a name stays possible."
+          detail="Add a customer, bring your list in from a spreadsheet, or link one when you sell, book or send an invoice. Selling without a name stays possible."
           action={
             ctx.canManage ? (
-              <Link href="/customers?add=1" className={primaryAction}>
-                <Icon name="plus" size={16} />
-                Add customer
-              </Link>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <Link href="/customers?add=1" className={primaryAction}>
+                  <Icon name="plus" size={16} />
+                  Add customer
+                </Link>
+                <Link href="/customers/import" className={secondaryAction}>
+                  Bring in my customer list
+                </Link>
+              </div>
             ) : undefined
           }
         />
