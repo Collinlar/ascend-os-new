@@ -87,6 +87,7 @@ const ROUTE_GROUP: Record<string, string> = {
  * let a cashier change an owner's setting that way, 10 Dec 2026).
  */
 export const CHECKED_ELSEWHERE: Record<string, string> = {
+  "customers/import": "the route checks customers.manage through resolveAuthority",
   "business/attribution": "attribute_business checks business.settings (0165)",
   billing: "every action's database function checks business.settings or external_access.authorize (0149 to 0166)",
   "billing/balance": "the route checks business.settings",
