@@ -1,23 +1,18 @@
 "use client";
 
 // Upload a product list (Products, Catalogue & Setup spec v1.0, section 7).
-// One intake for what used to be two choices, the free spreadsheet import
-// and Bulk Setup. The merchant brings what they have; Ascend reads it first
-// and picks the route:
-//
-//   A prepared file (a name and a price column we recognise, within the
-//   free import's size) goes straight to the free review. No offer.
-//   Anything else is counted by Ascend for free (the Bulk Setup analysis,
-//   which creates nothing) and the assessment page shows what it needs,
-//   what the business already has to cover it, and the free way still open.
+// Every spreadsheet goes through Bulk Setup: Ascend counts it for free (the
+// analysis creates nothing), then the assessment shows what it needs and
+// what the business already has to cover it. There is no free import of a
+// spreadsheet any more (Collins, 20 December 2026): bringing many products
+// at once is what Bulk Setup sells. One product at a time by hand stays free.
 //
 // No location is asked here: a catalogue needs none, and the review asks
 // for one only when the file carries stock.
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import ImportProducts from "@/components/catalogue/ImportProducts";
-import { MAX_BYTES, MAX_ROWS, guessColumns, parseCsv, type ImportField } from "@/lib/catalogue/import";
+import { parseCsv } from "@/lib/catalogue/import";
 import { MAX_BULK_BYTES, MAX_BULK_ROWS } from "@/lib/setup/bulk";
 
 async function sha256(data: string | ArrayBuffer): Promise<string> {
@@ -29,52 +24,24 @@ const btn = "tap inline-flex min-h-[48px] items-center justify-center gap-2 roun
 const btn2 = "tap inline-flex min-h-[48px] items-center justify-center gap-2 rounded-control border-[1.5px] border-neutral-200 bg-white px-5 text-[14.5px] font-bold text-teal-700 hover:border-teal-brand disabled:opacity-60";
 const n = (v: number) => v.toLocaleString("en-GB");
 
-// How a found column reads in a sentence: "We found names, prices and SKUs."
-const FOUND: Record<ImportField, string> = {
-  name: "names",
-  category: "categories",
-  price: "selling prices",
-  cost: "costs",
-  sku: "SKUs",
-  barcode: "barcodes",
-  stock: "stock",
-  description: "descriptions",
-};
-
-function list(words: string[]): string {
-  return words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
-}
-
 type Read = { name: string; bytes: number; hash: string; grid: string[][] };
 
 export default function UploadList({
   businessId,
-  places,
-  canStock,
   canPrepare,
-  coveredLeft,
-  initial = null,
 }: {
   businessId: string;
-  places: Array<{ id: string; name: string }>;
-  canStock: boolean;
-  /** Ascend's preparation (Bulk Setup) is switched on and this person may start it. */
+  /** Bulk Setup is switched on (its packs are priced) and this person may start it. */
   canPrepare: boolean;
-  /** Bulk Setup capacity the business already holds. */
-  coveredLeft: number;
-  /** Rows of a file already counted, when the merchant chose to import it themselves. */
-  initial?: { grid: string[][]; name: string } | null;
 }) {
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [over, setOver] = useState(false);
-  const [ready, setReady] = useState<Read | null>(null);
-  const [self, setSelf] = useState<{ grid: string[][]; name: string } | null>(initial);
 
-  const maxRows = canPrepare ? MAX_BULK_ROWS : MAX_ROWS;
-  const maxBytes = canPrepare ? MAX_BULK_BYTES : MAX_BYTES;
+  const maxRows = MAX_BULK_ROWS;
+  const maxBytes = MAX_BULK_BYTES;
 
   async function assess(file: Read) {
     setBusy(`Counting ${n(file.grid.length - 1)} rows for free...`);
@@ -101,7 +68,10 @@ export default function UploadList({
 
   async function take(file: File) {
     setError(null);
-    setReady(null);
+    if (!canPrepare) {
+      setError("Bringing a product list is part of Bulk Setup, which is not open on your business yet. Add products one at a time for now, or from photos.");
+      return;
+    }
     if (/\.(xls|xlsm|xlsb|numbers|ods)$/i.test(file.name)) {
       setError("We read CSV and Excel .xlsx files. Open this file, choose Save as, pick Excel Workbook (.xlsx) or CSV, and choose that file. In Google Sheets: File, Download, then .xlsx or CSV.");
       return;
@@ -146,64 +116,12 @@ export default function UploadList({
         setError(`That file has ${n(rows)} rows. We read up to ${n(maxRows)} at a time, so split it in two.`);
         return;
       }
-      const read: Read = { name: file.name, bytes: file.size, hash, grid };
-      const cols = guessColumns(grid[0]);
-      const prepared = cols.name !== undefined && cols.price !== undefined && rows <= MAX_ROWS && file.size <= MAX_BYTES;
-      if (prepared || !canPrepare) {
-        if (rows > MAX_ROWS) {
-          setError(`That file has ${n(rows)} rows. You can import up to ${n(MAX_ROWS)} at a time yourself, so split it, or ask the owner to let Ascend prepare it.`);
-          return;
-        }
-        setReady(read);
-        return;
-      }
-      await assess(read);
+      await assess({ name: file.name, bytes: file.size, hash, grid });
     } catch {
       setError("We could not read that file. Choose it again.");
     } finally {
       setBusy((b) => (b === "Reading your file..." ? null : b));
     }
-  }
-
-  // The free review: the file is ready, or the merchant chose to do it themselves.
-  if (self) {
-    return (
-      <div className="flex max-w-[860px] flex-col gap-3">
-        <ImportProducts businessId={businessId} places={places} canStock={canStock} past={null} initial={self} />
-      </div>
-    );
-  }
-
-  if (ready) {
-    const cols = guessColumns(ready.grid[0]);
-    const found = (Object.keys(cols) as ImportField[]).map((f) => FOUND[f]);
-    return (
-      <section className="flex max-w-[720px] flex-col gap-4 rounded-[16px] border border-line-brand bg-white px-5 py-5">
-        <span className="text-[11px] font-bold uppercase tracking-eyebrow text-neutral-500">{ready.name}</span>
-        <h2 className="font-heading text-[22px] font-bold leading-tight text-ink-heading">Your file is ready to review.</h2>
-        <p className="text-[14px] text-neutral-700">
-          <strong className="num text-ink">{n(ready.grid.length - 1)}</strong> rows. We found {list(found)}. You check every row before anything is added, and importing it yourself is free.
-        </p>
-        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-          <button type="button" className={btn} onClick={() => setSelf({ grid: ready.grid, name: ready.name })}>
-            Review and import
-          </button>
-          <button type="button" className={btn2} onClick={() => setReady(null)}>
-            Choose a different file
-          </button>
-        </div>
-        {/* Already paid for: the merchant may still hand it over. Never a sale. */}
-        {canPrepare && coveredLeft >= ready.grid.length - 1 && (
-          <p className="border-t border-neutral-100 pt-3 text-[13px] text-neutral-700">
-            Your package covers Ascend preparing this list for you.{" "}
-            <button type="button" disabled={!!busy} onClick={() => assess(ready)} className="tap inline-flex min-h-[44px] items-center font-bold text-teal-700 hover:text-teal-800 disabled:opacity-60">
-              {busy ?? "Let Ascend prepare it instead"}
-            </button>
-          </p>
-        )}
-        {error && <p role="alert" className="rounded-[12px] bg-danger-tint px-3.5 py-2.5 text-[13px] text-danger-ink">{error}</p>}
-      </section>
-    );
   }
 
   return (
@@ -224,7 +142,9 @@ export default function UploadList({
       >
         <div className="flex flex-col gap-1.5">
           <h2 className="font-heading text-[22px] font-bold leading-tight text-ink-heading">Upload your product list</h2>
-          <p className="text-[14px] text-neutral-700">Choose a spreadsheet or supported POS export. We&apos;ll check it before anything is added.</p>
+          <p className="text-[14px] text-neutral-700">
+            Choose a spreadsheet or supported POS export. Ascend counts it for free and shows you the price before anything is added.
+          </p>
         </div>
         <input
           ref={input}
@@ -247,7 +167,7 @@ export default function UploadList({
           </a>
         </div>
         <p className="text-[12.5px] text-neutral-600">
-          CSV or Excel (.xlsx), up to {n(maxRows)} rows. Nothing is added until you review it.
+          CSV or Excel (.xlsx), up to {n(maxRows)} rows. Names, prices, barcodes and stock all come in. Nothing is added until you review it.
         </p>
       </section>
       {error && (

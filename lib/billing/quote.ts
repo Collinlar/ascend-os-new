@@ -46,7 +46,17 @@ export type QuoteResult =
   | { ok: true; quote: Quote }
   | { ok: false; why: "denied" | "not_for_sale" | "not_ready" | "unavailable" };
 
+// The free way a quote points to. Bulk Setup's price book row (0172) still
+// says "Use the free import instead"; that import closed on 20 December
+// 2026, so its quotes point to adding products by hand. Kept here so no
+// migration is needed for a line of copy.
+function freeWay(r: Record<string, unknown>): { text: string | null; href: string | null } {
+  if (typeof r.sku === "string" && r.sku.startsWith("bulk_setup")) return { text: "Add products one at a time myself, free", href: "/products/add?way=hand" };
+  return { text: (r.free_alternative as string) ?? null, href: (r.free_alternative_href as string) ?? null };
+}
+
 function toQuote(r: Record<string, unknown>): Quote {
+  const free = freeWay(r);
   const lines = Array.isArray(r.lines) ? (r.lines as Array<Record<string, unknown>>) : [];
   return {
     id: r.id as string,
@@ -58,8 +68,8 @@ function toQuote(r: Record<string, unknown>): Quote {
     currency: (r.currency_code as string) ?? "GHS",
     days: (r.duration_days as number) ?? null,
     terms: (r.terms as string[]) ?? [],
-    freeAlternative: (r.free_alternative as string) ?? null,
-    freeAlternativeHref: (r.free_alternative_href as string) ?? null,
+    freeAlternative: free.text,
+    freeAlternativeHref: free.href,
     delivery: (r.delivery as string) ?? "switches_on",
     heldUntil: r.held_until as string,
     scope: toScope(r.scope),

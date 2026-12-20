@@ -24,8 +24,8 @@ export const dynamic = "force-dynamic";
 // A product list's assessment (spec v1.0, section 7.2 to 7.4; first built
 // as the Bulk Setup job, round 8, R4). Coverage the business already owns
 // comes first; a price shows only for a real shortfall, as one recommended
-// pack with the others a tap away; the free way (import it yourself) stays
-// on the page whatever the file looks like.
+// pack with the others a tap away. The free way is adding products one at
+// a time by hand; there is no free import of a spreadsheet (20 Dec 2026).
 //
 // The free analysis (round 8, R4), from the December
 // design (Ascend Products and Setup, screen 22). What the file holds,
@@ -306,12 +306,8 @@ export default async function SetupJobPage({ params, searchParams }: { params: {
                       )}
                     </div>
                   ) : null}
-                  {/* Complexity is never a reason to remove the free way (7.3). */}
-                  {open && needed > 0 && (
-                    <Link href={`/products/add/list?job=${job.id}`} className="tap inline-flex min-h-[44px] items-center self-start text-[13.5px] font-bold text-teal-700 hover:text-teal-800">
-                      {covered ? "Import it myself instead, free" : "Prepare and import it myself for free"}
-                    </Link>
-                  )}
+                  {/* No free import of a spreadsheet (20 December 2026). The
+                      quote below names the free way: one at a time by hand. */}
                 </section>
 
                 {!covered && !tooBig && access.ready && open && (

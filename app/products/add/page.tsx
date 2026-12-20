@@ -51,6 +51,7 @@ export default async function AddProductsPage({ searchParams }: { searchParams?:
   // never through a price.
   if (searchParams?.way === "hand") {
     const { data } = await supabaseServer().from("catalogue_item").select("category").eq("business_id", workspace.businessId).not("category", "is", null).limit(2000);
+    const handCtx = await resolveAuthority(workspace.personId, workspace.businessId).catch(() => null);
     const categories = Array.from(new Set(((data ?? []) as Array<{ category: string | null }>).map((r) => (r.category ?? "").trim()).filter(Boolean))).sort().slice(0, 100);
     return (
       <ModulePage identity={MODULES.products} title="Add a product">
@@ -58,7 +59,12 @@ export default async function AddProductsPage({ searchParams }: { searchParams?:
           <Icon name="back" size={16} />
           Add products
         </Link>
-        <AddOneProduct businessId={workspace.businessId} categories={categories} />
+        <AddOneProduct
+          businessId={workspace.businessId}
+          categories={categories}
+          places={workspace.places.map((p) => ({ id: p.id, name: p.name }))}
+          canStock={!!handCtx?.active && handCtx.permissions.has("inventory.manage")}
+        />
       </ModulePage>
     );
   }

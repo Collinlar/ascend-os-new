@@ -1,8 +1,8 @@
 // Importing products from a spreadsheet (round 6, S4). Three steps:
 // check (every row against the file and the catalogue, nothing saved),
 // save (the same rows, checked again; a file that changed since its check
-// is refused), and undo (until anything from it has sold). Free, and it
-// uses no Smart Setup units. The database checks permissions again
+// is refused), and undo (until anything from it has sold). Since 20
+// December 2026 only undo is open: spreadsheets go through Bulk Setup. The database checks permissions again
 // (import_catalogue, undo_catalogue_import, 0162).
 
 import { createHash } from "crypto";
@@ -105,6 +105,16 @@ async function handlePOST(request: NextRequest) {
   if (!rows) return NextResponse.json({ error: `A file needs a header row and 1 to ${MAX_ROWS.toLocaleString("en-GB")} product rows.` }, { status: 422 });
   const checked = checkRows(rows, await existingFor(business));
   const hash = hashOf(rows);
+
+  // No free import of a spreadsheet (Collins, 20 December 2026): bringing
+  // many products at once is Bulk Setup, which counts the file for free and
+  // prices only what comes in. Undo above stays, for imports made before.
+  if (body.action === "check" || body.action === "save") {
+    return NextResponse.json(
+      { error: "Bringing a spreadsheet is now part of Bulk Setup. Upload it from Add products: Ascend counts it for free and shows the price first.", code: "use_bulk_setup" },
+      { status: 410 }
+    );
+  }
 
   if (body.action === "check") {
     const count = (v: string) => checked.filter((r) => r.verdict === v).length;

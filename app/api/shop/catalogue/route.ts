@@ -20,6 +20,12 @@ interface CreateItemBody {
   aiSuggestion?: Record<string, unknown>; // original suggestion, kept for provenance (API-012)
   /** False keeps it off the Shop until the owner chooses (added by hand, round 8). */
   shopVisible?: boolean;
+  /** Added by hand (20 December 2026): the barcode on the pack, checked
+   *  before anything is saved so a taken one never leaves half a product. */
+  barcode?: string;
+  /** And the stock on the shelf now, at one place: an opening balance. */
+  openingStock?: number;
+  locationId?: string;
 }
 
 async function handlePOST(request: NextRequest) {
@@ -66,12 +72,24 @@ async function handlePOST(request: NextRequest) {
     );
   }
 
+  const barcode = typeof body.barcode === "string" ? body.barcode.trim() : "";
+  if (barcode.length > 60) {
+    return NextResponse.json({ error: "That barcode is longer than 60 characters. Check it and scan again." }, { status: 422 });
+  }
+  const opening = body.openingStock;
+  if (opening !== undefined && !(Number.isFinite(opening) && opening >= 0)) {
+    return NextResponse.json({ error: "Write the stock as a number, like 24. Leave it empty if you have not counted." }, { status: 422 });
+  }
+  if (opening !== undefined && opening > 0 && !body.locationId) {
+    return NextResponse.json({ error: "Choose the place this stock is at." }, { status: 422 });
+  }
+
   const db = supabaseServer();
 
   // Membership scope check: only active members create catalogue records.
   const { data: membership } = await db
     .from("business_membership")
-    .select("id")
+    .select("id, role:role_id(key)")
     .eq("business_id", body.businessId)
     .eq("person_id", personId)
     .eq("status", "active")
@@ -81,6 +99,24 @@ async function handlePOST(request: NextRequest) {
       { error: "You do not have access to this business." },
       { status: 403 }
     );
+  }
+
+  // Asked first, so a barcode another product has (even a switched-off one,
+  // 0035) stops the save instead of leaving a product without it.
+  if (barcode) {
+    const { data: taken } = await db.from("catalogue_item").select("name").eq("business_id", body.businessId).eq("barcode", barcode).limit(1).maybeSingle();
+    if (taken) {
+      return NextResponse.json({ error: `${(taken as { name: string }).name} already uses barcode ${barcode}. Check the pack, or leave the barcode empty.` }, { status: 409 });
+    }
+  }
+  const roleKey = (membership.role as unknown as { key: string } | null)?.key;
+  const stockWanted = opening !== undefined && opening > 0;
+  if (stockWanted && roleKey !== "owner" && roleKey !== "manager") {
+    return NextResponse.json({ error: "Only the owner or a manager can record stock. Leave the stock empty and they can add it." }, { status: 403 });
+  }
+  if (stockWanted) {
+    const { data: place } = await db.from("location").select("id").eq("id", body.locationId!).eq("business_id", body.businessId).maybeSingle();
+    if (!place) return NextResponse.json({ error: "Choose one of your places for the stock." }, { status: 422 });
   }
 
   // One call: the product, its shop listing and its event are written in a
@@ -133,7 +169,47 @@ async function handlePOST(request: NextRequest) {
     if (hideError) console.error("set_channel_listing (hide) failed:", hideError.message);
   }
 
-  return NextResponse.json({ itemId: data.item_id, ...(heldForOpening ? { code: NEEDS_OPENING } : {}) });
+  // The barcode and the opening stock, on the product just made. The save
+  // above already stands, so a failure here says what is missing rather
+  // than undoing it.
+  const missing: string[] = [];
+  if (barcode || stockWanted) {
+    const { error: upError } = await db.rpc("update_catalogue_item", {
+      p: {
+        business_id: body.businessId,
+        item_id: data.item_id,
+        actor_membership_id: membership.id,
+        ...(barcode ? { barcode } : {}),
+        ...(stockWanted ? { track_stock: true } : {}),
+      },
+    });
+    if (upError) {
+      console.error("update_catalogue_item (hand) failed:", upError.message);
+      if (barcode) missing.push("barcode");
+    }
+  }
+  if (stockWanted) {
+    const { error: stockError } = await db.rpc("record_stock_movement", {
+      p: {
+        business_id: body.businessId,
+        location_id: body.locationId,
+        item_id: data.item_id,
+        kind: "opening_balance",
+        quantity: String(opening),
+        counted_quantity: null,
+        unit_cost: "",
+        reason: "Counted when the product was added",
+        actor_membership_id: membership.id,
+        client_ref: `hand:${data.item_id}`,
+      },
+    });
+    if (stockError) {
+      console.error("record_stock_movement (hand) failed:", stockError.message);
+      missing.push("stock");
+    }
+  }
+
+  return NextResponse.json({ itemId: data.item_id, ...(missing.length ? { missing } : {}), ...(heldForOpening ? { code: NEEDS_OPENING } : {}) });
 }
 
 export const POST = withAuthority("shop/catalogue", "POST", handlePOST);

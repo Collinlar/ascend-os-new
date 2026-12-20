@@ -345,7 +345,7 @@ export default function ImportProducts({
   );
 }
 
-function PastImports({ businessId, past }: { businessId: string; past: PastImport[] }) {
+export function PastImports({ businessId, past }: { businessId: string; past: PastImport[] }) {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const [sure, setSure] = useState<string | null>(null);
