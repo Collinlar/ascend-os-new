@@ -35,6 +35,17 @@ export default async function BarcodesPage({ searchParams }: { searchParams: { a
   if (!all) q = q.is("barcode", null);
   const { data, count } = await q.order("category", { ascending: true, nullsFirst: false }).order("name").limit(LIMIT);
   const rows = (data ?? []) as Array<{ id: string; name: string; category: string | null; barcode: string | null }>;
+  // Barcodes Ascend can make (0224), giving the free ones the first time.
+  // Null before the migration, and the page is as it was.
+  let codesLeft: number | null = null;
+  if (canManage) {
+    // 0224 adds the barcode pack to the price book; without it, no making.
+    const { data: entry } = await supabaseServer().from("price_book_entry").select("id").eq("sku", "barcode_codes_100").limit(1).maybeSingle();
+    if (entry) {
+      const { data: left, error } = await supabaseServer().rpc("ensure_free_pack", { p_business: workspace.businessId, p_capability: "barcode_codes" });
+      codesLeft = error ? null : Number(left ?? 0);
+    }
+  }
 
   return (
     <ModulePage identity={MODULES.products} title="Barcodes">
@@ -45,7 +56,7 @@ export default async function BarcodesPage({ searchParams }: { searchParams: { a
       {!canManage ? (
         <EmptyState title="Barcodes are for whoever manages your products." detail="Ask the owner or a manager to add them." />
       ) : (
-        <BarcodeDesk businessId={workspace.businessId} rows={rows} total={count ?? rows.length} all={all} />
+        <BarcodeDesk businessId={workspace.businessId} rows={rows} total={count ?? rows.length} all={all} codesLeft={codesLeft} />
       )}
     </ModulePage>
   );

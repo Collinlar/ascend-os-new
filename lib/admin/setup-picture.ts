@@ -30,6 +30,7 @@ const USED_AS: Record<string, string> = {
   "smart_setup:item_photo": "Photos matched by Picture Sync",
   "smart_setup:item_details": "Product details improved",
   "bulk_setup:catalogue_item": "Products brought in by Bulk Setup",
+  "barcode_codes:item_barcode": "Barcodes made by Ascend",
   "bulk_setup:supplier_change": "Supplier list changes",
 };
 

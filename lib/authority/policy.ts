@@ -235,6 +235,7 @@ export const ROUTE_POLICY: Record<string, Partial<Record<Method, Policy>>> = {
   "catalogue/bulk": { POST: member("body", { permission: ["catalogue.manage"], capability: ["catalogue.core"] }) },
   "catalogue/photo": { POST: member("body", { permission: ["catalogue.manage"], capability: ["catalogue.core"] }) },
   "catalogue/photo-sync": { POST: member("body", { permission: ["catalogue.manage"], capability: ["catalogue.core"] }) },
+  "catalogue/barcodes": { POST: member("body", { permission: ["catalogue.manage"], capability: ["catalogue.core"] }) },
   // Stock is kept by POS (inventory.basic) or read by Shop (inventory.connection).
   "catalogue/stock": { POST: member("body", { permission: ["inventory.manage"], capability: ["inventory.basic", "inventory.connection"], location: "body" }) },
   "inventory/rule": { POST: member("body", { permission: ["inventory.manage"], capability: ["inventory.basic", "inventory.connection"] }) },
@@ -520,6 +521,7 @@ export const PAGE_POLICY: Record<string, MemberRule> = {
   "/products/add": { permission: ["catalogue.manage"], capability: ["catalogue.core"] },
   "/products/photos": { permission: ["catalogue.manage"], capability: ["catalogue.core"] },
   "/products/barcodes": { permission: ["catalogue.manage"], capability: ["catalogue.core"] },
+  "/products/barcodes/labels": { permission: ["catalogue.manage"], capability: ["catalogue.core"] },
   "/products/import": { permission: ["catalogue.manage"], capability: ["catalogue.core"] },
   "/products/setup": { permission: ["catalogue.manage"], capability: ["catalogue.core"] },
   "/products/categories": { permission: ["catalogue.manage"], capability: ["catalogue.core"] },

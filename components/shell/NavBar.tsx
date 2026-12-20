@@ -175,7 +175,7 @@ export default function NavBar({
       {/* ------------------------------------------------ desktop sidebar */}
       <nav
         aria-label="Your business"
-        className="fixed inset-y-0 left-0 z-30 hidden w-[248px] flex-col gap-3.5 border-r border-neutral-100 bg-white px-3.5 pb-3.5 pt-[18px] lg:flex"
+        className="fixed inset-y-0 left-0 z-30 hidden w-[248px] flex-col gap-3.5 border-r border-neutral-100 bg-white px-3.5 pb-3.5 pt-[18px] lg:flex print:hidden"
       >
         <Link href="/dashboard" className="ml-1.5 self-start" aria-label="AscendSME, home">
           <Image src="/brand/ascendsme-logo.webp" alt="AscendSME" width={140} height={24} priority />
@@ -272,7 +272,7 @@ export default function NavBar({
       </nav>
 
       {/* -------------------------------------------------- phone top bar */}
-      <header className="sticky top-0 z-30 border-b border-neutral-100 bg-white lg:hidden">
+      <header className="sticky top-0 z-30 border-b border-neutral-100 bg-white lg:hidden print:hidden">
         <div className="flex items-center gap-3 px-4 py-2.5 sm:px-5">
           <span
             aria-hidden
@@ -294,7 +294,7 @@ export default function NavBar({
       </header>
 
       {/* The page, in the space the sidebar leaves. */}
-      <div className="lg:pl-[248px]">
+      <div className="lg:pl-[248px] print:pl-0">
         <TopBar places={places} current={locationId} bell={desktop === true} balanceFor={desktop === true ? balanceFor : null} />
         {children}
       </div>
@@ -302,7 +302,7 @@ export default function NavBar({
       {/* ---------------------------------------------- phone bottom tabs */}
       <nav
         aria-label="Your business"
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-neutral-100 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-[14px] lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-neutral-100 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-[14px] lg:hidden print:hidden"
       >
         <div className="mx-auto grid max-w-2xl grid-cols-5">
           {tabs.map((item) => {

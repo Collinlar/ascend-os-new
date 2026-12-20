@@ -8,6 +8,10 @@
 //
 // Saves through PATCH /api/catalogue/items, the same as the product editor,
 // so the till's catalogue picks the codes up on its next refresh.
+//
+// No code on the pack (fruit, loose goods, things made in the shop): Ascend
+// makes one (0224), one unit per product, the first few free. Then print
+// labels for them.
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -18,12 +22,29 @@ type State = { value: string; status: "idle" | "saving" | "saved" | "error"; not
 const input =
   "num min-h-[44px] w-full rounded-control border-[1.5px] border-neutral-200 bg-white px-3 text-[16px] text-ink placeholder:text-neutral-500 focus:border-teal-700 focus:outline-none sm:text-[14.5px]";
 
-export default function BarcodeDesk({ businessId, rows, total, all }: { businessId: string; rows: Row[]; total: number; all: boolean }) {
+export default function BarcodeDesk({
+  businessId,
+  rows,
+  total,
+  all,
+  codesLeft,
+}: {
+  businessId: string;
+  rows: Row[];
+  total: number;
+  all: boolean;
+  /** Barcodes Ascend can still make for this business; null before 0224. */
+  codesLeft: number | null;
+}) {
   const [state, setState] = useState<Record<string, State>>(() =>
     Object.fromEntries(rows.map((r) => [r.id, { value: r.barcode ?? "", status: "idle", note: null }]))
   );
   const [filter, setFilter] = useState("");
   const refs = useRef<Record<string, HTMLInputElement | null>>({});
+  const [left, setLeft] = useState<number | null>(codesLeft);
+  const [making, setMaking] = useState<string | null>(null);
+  const [makeNote, setMakeNote] = useState<string | null>(null);
+  const [madeIds, setMadeIds] = useState<string[]>([]);
 
   const shown = useMemo(() => {
     const q = filter.trim().toLowerCase();
@@ -49,6 +70,44 @@ export default function BarcodeDesk({ businessId, rows, total, all }: { business
       refs.current[after.id]?.scrollIntoView({ block: "center", behavior: "smooth" });
     }
   }
+
+  // Ascend makes the codes for these products (0224), in the order shown.
+  async function make(ids: string[], key: string) {
+    if (ids.length === 0) return;
+    setMaking(key);
+    setMakeNote(null);
+    try {
+      const res = await fetch("/api/catalogue/barcodes", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ businessId, itemIds: ids }),
+        signal: AbortSignal.timeout(30000),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) return setMakeNote(data.error ?? "We could not make those barcodes just now. Try again in a moment.");
+      const made = (data.made ?? []) as { item_id: string; barcode: string }[];
+      setState((all) => {
+        const nextState = { ...all };
+        for (const m of made) nextState[m.item_id] = { value: m.barcode, status: "saved", note: null };
+        return nextState;
+      });
+      setMadeIds((x) => [...x, ...made.map((m) => m.item_id)]);
+      setLeft(typeof data.left === "number" ? data.left : null);
+      setMakeNote(
+        data.out_of_units
+          ? `${made.length ? `Made ${made.length}. ` : ""}You have used your free barcodes. Get a pack to make the rest.`
+          : made.length === 0
+            ? "Those products already have a barcode."
+            : `Made ${made.length} ${made.length === 1 ? "barcode" : "barcodes"}. Print the labels and stick them on.`
+      );
+    } catch {
+      setMakeNote("We could not reach Ascend just now. Check your connection and try again.");
+    } finally {
+      setMaking(null);
+    }
+  }
+  const needCodes = shown.filter((r) => !(state[r.id]?.value ?? "").trim() && state[r.id]?.status !== "saving").map((r) => r.id);
+  const labelIds = Array.from(new Set([...madeIds, ...shown.filter((r) => state[r.id]?.status === "saved").map((r) => r.id)]));
 
   async function save(row: Row) {
     const value = (state[row.id]?.value ?? "").trim();
@@ -101,6 +160,46 @@ export default function BarcodeDesk({ businessId, rows, total, all }: { business
             {all ? "Only products with no barcode" : "Change barcodes I already have"}
           </Link>
         </div>
+        {left === null ? null : (
+          <div className="flex flex-col gap-2 border-t border-neutral-100 pt-3">
+            <p className="text-[13.5px] text-neutral-700">
+              <span className="font-semibold text-ink">No code on the pack?</span> For fruit, loose goods and things you make, Ascend makes a barcode and you print the label.{" "}
+              {left > 0 ? `${left.toLocaleString("en-GB")} left to make.` : "You have none left to make."}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {left > 0 && needCodes.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => make(needCodes.slice(0, Math.min(left, 500)), "all")}
+                  disabled={making !== null}
+                  className="tap min-h-[44px] rounded-control bg-teal-700 px-4 text-[13.5px] font-bold text-white hover:bg-teal-800 disabled:opacity-60"
+                >
+                  {making === "all"
+                    ? "Making the barcodes..."
+                    : `Make barcodes for ${Math.min(needCodes.length, left, 500) === needCodes.length ? (needCodes.length === 1 ? "this product" : `all ${needCodes.length.toLocaleString("en-GB")}`) : `the first ${Math.min(left, 500).toLocaleString("en-GB")}`}`}
+                </button>
+              )}
+              {left === 0 && (
+                <Link href="/billing/get/barcode_codes_100" className="tap inline-flex min-h-[44px] items-center rounded-control border-[1.5px] border-teal-700 px-4 text-[13.5px] font-bold text-teal-700 hover:bg-teal-50">
+                  Get more barcodes
+                </Link>
+              )}
+              {labelIds.length > 0 && (
+                <Link
+                  href={`/products/barcodes/labels?ids=${labelIds.slice(0, 200).join(",")}`}
+                  className="tap inline-flex min-h-[44px] items-center rounded-control border-[1.5px] border-neutral-200 bg-white px-4 text-[13.5px] font-bold text-teal-700 hover:border-teal-brand"
+                >
+                  Print labels for {labelIds.length === 1 ? "this one" : `these ${Math.min(labelIds.length, 200).toLocaleString("en-GB")}`}
+                </Link>
+              )}
+            </div>
+            {makeNote && (
+              <p role="status" className="text-[13px] text-neutral-800">
+                {makeNote}
+              </p>
+            )}
+          </div>
+        )}
         {rows.length < total && (
           <p className="text-[12.5px] text-neutral-600">
             Showing the first {rows.length.toLocaleString("en-GB")}. Saved ones drop off when you open this page again, and the next ones show.
@@ -148,6 +247,17 @@ export default function BarcodeDesk({ businessId, rows, total, all }: { business
                       {s?.status === "saving" ? <span className="text-neutral-600">Saving</span> : s?.status === "saved" ? <span className="text-teal-800">Saved</span> : null}
                     </span>
                   </div>
+                  {left !== null && left > 0 && !(s?.value ?? "").trim() && (
+                    <button
+                      type="button"
+                      onClick={() => make([r.id], r.id)}
+                      disabled={making !== null}
+                      className="tap min-h-[44px] self-start px-1 text-[13px] font-semibold text-teal-700 hover:text-teal-800 disabled:opacity-60"
+                      aria-label={`Make a barcode for ${r.name}`}
+                    >
+                      {making === r.id ? "Making it..." : "No code on it? Make one"}
+                    </button>
+                  )}
                   {s?.note && (
                     <span id={`bc-note-${r.id}`} role="alert" className="text-[12.5px] text-danger-ink">
                       {s.note}

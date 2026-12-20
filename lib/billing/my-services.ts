@@ -72,6 +72,7 @@ export const PACK_USE: Record<string, { label: string; href: string }> = {
   win_back_sends: { label: "Open Customer Return", href: "/billing/customer-return" },
   whatsapp_sends: { label: "Open Customers", href: "/customers" },
   sms_sends: { label: "Open Customers", href: "/customers" },
+  barcode_codes: { label: "Make barcodes", href: "/products/barcodes" },
 };
 
 /** Days left, rounded up, so the last afternoon still reads as 1 day. */

@@ -102,6 +102,7 @@ const UNIT: Record<string, string> = {
   review_run: "Business Decision Reviews",
   bulk_setup: "products to set up",
   win_back_sends: "Customer Return messages",
+  barcode_codes: "barcodes made by Ascend",
 };
 
 /** Every package this business paid for, newest first. Empty before 0186. */

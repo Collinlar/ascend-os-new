@@ -6,7 +6,7 @@ import "server-only";
 
 import { supabaseServer } from "@/lib/supabase";
 
-export type PackCapability = "smart_setup" | "whatsapp_sends" | "sms_sends" | "report_run" | "review_run" | "bulk_setup" | "win_back_sends";
+export type PackCapability = "smart_setup" | "whatsapp_sends" | "sms_sends" | "report_run" | "review_run" | "bulk_setup" | "win_back_sends" | "barcode_codes";
 
 export interface PackSummary {
   id?: string;
@@ -26,6 +26,7 @@ export const PACK_UNIT: Record<PackCapability, [string, string]> = {
   review_run: ["Business Decision Review", "Business Decision Reviews"],
   bulk_setup: ["product to set up", "products to set up"],
   win_back_sends: ["Customer Return message", "Customer Return messages"],
+  barcode_codes: ["barcode made by Ascend", "barcodes made by Ascend"],
 };
 
 /** The words for a pack's units; a capability added later reads as units, never breaks the page. */
