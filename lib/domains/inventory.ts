@@ -748,6 +748,50 @@ export async function expiryRows(businessId: string, days = 30): Promise<ExpiryR
   }));
 }
 
+export interface UndatedRow {
+  itemId: string;
+  item: string;
+  placeId: string;
+  place: string;
+  quantity: number;
+}
+
+/** Stock of expiring products with no date yet, by product and place: what
+ *  was on the shelf when dates were switched on, or came in without one.
+ *  Dated with date_shelf_stock (0222). Largest first. */
+export async function undatedStock(businessId: string): Promise<UndatedRow[]> {
+  const db = supabaseServer();
+  const { data: pools } = await db
+    .from("stock_batch")
+    .select("id, item_id, location_id")
+    .eq("business_id", businessId)
+    .is("expires_on", null)
+    .is("batch_code", null)
+    .limit(500);
+  if (!pools || pools.length === 0) return [];
+  const { data: moves } = await db.from("stock_batch_movement").select("batch_id, quantity").in("batch_id", pools.map((p) => p.id as string));
+  const left = new Map<string, number>();
+  for (const m of moves ?? []) left.set(m.batch_id as string, (left.get(m.batch_id as string) ?? 0) + Number(m.quantity));
+  const live = pools.filter((p) => (left.get(p.id as string) ?? 0) > 0);
+  if (live.length === 0) return [];
+  const [items, places] = await Promise.all([
+    db.from("catalogue_item").select("id, name, tracks_expiry").in("id", Array.from(new Set(live.map((p) => p.item_id as string)))),
+    db.from("location").select("id, name").in("id", Array.from(new Set(live.map((p) => p.location_id as string)))),
+  ]);
+  const item = new Map((items.data ?? []).filter((x) => x.tracks_expiry).map((x) => [x.id as string, x.name as string]));
+  const placeName = new Map((places.data ?? []).map((x) => [x.id as string, x.name as string]));
+  return live
+    .filter((p) => item.has(p.item_id as string))
+    .map((p) => ({
+      itemId: p.item_id as string,
+      item: item.get(p.item_id as string) as string,
+      placeId: p.location_id as string,
+      place: placeName.get(p.location_id as string) ?? "",
+      quantity: Math.round((left.get(p.id as string) ?? 0) * 1000) / 1000,
+    }))
+    .sort((a, b) => b.quantity - a.quantity);
+}
+
 export async function expirySummary(businessId: string): Promise<ExpirySummary | null> {
   const { data, error } = await supabaseServer().rpc("expiry_summary", { p_business: businessId });
   if (error || !data) return null;

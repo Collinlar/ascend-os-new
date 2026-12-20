@@ -25,6 +25,7 @@ import PayDelivery from "@/components/inventory/PayDelivery";
 import ReorderRule from "@/components/inventory/ReorderRule";
 import PlaceLowMarks from "@/components/inventory/PlaceLowMarks";
 import ExpirySwitch from "@/components/inventory/ExpirySwitch";
+import DateShelfStock from "@/components/inventory/DateShelfStock";
 import WriteOffExpired from "@/components/inventory/WriteOffExpired";
 import { orderMessage, whatsappLink } from "@/lib/inventory/order-message";
 import {
@@ -36,6 +37,7 @@ import {
   reorderGroups,
   expiryRows,
   expirySummary,
+  undatedStock,
   stockValue,
   productMargins,
   recentMovements,
@@ -46,6 +48,7 @@ import {
   type StockPage as StockPageData,
   type StockPageRow,
   type ExpiryRow,
+  type UndatedRow,
   type ExpirySummary,
   type Movement,
   type PlaceValue,
@@ -196,6 +199,7 @@ export default async function Inventory({ searchParams }: { searchParams: Params
   let margins: ProductMargin[] = [];
   let expiry: ExpiryRow[] = [];
   let expirySum: ExpirySummary | null = null;
+  let undated: UndatedRow[] = [];
   // The last 30 days, Accra time, for margins (0138).
   const valueTo = new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Accra" });
   const valueFrom = new Date(Date.now() - 29 * 86400000).toLocaleDateString("en-CA", { timeZone: "Africa/Accra" });
@@ -257,7 +261,11 @@ export default async function Inventory({ searchParams }: { searchParams: Params
     if (canValue && tab === "overview") values = await stockValue(businessId);
     if (canValue && tab === "stock" && stockView === "value") [values, margins] = await Promise.all([stockValue(businessId), productMargins(businessId, valueFrom, valueTo)]);
     if (canExpiry && (tab === "overview" || (tab === "stock" && stockView === "expiry"))) {
-      [expiry, expirySum] = await Promise.all([expiryRows(businessId, 30), expirySummary(businessId)]);
+      [expiry, expirySum, undated] = await Promise.all([
+        expiryRows(businessId, 30),
+        expirySummary(businessId),
+        stockView === "expiry" && tab === "stock" ? undatedStock(businessId) : Promise.resolve([] as UndatedRow[]),
+      ]);
       const { data: ex } = await db.from("catalogue_item").select("id").eq("business_id", businessId).eq("tracks_expiry", true).limit(1);
       anyExpiring = (ex ?? []).length > 0;
     }
@@ -293,6 +301,7 @@ export default async function Inventory({ searchParams }: { searchParams: Params
     orders = orders.filter((o) => placeIds.has(o.placeId));
     reorder = reorder.filter((g) => placeIds.has(g.placeId));
     expiry = expiry.filter((r) => placeIds.has(r.placeId));
+    undated = undated.filter((u) => placeIds.has(u.placeId));
     values = values.filter((v) => placeIds.has(v.placeId));
   }
 
@@ -962,10 +971,35 @@ export default async function Inventory({ searchParams }: { searchParams: Params
             )}
           </div>
         )}
-        {expirySum && expirySum.unknownQuantity > 0 && !scoped && (
-          <p className="mt-3 text-[12.5px] text-neutral-600">
-            {qty(expirySum.unknownQuantity)} {expirySum.unknownQuantity === 1 ? "item has" : "items have"} no expiry date known: stock from before dates were switched on, or received without one. Ascend sells dated batches first, so check these boxes by hand.
-          </p>
+        {/* Stock with no date yet (0222): what was on the shelf when dates
+            were switched on, or came in without one. Until it is dated it
+            can never show as expiring. */}
+        {undated.length > 0 && canAdjust ? (
+          <section className="mt-4">
+            <p className="mb-2 text-[11px] font-semibold uppercase tracking-eyebrow text-neutral-500">On the shelf with no date yet</p>
+            <p className="mb-2 text-[13px] text-neutral-700">
+              Ascend cannot warn you about these until it knows their dates. Check the boxes and add the dates; it takes a minute per product.
+            </p>
+            <Panel>
+              {undated.map((u, i) => (
+                <div key={`${u.itemId}-${u.placeId}`} className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-5 py-3 ${i ? "border-t border-neutral-100" : ""}`}>
+                  <span className="min-w-0">
+                    <span className="block text-[14px] font-semibold text-ink">{u.item}</span>
+                    <span className="block text-[12.5px] text-neutral-600">{[`${qty(u.quantity)} with no date`, multi ? u.place : null].filter(Boolean).join(" · ")}</span>
+                  </span>
+                  <DateShelfStock businessId={businessId} itemId={u.itemId} item={u.item} placeId={u.placeId} place={multi ? u.place : ""} quantity={u.quantity} />
+                </div>
+              ))}
+            </Panel>
+          </section>
+        ) : (
+          expirySum &&
+          expirySum.unknownQuantity > 0 &&
+          !scoped && (
+            <p className="mt-3 text-[12.5px] text-neutral-600">
+              {qty(expirySum.unknownQuantity)} {expirySum.unknownQuantity === 1 ? "item has" : "items have"} no expiry date known yet. The owner or a manager can add their dates here.
+            </p>
+          )
         )}
       </>
     );
