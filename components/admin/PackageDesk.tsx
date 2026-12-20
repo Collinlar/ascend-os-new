@@ -1274,3 +1274,183 @@ export function WithdrawApproval({ id }: { id: string }) {
     </>
   );
 }
+
+// Give a package to businesses (0225), without waiting for them to ask:
+// one approved version, 1 to 50 businesses, and per assignment either a
+// quote they pay, or switched on now (paid outside Ascend with its
+// reference, or given by Ascend at GHS 0). Work still goes through their
+// setup request, so the owner accepts it as usual.
+export function AssignPackage({ versions, businesses, canSwitchOn }: { versions: PackageVersion[]; businesses: Array<{ id: string; name: string }>; canSwitchOn: boolean }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [versionId, setVersionId] = useState(versions[0]?.id ?? "");
+  const [find, setFind] = useState("");
+  const [chosen, setChosen] = useState<string[]>([]);
+  const [mode, setMode] = useState<"quote" | "switch_on">("quote");
+  const [how, setHow] = useState<"paid_outside" | "complimentary">("paid_outside");
+  const [paidWith, setPaidWith] = useState("momo");
+  const [ref, setRef] = useState("");
+  const [amount, setAmount] = useState("");
+  const [estimate, setEstimate] = useState("");
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<{ reference: string; results: Array<{ business_id: string; status: string; refusal?: string; quote?: string }> } | null>(null);
+  const v = versions.find((x) => x.id === versionId) ?? null;
+  const hasWork = !!v?.parts.some((p) => p.kind === "work" || p.starts === "go_live");
+  const nameOf = useMemo(() => new Map(businesses.map((b) => [b.id, b.name])), [businesses]);
+  const matches = useMemo(() => {
+    const q = find.trim().toLowerCase();
+    if (q.length < 2) return [];
+    return businesses.filter((b) => b.name.toLowerCase().includes(q) && !chosen.includes(b.id)).slice(0, 8);
+  }, [find, businesses, chosen]);
+
+  async function assign() {
+    setBusy(true);
+    setError(null);
+    const r = await post({ action: "assign", versionId, businessIds: chosen, mode, how, paidWith, paymentReference: ref, amount, estimate, reason });
+    setBusy(false);
+    if (!r.ok) return setError((r.data.error as string) ?? "That did not go through.");
+    setResult(r.data.row as typeof result);
+    router.refresh();
+  }
+
+  if (result) {
+    const said = (s: string, why?: string) => (s === "switched_on" ? "switched on" : s === "quoted" ? "quote sent, switches on when they pay" : `not done: ${why ?? "refused"}`);
+    return (
+      <div className="flex flex-col gap-2 rounded-[14px] border border-line-brand bg-teal-light p-3">
+        <p className="text-[13.5px] font-bold text-ink">Assignment {result.reference}</p>
+        <ul className="flex flex-col gap-1 text-[13px] text-ink">
+          {result.results.map((x) => (
+            <li key={x.business_id}>
+              {nameOf.get(x.business_id) ?? "A business"}: {said(x.status, x.refusal)}
+              {x.quote ? ` (${x.quote})` : ""}
+            </li>
+          ))}
+        </ul>
+        <button type="button" className={`${quiet} self-start`} onClick={() => { setResult(null); setOpen(false); setChosen([]); setReason(""); setRef(""); }}>
+          Done with this one
+        </button>
+      </div>
+    );
+  }
+  if (!open) {
+    return (
+      <button type="button" onClick={() => setOpen(true)} className={`${quiet} self-start`} disabled={versions.length === 0}>
+        Give a package to businesses
+      </button>
+    );
+  }
+  const ready = !!versionId && chosen.length > 0 && reason.trim().length >= 8 && (!hasWork || estimate.trim().length > 0) && (mode === "quote" || how === "complimentary" || ref.trim().length >= 3);
+  return (
+    <div className="flex flex-col gap-3 rounded-[14px] border border-line-brand p-3">
+      <label className="text-[12.5px] font-semibold text-neutral-700">
+        Package
+        <select className={`${input} mt-1`} value={versionId} onChange={(e) => setVersionId(e.target.value)}>
+          {versions.map((x) => (
+            <option key={x.id} value={x.id}>
+              {x.name}, version {x.version}, {ghsText(x.listAmount)}
+            </option>
+          ))}
+        </select>
+      </label>
+      {v && <p className="text-[12.5px] text-neutral-600">{v.parts.map((p) => p.label).join(", ")}</p>}
+
+      <div className="flex flex-col gap-1.5">
+        <label className="text-[12.5px] font-semibold text-neutral-700">
+          Businesses ({chosen.length} of up to 50)
+          <input className={`${input} mt-1`} value={find} onChange={(e) => setFind(e.target.value)} placeholder="Type 2 letters of a business name" />
+        </label>
+        {matches.length > 0 && (
+          <ul className="flex flex-col rounded-[10px] border border-neutral-200">
+            {matches.map((b) => (
+              <li key={b.id}>
+                <button type="button" className="tap min-h-[44px] w-full px-3 text-left text-[13.5px] text-ink hover:bg-neutral-50" onClick={() => { setChosen((c) => (c.length < 50 ? [...c, b.id] : c)); setFind(""); }}>
+                  {b.name}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {chosen.length > 0 && (
+          <ul className="flex flex-wrap gap-1.5">
+            {chosen.map((id) => (
+              <li key={id}>
+                <button type="button" className="tap inline-flex min-h-[44px] items-center gap-1 rounded-full border border-line-brand bg-white px-3 text-[13px] text-ink" onClick={() => setChosen((c) => c.filter((x) => x !== id))} aria-label={`Remove ${nameOf.get(id)}`}>
+                  {nameOf.get(id)} <span aria-hidden="true">×</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <fieldset className="flex flex-col gap-1">
+        <legend className="text-[12.5px] font-semibold text-neutral-700">How it reaches them</legend>
+        <label className="flex min-h-[44px] items-center gap-2 text-[13.5px] text-ink">
+          <input type="radio" checked={mode === "quote"} onChange={() => setMode("quote")} className="h-5 w-5 accent-teal-700" />
+          Send them a quote. It switches on when they pay.
+        </label>
+        {canSwitchOn && (
+          <label className="flex min-h-[44px] items-center gap-2 text-[13.5px] text-ink">
+            <input type="radio" checked={mode === "switch_on"} onChange={() => setMode("switch_on")} className="h-5 w-5 accent-teal-700" />
+            Switch it on now
+          </label>
+        )}
+      </fieldset>
+      {mode === "switch_on" && (
+        <div className="flex flex-col gap-2 rounded-[10px] bg-neutral-50 p-3">
+          <label className="flex min-h-[44px] items-center gap-2 text-[13.5px] text-ink">
+            <input type="radio" checked={how === "paid_outside"} onChange={() => setHow("paid_outside")} className="h-5 w-5 accent-teal-700" />
+            They paid Ascend outside the app
+          </label>
+          {how === "paid_outside" && (
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <select className={input} value={paidWith} onChange={(e) => setPaidWith(e.target.value)} aria-label="How they paid">
+                <option value="momo">MoMo</option>
+                <option value="bank_transfer">Bank transfer</option>
+                <option value="cash">Cash</option>
+                <option value="card">Card</option>
+              </select>
+              <input className={input} value={ref} onChange={(e) => setRef(e.target.value)} placeholder="The payment's reference" aria-label="The payment's reference" maxLength={80} />
+            </div>
+          )}
+          <label className="flex min-h-[44px] items-center gap-2 text-[13.5px] text-ink">
+            <input type="radio" checked={how === "complimentary"} onChange={() => setHow("complimentary")} className="h-5 w-5 accent-teal-700" />
+            Ascend gives it, GHS 0
+          </label>
+          <p className="text-[12px] text-neutral-600">
+            {how === "complimentary" ? "Counts as no revenue and earns no partner commission. It cannot be refunded." : "Recorded at the package price, like any payment. Each business is recorded as paying it."}
+          </p>
+        </div>
+      )}
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <label className="text-[12.5px] font-semibold text-neutral-700">
+          Price, GHS (empty for the list price)
+          <input className={`num ${input} mt-1`} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ""))} placeholder={v ? String(v.listAmount) : ""} disabled={mode === "switch_on" && how === "complimentary"} />
+        </label>
+        {hasWork && (
+          <label className="text-[12.5px] font-semibold text-neutral-700">
+            When the work is done
+            <input className={`${input} mt-1`} value={estimate} onChange={(e) => setEstimate(e.target.value)} placeholder="Within 5 working days" maxLength={120} />
+          </label>
+        )}
+      </div>
+      {hasWork && <p className="text-[12px] text-neutral-600">This package has work in it, so it goes on each business&apos;s setup desk and the owner accepts the work as usual.</p>}
+      <input className={input} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Why, like: agreed with the owner at the Kumasi visit" aria-label="Why" maxLength={300} />
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className={strong} disabled={busy || !ready} onClick={assign}>
+          {busy ? "Assigning..." : mode === "quote" ? `Send the quote to ${chosen.length || ""} ${chosen.length === 1 ? "business" : "businesses"}` : `Switch it on for ${chosen.length || ""} ${chosen.length === 1 ? "business" : "businesses"}`}
+        </button>
+        <button type="button" className={plain} onClick={() => setOpen(false)}>
+          Not now
+        </button>
+      </div>
+      {error && (
+        <p role="alert" className="text-[13px] text-danger-ink">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}

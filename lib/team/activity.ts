@@ -47,6 +47,7 @@ const money = (v: unknown) => (typeof v === "number" || (typeof v === "string" &
 const ACTIONS = [
   "business.created",
   "units.given",
+  "package.assigned",
   "approval.approved",
   "approval.rejected",
   "refund.requested",
@@ -101,6 +102,13 @@ function sentence(r: Raw, members: Map<string, string>, devices: Map<string, str
       const n = Number(d.units ?? 0);
       const kind = d.capability === "bulk_setup" ? (n === 1 ? "Bulk Setup product" : "Bulk Setup products") : n === 1 ? "photo product" : "photo products";
       return `Gave you ${n.toLocaleString("en-GB")} ${kind}${typeof d.reason === "string" && d.reason ? `: ${d.reason}` : ""}`;
+    }
+    case "package.assigned": {
+      // 0225: Ascend put a package in place without being asked. The
+      // admin's reason is for Ascend's record, so it is not shown here.
+      const name = typeof d.package === "string" && d.package ? d.package : "a package";
+      if (d.mode === "quote") return `Sent you a quote for ${name}`;
+      return d.how === "complimentary" ? `Switched on ${name} for you, at no charge` : `Switched on ${name} for you, paid outside the app`;
     }
     case "approval.approved":
     case "approval.rejected": {
@@ -270,7 +278,7 @@ export async function loadActivity(businessId: string, limit = 25): Promise<Acti
     out.push({
       id: String(r.id),
       at: r.created_at,
-      who: r.action === "units.given"
+      who: r.action === "units.given" || r.action === "package.assigned"
         ? `${name ?? "Someone"} from Ascend`
         : operator
         ? `${name ?? "Someone"} from Ascend, with your approval`

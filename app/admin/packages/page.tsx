@@ -4,7 +4,7 @@ import { currentAdmin } from "@/lib/auth/admin";
 import { supabaseServer } from "@/lib/supabase";
 import { EmptyState, PageHeader, PageShell, Panel } from "@/components/shell/Page";
 import { versionPerformance, type PerfOrder, type PerfQuote } from "@/lib/billing/package-performance";
-import { ProspectForm, WithdrawProspect } from "@/components/admin/PackageDesk";
+import { AssignPackage, ProspectForm, WithdrawProspect } from "@/components/admin/PackageDesk";
 import { ApprovalDecision, PolicyForm, WithdrawApproval } from "@/components/admin/PackageDesk";
 import { BlockerForm, ChangeQuoter, ClearBlocker, CostForm, PackageEditor, PartRefund, StepTick, VersionAction, VoidCost, costKindLabel, type Saleable } from "@/components/admin/PackageDesk";
 import { ghsText, partSummary, toVersion, type PackageVersion } from "@/lib/billing/packages";
@@ -180,6 +180,20 @@ export default async function AdminPackages() {
     return "cancelled";
   };
 
+  // Packages given to businesses without a request (0225), newest first,
+  // each business's result kept. Empty before the migration.
+  const [bizList, assignRes] = await Promise.all([
+    canSell ? db.from("business").select("id, name").order("name").limit(2000) : Promise.resolve({ data: [] as Array<Record<string, unknown>> }),
+    db
+      .from("package_assignment")
+      .select("id, reference, mode, how, paid_with, payment_reference, reason, created_at, version:version_id(version, template:template_key(name)), person:created_by(full_name), rows:package_assignment_business(business_id, status, refusal, business:business_id(name))")
+      .order("created_at", { ascending: false })
+      .limit(20)
+      .then((r) => (r.error ? { data: null } : r)),
+  ]);
+  const assignments = (assignRes.data ?? null) as Array<Record<string, unknown>> | null;
+  const ASSIGN_HOW: Record<string, string> = { paid_outside: "switched on, paid outside the app", complimentary: "switched on, given by Ascend" };
+
   const startFrom = (v: PackageVersion, keepId: boolean) => ({
     versionId: keepId ? v.id : undefined,
     templateKey: v.templateKey,
@@ -249,6 +263,55 @@ export default async function AdminPackages() {
                       {waiting && canChange && !mine && <ApprovalDecision id={a.id as string} />}
                       {waiting && mine && <WithdrawApproval id={a.id as string} />}
                       {waiting && canChange && mine && <span className="text-[12.5px] text-neutral-600">You asked, so another admin decides.</span>}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </Panel>
+        )}
+
+        {canSell && (
+          <Panel>
+            <div className="flex flex-col gap-2 px-5 py-4">
+              <h2 className="font-heading text-base font-bold text-ink-heading">Give a package to businesses</h2>
+              <p className="text-[12.5px] text-neutral-600">
+                For businesses that want it but have not asked: send each one a quote, or switch it on now. Every business&apos;s result is kept below.
+              </p>
+              {assignments === null ? (
+                <p className="text-[13px] text-neutral-700">This switches on after the database update 0225.</p>
+              ) : (
+                <AssignPackage
+                  versions={quotable}
+                  businesses={((bizList.data ?? []) as Array<Record<string, unknown>>).map((b) => ({ id: b.id as string, name: b.name as string }))}
+                  canSwitchOn={canChange}
+                />
+              )}
+            </div>
+            {assignments && assignments.length > 0 && (
+              <ul className="flex flex-col">
+                {assignments.map((a) => {
+                  const ver = a.version as { version: number; template: { name: string } | null } | null;
+                  const rows = (a.rows ?? []) as Array<{ business_id: string; status: string; refusal: string | null; business: { name: string } | null }>;
+                  return (
+                    <li key={a.id as string} className="flex flex-col gap-1 border-t border-neutral-100 px-5 py-3">
+                      <span className="text-[13.5px] font-semibold text-ink">
+                        {ver?.template?.name ?? "A package"}, version {ver?.version} · {a.mode === "quote" ? "quote sent" : ASSIGN_HOW[a.how as string] ?? "switched on"}
+                      </span>
+                      <span className="text-[12.5px] text-neutral-600">
+                        {a.reference as string} · {(a.person as { full_name: string } | null)?.full_name ?? "An admin"}, {day(a.created_at as string)}
+                        {a.payment_reference ? ` · ${a.paid_with as string} ${a.payment_reference as string}` : ""} · {a.reason as string}
+                      </span>
+                      <ul className="flex flex-col gap-0.5 text-[12.5px] text-ink">
+                        {rows.map((r) => (
+                          <li key={r.business_id}>
+                            <a href={`/admin/businesses/${r.business_id}`} className="font-semibold text-teal-700">
+                              {r.business?.name ?? "A business"}
+                            </a>
+                            : {r.status === "switched_on" ? "switched on" : r.status === "quoted" ? "quote sent" : `not done (${r.refusal ?? "refused"})`}
+                          </li>
+                        ))}
+                      </ul>
                     </li>
                   );
                 })}

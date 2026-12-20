@@ -36,7 +36,13 @@ interface Body {
   recordsNow?: string;
   openDays?: number;
   prospectId?: string;
-  action?: "save_version" | "approve" | "retire" | "write_quote" | "write_change" | "refund_line" | "tick_step" | "raise_blocker" | "clear_blocker" | "record_cost" | "void_cost" | "create_prospect" | "withdraw_prospect" | "ask_approval" | "decide_approval" | "withdraw_approval" | "set_policy";
+  action?: "save_version" | "approve" | "retire" | "write_quote" | "write_change" | "refund_line" | "tick_step" | "raise_blocker" | "clear_blocker" | "record_cost" | "void_cost" | "create_prospect" | "withdraw_prospect" | "ask_approval" | "decide_approval" | "withdraw_approval" | "set_policy" | "assign";
+  // assign (0225): one package to several businesses, without a request.
+  businessIds?: unknown[];
+  mode?: string;
+  how?: string;
+  paidWith?: string;
+  paymentReference?: string;
   approvalId?: string;
   approve?: boolean;
   answer?: string;
@@ -164,6 +170,12 @@ function said(message: string): [string, number] {
     [/package_needs_owner_acceptance/, () => "The owner accepts this with the package's setup. It cannot be marked delivered before.", 409],
     [/quote_scope_invalid/, () => "Give an estimate for this job, up to 12 included and excluded lines, and hold it 1 to 14 days.", 422],
     [/request_not_open/, () => "This request has moved on. Refresh the page.", 409],
+    [/estimate_needed/, () => "This package has work in it. Say when it will be done, like: within 5 working days.", 422],
+    [/payment_needed/, () => "Choose how they paid and add the payment's reference, at least 3 characters.", 422],
+    [/reason_needed/, () => "Say why, in 8 to 300 characters. It stays on the record.", 422],
+    [/businesses_1_to_50/, () => "Choose 1 to 50 businesses.", 422],
+    [/how_unknown|mode_unknown/, () => "Choose whether they get a quote or it switches on now, and how.", 422],
+    [/Could not find the function public\.assign_package/, () => "Assigning packages needs the database update 0225.", 503],
     [/request_not_found|business_not_found/, () => "We could not find that request.", 404],
     [/not_in_the_price_book/, () => "Business solutions are not in the price book yet (0186).", 503],
     [/admin_only/, () => "Only a platform admin can do this.", 403],
@@ -212,7 +224,8 @@ async function handlePOST(request: NextRequest) {
   const admin = await currentAdmin({ sales: true });
   if (!admin) return NextResponse.json({ error: "Not found." }, { status: 404 });
   // A sales person (0196) drafts, quotes, prepares links and asks for approval; the rest is an admin's.
-  const SALES = ["save_version", "write_quote", "create_prospect", "ask_approval", "withdraw_approval"];
+  // assign: a sales person sends quotes; switching on is checked as an admin's in the database (0225).
+  const SALES = ["save_version", "write_quote", "create_prospect", "ask_approval", "withdraw_approval", "assign"];
   if (admin.role !== "admin" && !(admin.role === "sales" && SALES.includes(body0.action ?? ""))) {
     return NextResponse.json({ error: "Only a platform admin can do this." }, { status: 403 });
   }
@@ -292,6 +305,22 @@ async function handlePOST(request: NextRequest) {
       if ("floorPct" in body) p.floor_margin_pct = num(body.floorPct);
       if (Object.values(p).some((x) => x !== "" && !Number.isFinite(Number(x)))) return NextResponse.json({ error: "Each number is a percentage, or empty." }, { status: 422 });
       return call("set_package_policy", p);
+    }
+    case "assign": {
+      const ids = (Array.isArray(body.businessIds) ? body.businessIds : []).filter((x): x is string => typeof x === "string").slice(0, 50);
+      if (!body.versionId || ids.length === 0) return NextResponse.json({ error: "Choose a package and at least one business." }, { status: 422 });
+      if (body.mode === "switch_on" && admin.role !== "admin") return NextResponse.json({ error: "Only a platform admin can switch a package on." }, { status: 403 });
+      return call("assign_package", {
+        version_id: body.versionId,
+        business_ids: ids,
+        mode: body.mode === "switch_on" ? "switch_on" : "quote",
+        how: body.mode === "switch_on" ? (body.how === "paid_outside" ? "paid_outside" : "complimentary") : "",
+        paid_with: text(body.paidWith, 20),
+        payment_reference: text(body.paymentReference, 80),
+        amount: body.amount === undefined || body.amount === "" ? "" : String(Number(body.amount)),
+        estimate: text(body.estimate, 120),
+        reason: text(body.reason, 300),
+      });
     }
     case "write_quote":
       if (!body.versionId || !body.businessId || !body.requestId) return NextResponse.json({ error: "Choose a package for this request." }, { status: 422 });
