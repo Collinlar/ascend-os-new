@@ -17,6 +17,7 @@ import { PAGE_SIZE, filterQuery, type CatalogueFilters, type CataloguePage, type
 import ProductEditor from "./ProductEditor";
 import { applyInBatches, matchIds, needsOpening, type BulkChange } from "@/lib/catalogue/bulk-client";
 import OpenShopSheet from "@/components/shop/OpenShopSheet";
+import { Icon } from "@/components/shell/icons";
 
 const n = (v: number) => v.toLocaleString("en-GB");
 const chip = (on: boolean) =>
@@ -269,6 +270,14 @@ export default function CatalogueTable({
           </Link>
         ))}
       </nav>
+
+      {/* Picture Sync (20 December 2026): the photos for these, in one go. */}
+      {f.fix === "photo" && data.counts.photo > 0 && (
+        <Link href="/products/photos" className="tap inline-flex min-h-[44px] items-center gap-1.5 self-start rounded-control border-[1.5px] border-neutral-200 bg-white px-4 text-[13.5px] font-bold text-teal-700 hover:border-teal-brand">
+          <Icon name="camera" size={16} />
+          Match photos to these {n(data.counts.photo)} products
+        </Link>
+      )}
 
       <div className="flex flex-wrap items-center justify-between gap-2 text-[13px] text-neutral-700">
         <span aria-live="polite">

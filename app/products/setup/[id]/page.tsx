@@ -406,6 +406,19 @@ function ImportReport({ reference, jobId, o, capacityLeft, capacityUntil, placeN
         </a>
       </section>
 
+      {/* Picture Sync (20 December 2026): the photos come next, once. */}
+      {accepted > 0 && (
+        <section className="flex flex-col gap-2 rounded-[16px] border border-line-brand bg-white px-5 py-4 sm:flex-row sm:items-center sm:gap-4">
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <strong className="font-heading text-[16px] text-ink-heading">Now add their photos</strong>
+            <span className="text-[13px] text-neutral-700">Bring all the pictures at once, named any way. Ascend finds which product each one is, and you check every pair.</span>
+          </span>
+          <Link href="/products/photos" className="tap inline-flex min-h-[48px] items-center justify-center rounded-control bg-teal-700 px-5 text-[14px] font-bold text-white hover:bg-teal-800">
+            Add the photos for these products
+          </Link>
+        </section>
+      )}
+
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {(
           [

@@ -91,6 +91,13 @@ export default async function AddProductsPage({ searchParams }: { searchParams?:
             href: "/products/add/photos",
             icon: "camera" as IconName,
           },
+          {
+            title: "Photos for products you have",
+            detail: "Bring a folder of photos. Ascend finds which product each one is, and you check every pair.",
+            status: "Only approved photos use one",
+            href: "/products/photos",
+            icon: "camera" as IconName,
+          },
         ]
       : []),
   ];
