@@ -234,7 +234,8 @@ export async function loadMyServices(
     active.push({
       key: `request-${r.id}`,
       name: nameOfSku(r.sku),
-      line: `Asked from Ascend, reference ${r.reference}`,
+      // 0225: a request Ascend made for the owner, without them asking.
+      line: `${r.note?.startsWith("Arranged by Ascend") ? "Arranged by Ascend for you" : "Asked from Ascend"}, reference ${r.reference}`,
       state: "requested",
       chip: st.label,
       tone: st.tone,
