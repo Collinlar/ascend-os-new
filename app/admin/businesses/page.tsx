@@ -28,7 +28,11 @@ interface Row {
   sales_7d: number;
   product_sets: string[];
   stage: string;
+  /** After 0228: where the business has sold (till, shop, services, documents). */
+  channels?: string[];
 }
+
+const CHANNEL: Record<string, string> = { till: "till", shop: "Shop", services: "bookings", documents: "invoices" };
 
 const COLS = "lg:grid lg:grid-cols-[minmax(0,1fr)_150px_90px_130px_130px] lg:items-center lg:gap-4";
 
@@ -61,7 +65,10 @@ export default async function Businesses({ searchParams }: { searchParams: { sta
 
   return (
     <PageShell>
-      <PageHeader title="Businesses" intro="Every business on Ascend, by how far it has come." />
+      <PageHeader
+        title="Businesses"
+        intro="Every business on Ascend, by how far it has come. A sale is a till sale, an accepted Shop order, a confirmed booking or an issued invoice or receipt."
+      />
 
       {error ? (
         <EmptyState title="The business list is not ready yet." detail="It needs 0124_control_center_figures.sql applied." />
@@ -135,6 +142,12 @@ export default async function Businesses({ searchParams }: { searchParams: { sta
                     <span className="lg:hidden"> · last sale </span>
                     <span className="sr-only">Last sale: </span>
                     {day(r.last_sale_at)}
+                    {r.channels && r.channels.length > 0 && (
+                      <span className="block text-[12px] text-neutral-600">
+                        <span className="sr-only">Sold through: </span>
+                        {r.channels.map((c) => CHANNEL[c] ?? c).join(", ")}
+                      </span>
+                    )}
                   </span>
                   <span className="hidden text-neutral-700 lg:block">
                     <span className="sr-only">Joined: </span>

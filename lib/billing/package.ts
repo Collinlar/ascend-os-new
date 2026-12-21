@@ -94,7 +94,7 @@ const DAY = 864e5;
 const ghsWords = (n: number) => `GHS ${n.toLocaleString("en-GB", { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 })}`;
 const dayLabel = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { timeZone: "Africa/Accra", day: "numeric", month: "short", year: "numeric" });
 
-const UNIT: Record<string, string> = {
+export const UNIT: Record<string, string> = {
   smart_setup: "products from photos",
   whatsapp_sends: "WhatsApp messages",
   sms_sends: "SMS messages",

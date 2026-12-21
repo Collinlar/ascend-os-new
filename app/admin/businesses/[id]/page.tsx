@@ -5,11 +5,16 @@ import { supabaseServer } from "@/lib/supabase";
 import { PageHeader, PageShell, Panel } from "@/components/shell/Page";
 import { GiveUnits, ManagerForm } from "@/components/admin/BillingDesk";
 import { loadSetupPicture } from "@/lib/admin/setup-picture";
+import { loadBusinessPicture } from "@/lib/admin/business-picture";
+import { BoughtPanel, JoinedPanel, PeoplePanel, SalesPanel, ScorePanel, SetupsPanel, UnitsPanel } from "@/components/admin/BusinessPicture";
 
 export const dynamic = "force-dynamic";
 
 // One business, as the Control Center sees it: who it is, what it runs on,
-// how far it has come, and its risk state with the way to its case. Read
+// how far it has come, and its risk state with the way to its case. Since
+// 21 Dec also its people and their last sign-in, its Sustainability Score,
+// what it sold in 30 days on every channel, what it bought from Ascend, what
+// its packs hold, its setup requests and how it joined. Read
 // only (D7 plan, decision 3). "View as this merchant" is deliberately not
 // here (decision 6).
 
@@ -34,7 +39,7 @@ export default async function BusinessPage({ params }: { params: { id: string } 
   const db = supabaseServer();
   const { data: b } = await db
     .from("business")
-    .select("id, name, created_at, status, status_reason, shop_slug, archetype, country_code")
+    .select("id, name, created_at, status, status_reason, shop_slug, archetype, country_code, onboarding_source")
     .eq("id", params.id)
     .maybeSingle();
   if (!b) notFound();
@@ -53,7 +58,10 @@ export default async function BusinessPage({ params }: { params: { id: string } 
     db.from("entitlement").select("product_set_key, source, status, expires_at").eq("business_id", b.id).in("status", ["active", "grace"]).not("product_set_key", "is", null),
   ]);
 
-  const setup = await loadSetupPicture(b.id as string).catch(() => null);
+  const [setup, picture] = await Promise.all([
+    loadSetupPicture(b.id as string).catch(() => null),
+    loadBusinessPicture(b.id as string, b.onboarding_source),
+  ]);
   const state = (risk.data?.state as string | undefined) ?? "normal";
   const facts: [string, string][] = [
     ["Business ID", b.id as string],
@@ -63,7 +71,7 @@ export default async function BusinessPage({ params }: { params: { id: string } 
     ["Team", `${team.count ?? 0} ${team.count === 1 ? "person" : "people"}`],
     ["Products", `${products.count ?? 0} active`],
     ["Customers", `${customers.count ?? 0}${setup?.importedCustomers ? `, ${setup.importedCustomers} from a spreadsheet` : ""}`],
-    ["Last sale", lastSale.data ? day(lastSale.data.occurred_at as string) : "Never"],
+    ["Last till sale", lastSale.data ? day(lastSale.data.occurred_at as string) : "Never"],
   ];
 
   return (
@@ -107,6 +115,11 @@ export default async function BusinessPage({ params }: { params: { id: string } 
               </div>
             ))}
           </Panel>
+          <PeoplePanel p={picture} />
+          <ScorePanel p={picture} />
+          <SalesPanel p={picture} />
+          <BoughtPanel p={picture} />
+          <UnitsPanel p={picture} />
         </div>
 
         <div className="flex flex-col gap-4">
@@ -117,6 +130,7 @@ export default async function BusinessPage({ params }: { params: { id: string } 
             </p>
             <ManagerForm businessId={b.id as string} current={manager} />
           </Panel>
+          <JoinedPanel p={picture} />
 
           {/* Setup (20 December 2026): units, what used them, Bulk Setup jobs, and giving units (0221). */}
           {setup && (
@@ -178,6 +192,9 @@ export default async function BusinessPage({ params }: { params: { id: string } 
               </div>
             </Panel>
           )}
+
+          {/* Collins, 21 Dec: the setup requests themselves. */}
+          <SetupsPanel p={picture} />
 
           <Panel className="px-5 py-4">
             <p className="text-[11px] font-semibold uppercase tracking-eyebrow text-neutral-500">Risk</p>

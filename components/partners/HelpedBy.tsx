@@ -72,13 +72,13 @@ export async function HelpedBy({ businessId }: { businessId: string }) {
   }
 }
 
-type SetUpBy =
+export type SetUpBy =
   | { kind: "partner"; name: string; code: string }
   | { kind: "team"; name: string | null; did: string }
   | { kind: "nobody" };
 
 /** Who set this business up, from what Ascend recorded. Each source may be missing before its migration. */
-async function whoSetUp(businessId: string): Promise<SetUpBy> {
+export async function whoSetUp(businessId: string): Promise<SetUpBy> {
   const db = supabaseServer();
   const [ops, given, prospect] = await Promise.all([
     db
