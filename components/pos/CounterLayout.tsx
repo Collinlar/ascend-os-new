@@ -21,6 +21,7 @@ import { KEYPAD, cents, clock, initials, likelyNotes, pressKey } from "@/lib/pos
 import HeldSheet from "@/components/pos/HeldSheet";
 import ScanSheet from "@/components/pos/ScanSheet";
 import EquipmentSheet from "@/components/pos/EquipmentSheet";
+import SaleTypeChoice from "@/components/pos/SaleTypeChoice";
 import PrinterDot from "@/components/pos/PrinterDot";
 import EquipmentPrompt from "@/components/pos/EquipmentPrompt";
 import { useScannerKeys } from "@/lib/pos/useScannerKeys";
@@ -42,6 +43,8 @@ import { openCustomerDisplay } from "@/lib/pos/display";
 const DISPLAY_METHOD: Record<string, string | undefined> = { cash: "cash", momo: "Mobile Money", card: "card" };
 
 
+const RAIL_KEY = "ascend.till.rail";
+
 export default function CounterLayout({ till, onCloseShift }: { till: Till; onCloseShift: () => void }) {
   const { ready, device, cashier, shift, held, status, lastReceipt, printNote, catalogue, cart, subtotal, total, saving } = till;
   const [query, setQuery] = useState("");
@@ -51,6 +54,32 @@ export default function CounterLayout({ till, onCloseShift }: { till: Till; onCl
   const pay = usePayChoice(till);
   const { tendered, setTendered, paid } = pay;
   const [sheet, setSheet] = useState<"customer" | "discount" | "sales" | "equipment" | null>(null);
+  // The till's tools on the left: kept open, or kept hidden with a Tools
+  // button that slides them in for one use. Remembered on this till.
+  const [railKept, setRailKept] = useState<"open" | "closed">("open");
+  const [railPeek, setRailPeek] = useState(false);
+  useEffect(() => {
+    try {
+      if (localStorage.getItem(RAIL_KEY) === "closed") setRailKept("closed");
+    } catch {
+      // Private mode: the rail stays open.
+    }
+  }, []);
+  useEffect(() => {
+    if (!railPeek) return;
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setRailPeek(false);
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, [railPeek]);
+  function keepRail(next: "open" | "closed") {
+    setRailKept(next);
+    setRailPeek(false);
+    try {
+      localStorage.setItem(RAIL_KEY, next);
+    } catch {
+      // Kept for this session only.
+    }
+  }
   const [showHeld, setShowHeld] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [notFound, setNotFound] = useState<string | null>(null);
@@ -131,6 +160,19 @@ export default function CounterLayout({ till, onCloseShift }: { till: Till; onCl
       {/* @contrast-surface navy */}
       <header className="flex h-[60px] flex-none items-center gap-4 bg-navy px-5 text-white">
         {/* eslint-disable-next-line @next/next/no-img-element */}
+        {railKept === "closed" && (
+          <button
+            type="button"
+            onClick={() => setRailPeek((v) => !v)}
+            aria-expanded={railPeek}
+            aria-controls="till-tools"
+            className="tap relative -ml-2 flex h-11 items-center gap-2 rounded-control px-3 text-[13.5px] font-semibold text-white hover:bg-white/10"
+          >
+            <Icon name="menu" size={20} />
+            Tools
+            <PrinterDot corner />
+          </button>
+        )}
         <img src="/brand/ascendsme-logo.webp" alt="AscendSME" width={120} height={22} className="h-[22px] w-auto brightness-0 invert" />
         <span aria-hidden className="h-[26px] w-px bg-white/15" />
         <span className="flex flex-col">
@@ -160,8 +202,16 @@ export default function CounterLayout({ till, onCloseShift }: { till: Till; onCl
       </header>
 
       {/* @contrast-surface white */}
-      <div className="flex min-h-0 flex-1">
-        <nav className="flex w-[92px] flex-none flex-col items-center gap-1.5 border-r border-neutral-100 bg-white py-3.5" aria-label="Till">
+      <div className="relative flex min-h-0 flex-1">
+        {railPeek && <div aria-hidden className="absolute inset-0 z-30 bg-navy/30" onClick={() => setRailPeek(false)} />}
+        {(railKept === "open" || railPeek) && (
+        <nav
+          id="till-tools"
+          // In a peek, any tool used closes it again.
+          onClick={(e) => railPeek && (e.target as HTMLElement).closest("button") && setRailPeek(false)}
+          className={`flex w-[92px] flex-none flex-col items-center gap-1.5 border-r border-neutral-100 bg-white py-3.5 ${railPeek ? "absolute inset-y-0 left-0 z-40 shadow-[4px_0_24px_rgba(0,95,87,0.18)]" : ""}`}
+          aria-label="Till"
+        >
           <span className="flex h-[72px] w-[76px] flex-col items-center justify-center gap-1.5 rounded-card bg-teal-50 text-[12px] font-semibold text-teal-700">
             <Icon name="sell" size={22} />
             Sell
@@ -207,7 +257,16 @@ export default function CounterLayout({ till, onCloseShift }: { till: Till; onCl
             <Icon name="shield" size={22} />
             Lock
           </button>
+          <button
+            type="button"
+            onClick={() => keepRail(railKept === "open" ? "closed" : "open")}
+            className="tap flex min-h-[52px] w-[76px] flex-col items-center justify-center gap-1 rounded-card border-t border-neutral-100 text-center text-[11.5px] font-semibold leading-tight text-neutral-600 hover:bg-neutral-50"
+          >
+            <Icon name={railKept === "open" ? "back" : "pin"} size={18} />
+            {railKept === "open" ? "Hide tools" : "Keep open"}
+          </button>
         </nav>
+        )}
 
         <div className="flex min-w-0 flex-1 flex-col">
           <TillNotices till={till} />
@@ -367,10 +426,11 @@ export default function CounterLayout({ till, onCloseShift }: { till: Till; onCl
                       <div key={line.item.id} className="flex items-center gap-3 border-b border-neutral-100 px-5 py-3">
                         <span
                           aria-hidden
-                          className="flex h-11 w-11 flex-none items-center justify-center rounded-control text-[12px] font-extrabold"
+                          className="relative flex h-11 w-11 flex-none items-center justify-center overflow-hidden rounded-control text-[12px] font-extrabold"
                           style={{ ...tileSurface(line.item.category), color: tintInk }}
                         >
                           {monogram(line.item.name)}
+                        {line.item.photoUrl && <TileImage url={line.item.photoUrl} className="absolute inset-0 h-full w-full bg-white object-contain p-0.5" />}
                         </span>
                         <span className="flex min-w-0 flex-1 flex-col">
                           <span className="truncate text-[14px] font-semibold text-ink">{line.item.name}</span>
@@ -456,11 +516,19 @@ export default function CounterLayout({ till, onCloseShift }: { till: Till; onCl
                 <span className="text-[12.5px] text-neutral-600">{till.customer ? `To pay, ${till.customer.name}` : "To pay"}</span>
                 <span className="num font-heading text-[44px] font-extrabold tracking-[-0.02em] text-ink-heading">{formatGHS(total)}</span>
               </span>
+              <SaleTypeChoice value={till.saleType} onChange={till.setSaleType} />
               <div className="min-h-0 flex-1 overflow-y-auto border-t border-neutral-200">
                 {cart.map((l) => (
-                  <div key={l.item.id} className="flex justify-between gap-2.5 border-b border-neutral-100 py-2.5 text-[13.5px]">
-                    <span>
-                      {l.quantity} × {l.item.name}
+                  <div key={l.item.id} className="flex items-center justify-between gap-2.5 border-b border-neutral-100 py-2 text-[13.5px]">
+                    <span className="flex min-w-0 items-center gap-2.5">
+                      {l.item.photoUrl && (
+                        <span aria-hidden className="relative h-8 w-8 flex-none overflow-hidden rounded-[8px] bg-white ring-1 ring-neutral-100">
+                          <TileImage url={l.item.photoUrl} className="absolute inset-0 h-full w-full object-contain p-0.5" />
+                        </span>
+                      )}
+                      <span>
+                        {l.quantity} × {l.item.name}
+                      </span>
                     </span>
                     <span className="num font-semibold">{formatGHS(cents(l.item.price * l.quantity))}</span>
                   </div>

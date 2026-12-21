@@ -146,6 +146,9 @@ export function encodeReceipt(doc: ReceiptDoc, paperWidthMm: 58 | 80 = 58): Uint
 
   b.size(1, 1).bold(true).line(doc.businessName).bold(false).size(0, 0);
   if (doc.locationName) b.line(doc.locationName);
+  if (doc.address) for (const row of wrap(doc.address, width)) b.line(row);
+  if (doc.phone) b.line("Tel " + doc.phone);
+  if (doc.tin) b.line("TIN " + doc.tin);
   b.line();
 
   if (doc.reversalOf) {
@@ -158,6 +161,7 @@ export function encodeReceipt(doc: ReceiptDoc, paperWidthMm: 58 | 80 = 58): Uint
   b.align("left");
   b.line(twoColumn("Receipt", doc.receiptNumber, width));
   b.line(receiptTimestamp(doc.issuedAt));
+  if (doc.saleType) b.line(twoColumn("Sale type", doc.saleType, width));
   if (doc.cashierName) b.line(twoColumn("Served by", doc.cashierName, width));
   if (doc.customerName) b.line(twoColumn("Customer", doc.customerName, width));
   b.line(rule);

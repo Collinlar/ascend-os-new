@@ -56,6 +56,7 @@ import { countIn, openIncoming, type IncomingTransfer } from "@/lib/pos/incoming
 import { attachBarcodeLocally } from "@/lib/pos/barcode";
 import { getPrinter } from "@/lib/pos/printer";
 import { directState } from "@/lib/pos/printer/direct";
+import type { SaleType } from "@/lib/pos/sale";
 import { applyEquipment, getEquipment, saveEquipment, sendEquipment, testReceipt, type Equipment } from "@/lib/pos/equipment";
 import type { ReceiptDoc } from "@/lib/pos/receipt";
 import {
@@ -125,6 +126,8 @@ export function useTill() {
   const [customers, setCustomers] = useState<TillCustomer[]>([]);
   const [customer, setCustomer] = useState<TillCustomer | null>(null);
   const [discount, setDiscount] = useState<TillDiscount | null>(null);
+  // How this sale is served (Collins, 21 Dec); back to In shop after each sale.
+  const [saleType, setSaleType] = useState<SaleType>("in_shop");
   // The last thing the stock rule had to say (lib/pos/stock.ts).
   const [stockNote, setStockNote] = useState<{ text: string; refused: boolean } | null>(null);
   // Who locked the till, so the sale they left is theirs to pick up again
@@ -314,6 +317,7 @@ export function useTill() {
 
   /** Ends the sale in progress: nothing in it, nobody on it, no discount. */
   function resetSale() {
+    setSaleType("in_shop");
     setCart([]);
     setCustomer(null);
     setDiscount(null);
@@ -463,6 +467,7 @@ export function useTill() {
         device,
         shiftClientRef: shift?.clientRef,
         cashier,
+        saleType,
       });
 
       // Durable before success: if the app dies right here, the sale and its
@@ -703,6 +708,8 @@ export function useTill() {
     setEquipment,
     printTest,
     openDrawerTest,
+    saleType,
+    setSaleType,
     reloadEquipment,
     completeSale,
     syncNow,

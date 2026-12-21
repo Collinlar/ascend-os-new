@@ -20,6 +20,7 @@ import { categoryTint, monogram, stockTone, tileSurface } from "@/lib/pos/tint";
 import HeldSheet from "@/components/pos/HeldSheet";
 import ScanSheet from "@/components/pos/ScanSheet";
 import EquipmentSheet from "@/components/pos/EquipmentSheet";
+import SaleTypeChoice from "@/components/pos/SaleTypeChoice";
 import PrinterDot from "@/components/pos/PrinterDot";
 import EquipmentPrompt from "@/components/pos/EquipmentPrompt";
 import { useScannerKeys } from "@/lib/pos/useScannerKeys";
@@ -366,10 +367,11 @@ export default function TerminalLayout({ till, onCloseShift }: { till: Till; onC
                   <div key={line.item.id} className="flex items-center gap-2.5 border-b border-neutral-100 px-3 py-2.5">
                     <span
                       aria-hidden
-                      className="flex h-[38px] w-[38px] flex-none items-center justify-center rounded-[9px] text-[11px] font-extrabold"
+                      className="relative flex h-[38px] w-[38px] flex-none items-center justify-center overflow-hidden rounded-[9px] text-[11px] font-extrabold"
                       style={{ ...tileSurface(line.item.category), color: tintInk }}
                     >
                       {monogram(line.item.name)}
+                        {line.item.photoUrl && <TileImage url={line.item.photoUrl} className="absolute inset-0 h-full w-full bg-white object-contain p-0.5" />}
                     </span>
                     <span className="flex min-w-0 flex-1 flex-col">
                       <span className="truncate text-[14px] font-semibold text-ink">{line.item.name}</span>
@@ -440,6 +442,9 @@ export default function TerminalLayout({ till, onCloseShift }: { till: Till; onC
             <div className="flex flex-none items-baseline justify-between px-3.5 pb-2 pt-3">
               <span className="text-[12.5px] text-neutral-600">{till.customer ? `To pay, ${till.customer.name}` : "To pay"}</span>
               <span className="num font-heading text-[28px] font-extrabold tracking-[-0.02em] text-ink-heading">{formatGHS(total)}</span>
+            </div>
+            <div className="flex-none px-3 pb-1">
+              <SaleTypeChoice value={till.saleType} onChange={till.setSaleType} />
             </div>
             <div className="flex-none px-3 pb-2">
               <PayTabs choice={pay} />

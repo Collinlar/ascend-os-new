@@ -92,6 +92,14 @@ export function tillPrefix(device: DeviceContext | undefined): string {
   return "T01";
 }
 
+/** How a till sale was served (Collins, 21 Dec). Printed on the receipt. */
+export type SaleType = "in_shop" | "delivery" | "phone_order";
+export const SALE_TYPE_LABEL: Record<SaleType, string> = {
+  in_shop: "In shop",
+  delivery: "Delivery",
+  phone_order: "Phone or WhatsApp order",
+};
+
 export function buildSale(input: {
   cart: CartLine[];
   payment: TillPayment;
@@ -103,8 +111,11 @@ export function buildSale(input: {
   device?: DeviceContext;
   shiftClientRef?: string;
   cashier?: { membershipId: string; displayName: string };
+  /** How it was served; printed on the receipt. In shop when not chosen. */
+  saleType?: SaleType;
 }): BuiltSale {
   const { cart, payment, customer, discount, seq, now, device, shiftClientRef, cashier } = input;
+  const details = device?.receiptDetails ?? null;
   if (payment.method === "credit" && !customer) throw new Error("credit_needs_customer");
   const subtotal = cartTotal(cart);
   const discountTotal = cents(Math.min(discount?.amount ?? 0, subtotal));
@@ -181,8 +192,13 @@ export function buildSale(input: {
   // The receipt document, built once and kept so a reprint never
   // re-derives it from state the till has already moved on from.
   const doc: ReceiptDoc = {
-    businessName: device?.businessName ?? device?.label ?? "Ascend POS",
+    // The trading name from Documents > Business information, when set.
+    businessName: details?.tradingName ?? device?.businessName ?? device?.label ?? "Ascend POS",
     locationName: device?.locationName ?? undefined,
+    address: details?.address ?? undefined,
+    phone: details?.phone ?? undefined,
+    tin: details?.tin ?? undefined,
+    saleType: SALE_TYPE_LABEL[input.saleType ?? "in_shop"],
     receiptNumber: receiptNo,
     issuedAt: now,
     cashierName: cashier?.displayName,

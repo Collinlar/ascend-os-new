@@ -18,6 +18,12 @@ export interface ReceiptLine {
 export interface ReceiptDoc {
   businessName: string;
   locationName?: string;
+  /** The place's address (or the business's), phone and TIN (Collins, 21 Dec). */
+  address?: string;
+  phone?: string;
+  tin?: string;
+  /** How the sale was served: In shop, Delivery, Phone or WhatsApp order. */
+  saleType?: string;
   receiptNumber: string;
   issuedAt: Date;
   cashierName?: string;

@@ -21,6 +21,13 @@ import { noteCataloguePulled } from "./shelf";
 const TOKEN_KEY = "deviceToken";
 const DEVICE_KEY = "deviceContext";
 
+export interface ReceiptDetails {
+  tradingName: string | null;
+  address: string | null;
+  phone: string | null;
+  tin: string | null;
+}
+
 export interface DeviceContext {
   deviceId: string;
   businessId: string;
@@ -29,6 +36,8 @@ export interface DeviceContext {
   /** The business and the place, as the customer sees them on a receipt. */
   businessName?: string | null;
   locationName?: string | null;
+  /** Printed under the name on every receipt (from /api/pos/catalogue). */
+  receiptDetails?: ReceiptDetails | null;
   leaseExpiresAt: string;
   /** This till's number within the business. Receipt numbers are built
       from it, so two counters never issue the same one. */
@@ -173,6 +182,7 @@ export async function pullCatalogue(): Promise<{ ok: boolean; count: number }> {
       label: string | null;
       businessName?: string | null;
       locationName?: string | null;
+      receiptDetails?: ReceiptDetails | null;
       deviceNumber?: number | null;
       receiptSeqHigh?: number;
     };
@@ -205,6 +215,8 @@ export async function pullCatalogue(): Promise<{ ok: boolean; count: number }> {
         label: data.label ?? context.label,
         businessName: data.businessName ?? context.businessName ?? null,
         locationName: data.locationName ?? context.locationName ?? null,
+        // Older servers send nothing: keep what the till knew.
+        receiptDetails: data.receiptDetails ?? context.receiptDetails ?? null,
         // Tills paired before numbering existed pick theirs up here.
         deviceNumber: data.deviceNumber ?? context.deviceNumber ?? null,
       });

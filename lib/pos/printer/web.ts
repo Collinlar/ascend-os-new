@@ -60,10 +60,14 @@ export function receiptHtml(doc: ReceiptDoc, widthMm: 58 | 80 = 58): string {
 </style></head><body>
   <div class="center shop">${escapeHtml(doc.businessName)}</div>
   ${doc.locationName ? `<div class="center">${escapeHtml(doc.locationName)}</div>` : ""}
+  ${doc.address ? `<div class="center">${escapeHtml(doc.address)}</div>` : ""}
+  ${doc.phone ? `<div class="center">Tel ${escapeHtml(doc.phone)}</div>` : ""}
+  ${doc.tin ? `<div class="center">TIN ${escapeHtml(doc.tin)}</div>` : ""}
   ${doc.reversalOf ? `<div class="center refund">REFUND</div><div class="center">Reverses ${escapeHtml(doc.reversalOf)}</div>` : ""}
   <div class="rule"></div>
   ${row("Receipt", doc.receiptNumber)}
   <div>${escapeHtml(receiptTimestamp(doc.issuedAt))}</div>
+  ${doc.saleType ? row("Sale type", doc.saleType) : ""}
   ${doc.cashierName ? row("Served by", doc.cashierName) : ""}
   ${doc.customerName ? row("Customer", doc.customerName) : ""}
   <div class="rule"></div>

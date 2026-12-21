@@ -86,10 +86,16 @@ async function handleGET(request: NextRequest) {
   // The names the customer sees: on the receipt and on the customer display.
   // A till used to print its own label ("Till 1") where the business name
   // belongs.
-  const [{ data: biz }, { data: place }] = await Promise.all([
+  // The rest of the receipt's top (Collins, 21 Dec): the place's address,
+  // and the phone, TIN and trading name from Documents > Business
+  // information (document_branding, 0142), the same as on invoices.
+  const [{ data: biz }, { data: place }, { data: brand }] = await Promise.all([
     db.from("business").select("name").eq("id", device.businessId).maybeSingle(),
-    db.from("location").select("name").eq("id", device.locationId).maybeSingle(),
+    db.from("location").select("name, address, city").eq("id", device.locationId).maybeSingle(),
+    db.from("document_branding").select("trading_name, address_line, phone, tin").eq("business_id", device.businessId).maybeSingle(),
   ]);
+  const clean = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim().slice(0, 120) : null);
+  const placeAddress = [clean(place?.address), clean(place?.city)].filter(Boolean).join(", ") || null;
 
   // Location-aware stock so the till shows what is actually on this shelf.
   const { data: balances } = await db
@@ -154,6 +160,13 @@ async function handleGET(request: NextRequest) {
     label: device.label,
     businessName: (biz?.name as string | undefined) ?? null,
     locationName: (place?.name as string | undefined) ?? null,
+    receiptDetails: {
+      tradingName: clean(brand?.trading_name),
+      // The till's own place first; the business's address when the place has none.
+      address: placeAddress ?? clean(brand?.address_line),
+      phone: clean(brand?.phone),
+      tin: clean(brand?.tin),
+    },
     leaseExpiresAt: device.leaseExpiresAt,
     deviceNumber: device.deviceNumber ?? null,
     // The highest receipt number this till has reached, so one whose local
