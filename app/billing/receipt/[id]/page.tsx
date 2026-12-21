@@ -93,8 +93,14 @@ export default async function ReceiptPage({ params }: { params: { id: string } }
           </tfoot>
         </table>
         <p className="mt-6 text-[12.5px] text-neutral-600">
-          Paid by {PAID_WITH[o.paid_with as string] ?? "transfer"}
-          {o.payment_reference ? `, reference ${o.payment_reference as string}` : ""}. Paid to Ascend, never from your sales.
+          {o.paid_with === "ascend_gift" ? (
+            <>Given by Ascend at no charge{o.payment_reference ? `, reference ${o.payment_reference as string}` : ""}.</>
+          ) : (
+            <>
+              Paid by {PAID_WITH[o.paid_with as string] ?? "transfer"}
+              {o.payment_reference ? `, reference ${o.payment_reference as string}` : ""}. Paid to Ascend, never from your sales.
+            </>
+          )}
         </p>
         {o.kind === "purchase" && (
           <p className="mt-2 text-[12.5px] text-neutral-600">

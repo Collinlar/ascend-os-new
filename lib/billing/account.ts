@@ -248,6 +248,8 @@ const METHOD: Record<string, string> = {
   card_online: "Card, through Paystack",
   balance: "From your Ascend Balance",
   sponsor: "Paid by your sponsor",
+  // 0225: a package Ascend gave, GHS 0.
+  ascend_gift: "Given by Ascend, no charge",
 };
 const REFUND_WAY: Record<string, string> = { balance: "Back to your Ascend Balance", momo: "Sent back by MoMo", bank_transfer: "Sent back by bank transfer", card: "Sent back to the card" };
 const DELIVERY: Record<string, { label: string; tone: Tone }> = {

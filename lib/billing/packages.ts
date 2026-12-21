@@ -86,4 +86,22 @@ export function partSummary(p: PackagePart): string {
   return p.starts === "go_live" ? `${term} from the day the owner accepts the setup` : `${term} from payment`;
 }
 
+/**
+ * Why one business in a package assignment (0225) was not done, in words.
+ * The database keeps its own short reason; this is what Control Center shows.
+ */
+export function refusalText(code: string | null | undefined): string {
+  const c = code ?? "";
+  const n = (re: RegExp) => Number(c.match(re)?.[1] ?? 0).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  if (/package_below_floor/.test(c)) return `the price is below this package's lowest, GHS ${n(/package_below_floor: ([\d.]+)/)}`;
+  if (/package_above_list/.test(c)) return `the price is above the list price for what they do not have yet, GHS ${n(/package_above_list: ([\d.]+)/)}`;
+  if (/package_needs_approval/.test(c)) return "the discount is bigger than the limit, so it needs another person's approval first";
+  if (/package_nothing_left/.test(c)) return "they already hold every part of this package";
+  if (/package_other_country/.test(c)) return "the package is priced for another country";
+  if (/package_not_approved|package_version_not_approved/.test(c)) return "this version is no longer the approved one";
+  if (/request_not_open/.test(c)) return "their setup request has moved on; open it on the setup desk";
+  if (/quote_scope_invalid/.test(c)) return "the estimate is missing or too long";
+  return "it did not go through; try this business again";
+}
+
 export const ghsText = (n: number) => `GHS ${n.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;

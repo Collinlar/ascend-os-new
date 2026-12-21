@@ -7,7 +7,7 @@ import { versionPerformance, type PerfOrder, type PerfQuote } from "@/lib/billin
 import { AssignPackage, ProspectForm, WithdrawProspect } from "@/components/admin/PackageDesk";
 import { ApprovalDecision, PolicyForm, WithdrawApproval } from "@/components/admin/PackageDesk";
 import { BlockerForm, ChangeQuoter, ClearBlocker, CostForm, PackageEditor, PartRefund, StepTick, VersionAction, VoidCost, costKindLabel, type Saleable } from "@/components/admin/PackageDesk";
-import { ghsText, partSummary, toVersion, type PackageVersion } from "@/lib/billing/packages";
+import { ghsText, partSummary, refusalText, toVersion, type PackageVersion } from "@/lib/billing/packages";
 import { suggestPrices, type PlaybookPackage } from "@/lib/billing/pricing-playbook";
 
 export const dynamic = "force-dynamic";
@@ -308,7 +308,7 @@ export default async function AdminPackages() {
                             <Link href={`/admin/businesses/${r.business_id}`} className="font-semibold text-teal-700">
                               {r.business?.name ?? "A business"}
                             </Link>
-                            : {r.status === "switched_on" ? "switched on" : r.status === "quoted" ? "quote sent" : `not done (${r.refusal ?? "refused"})`}
+                            : {r.status === "switched_on" ? "switched on" : r.status === "quoted" ? "quote sent" : `not done: ${refusalText(r.refusal)}`}
                           </li>
                         ))}
                       </ul>

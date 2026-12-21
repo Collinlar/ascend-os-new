@@ -8,7 +8,7 @@
 
 import { useId, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { coveredUntil, floorFor, ghsText, partSummary, type Holding, type PackageVersion } from "@/lib/billing/packages";
+import { coveredUntil, floorFor, ghsText, partSummary, refusalText, type Holding, type PackageVersion } from "@/lib/billing/packages";
 
 async function post(body: Record<string, unknown>) {
   try {
@@ -1316,7 +1316,7 @@ export function AssignPackage({ versions, businesses, canSwitchOn }: { versions:
   }
 
   if (result) {
-    const said = (s: string, why?: string) => (s === "switched_on" ? "switched on" : s === "quoted" ? "quote sent, switches on when they pay" : `not done: ${why ?? "refused"}`);
+    const said = (s: string, why?: string) => (s === "switched_on" ? "switched on" : s === "quoted" ? "quote sent, switches on when they pay" : `not done, ${refusalText(why)}`);
     return (
       <div className="flex flex-col gap-2 rounded-[14px] border border-line-brand bg-teal-light p-3">
         <p className="text-[13.5px] font-bold text-ink">Assignment {result.reference}</p>
@@ -1341,7 +1341,13 @@ export function AssignPackage({ versions, businesses, canSwitchOn }: { versions:
       </button>
     );
   }
-  const ready = !!versionId && chosen.length > 0 && reason.trim().length >= 8 && (!hasWork || estimate.trim().length > 0) && (mode === "quote" || how === "complimentary" || ref.trim().length >= 3);
+  // The lowest price for the whole package. A business that already holds
+  // some parts pays for what is left, and its lowest is lower in proportion;
+  // the database checks that per business.
+  const priced = Number(amount);
+  const tooLow = !!v && amount !== "" && !(mode === "switch_on" && how === "complimentary") && priced < v.floorAmount;
+  const tooHigh = !!v && amount !== "" && priced > v.listAmount;
+  const ready = !tooLow && !tooHigh && !!versionId && chosen.length > 0 && reason.trim().length >= 8 && (!hasWork || estimate.trim().length > 0) && (mode === "quote" || how === "complimentary" || ref.trim().length >= 3);
   return (
     <div className="flex flex-col gap-3 rounded-[14px] border border-line-brand p-3">
       <label className="text-[12.5px] font-semibold text-neutral-700">
@@ -1427,7 +1433,16 @@ export function AssignPackage({ versions, businesses, canSwitchOn }: { versions:
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         <label className="text-[12.5px] font-semibold text-neutral-700">
           Price, GHS (empty for the list price)
-          <input className={`num ${input} mt-1`} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ""))} placeholder={v ? String(v.listAmount) : ""} disabled={mode === "switch_on" && how === "complimentary"} />
+          <input className={`num ${input} mt-1`} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ""))} placeholder={v ? String(v.listAmount) : ""} disabled={mode === "switch_on" && how === "complimentary"} aria-describedby="assign-price-note" />
+          <span id="assign-price-note" className={`mt-1 block text-[12px] font-normal ${tooLow || tooHigh ? "text-danger-ink" : "text-neutral-600"}`}>
+            {v
+              ? tooLow
+                ? `This package's lowest price is ${ghsText(v.floorAmount)}. For less, make a version with a lower floor.`
+                : tooHigh
+                  ? `A package is never priced above its list, ${ghsText(v.listAmount)}.`
+                  : `List ${ghsText(v.listAmount)}, lowest ${ghsText(v.floorAmount)}.`
+              : ""}
+          </span>
         </label>
         {hasWork && (
           <label className="text-[12.5px] font-semibold text-neutral-700">
