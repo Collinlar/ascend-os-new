@@ -1,3 +1,4 @@
+import { startsWords } from "@/lib/billing/held";
 import Link from "next/link";
 import { ModulePage } from "@/components/shell/Module";
 import { EmptyState } from "@/components/shell/Page";
@@ -94,6 +95,8 @@ export default async function AddPage({ searchParams }: { searchParams: { job?: 
   // Intelligence covers Stock Watch). Never offered twice (0179).
   const covered = d.offers.filter((o) => o.productSet && o.coveredBy);
   const held = new Set([...d.paid.map((p) => p.key), ...covered.map((o) => o.productSet as string)]);
+  // Paid for in a package and starting with the setup: held, not for sale.
+  const inPkg = new Map(d.offers.filter((o) => o.productSet && o.inPackage).map((o) => [o.productSet as string, o.inPackage!]));
   const until = new Map<string, string | null>([...covered.map((o) => [o.productSet as string, o.activeUntil] as [string, string | null]), ...d.paid.map((p) => [p.key, p.until] as [string, string | null])]);
 
   // A service shows when its price book entries are there (or it is priced elsewhere).
@@ -215,6 +218,7 @@ export default async function AddPage({ searchParams }: { searchParams: { job?: 
                     <div className="grid grid-cols-1 gap-3 px-4 pb-4 sm:grid-cols-2 sm:px-5 sm:pb-5 xl:grid-cols-4">
                       {items.map(({ s, opts }) => {
                         const have = s.productSet ? held.has(s.productSet) : false;
+                        const pkg = s.productSet ? inPkg.get(s.productSet) : undefined;
                         return (
                           <Link
                             key={s.key}
@@ -226,7 +230,7 @@ export default async function AddPage({ searchParams }: { searchParams: { job?: 
                               <span className="flex h-9 w-9 items-center justify-center rounded-[11px] bg-white text-teal-700">
                                 <Icon name={s.icon} size={18} />
                               </span>
-                              {have && <Pill tone="ok">You have this</Pill>}
+                              {have ? <Pill tone="ok">You have this</Pill> : pkg ? <Pill tone="info">In your package</Pill> : null}
                             </span>
                             <strong className="text-[15px] text-ink">{s.name}</strong>
                             <span className="flex-1 text-[13px] leading-snug text-neutral-600">{s.detail}</span>
@@ -284,6 +288,7 @@ export default async function AddPage({ searchParams }: { searchParams: { job?: 
           optIndex={optIndex}
           base={{ job: q ? null : job, q }}
           have={open.s.productSet ? held.has(open.s.productSet) : false}
+          inPackage={open.s.productSet ? (inPkg.get(open.s.productSet) ?? null) : null}
           until={open.s.productSet ? (until.get(open.s.productSet) ?? null) : null}
           request={open.opts[optIndex] ? currentFor(requests, open.opts[optIndex].sku) : null}
           businessId={workspace.businessId}
@@ -300,6 +305,7 @@ function ServicePanel({
   optIndex,
   base,
   have,
+  inPackage,
   until,
   request,
   businessId,
@@ -310,6 +316,7 @@ function ServicePanel({
   optIndex: number;
   base: { job: string | null; q: string };
   have: boolean;
+  inPackage: { name: string; orderId: string; startBy: string | null; part: string } | null;
   until: string | null;
   request: ReturnType<typeof currentFor>;
   businessId: string;
@@ -324,6 +331,8 @@ function ServicePanel({
   let cta: React.ReactNode;
   if (have) {
     cta = <Link href="/billing" className={btn}>Manage in My Services</Link>;
+  } else if (inPackage) {
+    cta = <Link href={`/billing/package/${inPackage.orderId}`} className={btn}>See your {inPackage.name} package</Link>;
   } else if (s.cta.kind === "quote" && chosen) {
     cta = <Link href={`/billing/get/${chosen.sku}?from=find`} className={btn}>{s.ctaLabel}</Link>;
   } else if (s.cta.kind === "ask" && chosen) {
@@ -363,6 +372,11 @@ function ServicePanel({
             <span className="mt-1 self-start">
               <Pill tone="ok">{untilLabel ? `You have this until ${untilLabel}` : "You have this"}</Pill>
             </span>
+          )}
+          {!have && inPackage && (
+            <p className="mt-1 rounded-control bg-teal-50 px-3 py-2 text-[13.5px] text-ink">
+              Already paid for in your {inPackage.name} package. {startsWords(inPackage)}
+            </p>
           )}
           {st && <span className="mt-1 self-start"><Pill tone={st.tone}>{st.label}</Pill></span>}
         </div>

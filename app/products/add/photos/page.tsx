@@ -7,6 +7,8 @@ import { MODULES } from "@/lib/nav/modules";
 import { currentWorkspace } from "@/lib/nav/workspace";
 import { checkPageAccess } from "@/lib/authority/page";
 import { smartSetupLeft } from "@/lib/billing/packs";
+import { unitsHeld } from "@/lib/billing/held";
+import { HeldUnits } from "@/components/billing/HeldUnits";
 
 export const dynamic = "force-dynamic";
 
@@ -23,7 +25,10 @@ export default async function AddFromPhotosPage() {
   // Without the AI model there is nothing to prepare: the form to add a
   // product by hand (with its own photo) is the honest alternative.
   if (!process.env.GROQ_API_KEY) redirect("/products/add?way=hand");
-  const left = await smartSetupLeft(workspace.businessId).catch(() => null);
+  const [left, held] = await Promise.all([
+    smartSetupLeft(workspace.businessId).catch(() => null),
+    unitsHeld(workspace.businessId, ["smart_setup"]).catch(() => null),
+  ]);
 
   return (
     <ModulePage identity={MODULES.products} title="Add from photos">
@@ -31,6 +36,9 @@ export default async function AddFromPhotosPage() {
         <Icon name="back" size={16} />
         Add products
       </Link>
+      <div className="mb-4 max-w-[640px]">
+        <HeldUnits held={held?.smart_setup} title="Your products from photos" />
+      </div>
       <AddProducts businessId={workspace.businessId} sellsOnline={workspace.capabilities.has("shop.storefront")} setupLeft={left} />
     </ModulePage>
   );

@@ -6,6 +6,7 @@
 import "server-only";
 
 import { supabaseServer } from "@/lib/supabase";
+import { waitingParts } from "./held";
 import { loadBalance } from "@/lib/promote/load";
 import { coveredBy, resolveHoldings } from "@/lib/commercial/coverage";
 import { loadPresentation, type Presentation } from "@/lib/commercial/presentation";
@@ -31,6 +32,9 @@ export interface Offer {
   /** The product set that covers it when that is not its own, e.g. Ascend
    *  Intelligence covering Stock Watch. Null when it is its own or not held. */
   coveredBy: string | null;
+  /** Paid for in a package and starting with the setup (0186): never sold
+   *  again meanwhile. The package and the latest day it starts. */
+  inPackage: { name: string; orderId: string; startBy: string | null; part: string } | null;
   /** Family, visibility and job (0179); contextual before it runs. */
   presentation: Presentation;
 }
@@ -180,6 +184,8 @@ export async function loadBilling(businessId: string): Promise<BillingData> {
     db.from("product_set_capability").select("product_set_key, capability_key"),
     loadPresentation().catch(() => new Map<string, Presentation>()),
   ]);
+  // Package parts paid for that start with the setup (0186).
+  const waiting = await waitingParts(businessId).catch(() => []);
 
   const counts = {
     products: products.count ?? 0,
@@ -241,6 +247,13 @@ export async function loadBilling(businessId: string): Promise<BillingData> {
     [],
     nowIso,
   );
+  // The same rule for what a waiting package part will cover once it starts.
+  const waitingHoldings = resolveHoldings(
+    waiting.map((w) => ({ product_set_key: w.productSetKey, expires_at: null, grace_until: null })),
+    psc.error ? [] : ((psc.data ?? []) as Array<{ product_set_key: string; capability_key: string }>),
+    [],
+    nowIso,
+  );
   free.push({ key: "crm", name: "CRM basics", detail: `${counts.customers.toLocaleString("en-GB")} customer${counts.customers === 1 ? "" : "s"}. Records, history and what they bought.`, kind: "Free", until: null, endingSoon: false });
 
   const country = (biz.data?.country_code as string) ?? "GH";
@@ -251,6 +264,8 @@ export async function loadBilling(businessId: string): Promise<BillingData> {
           const set = (o.product_set_key as string) ?? null;
           const own = set !== null && runningUntil.has(set);
           const other = set !== null && !own ? coveredBy(holdings, set) : null;
+          const inWaiting = set !== null && !own && !other ? coveredBy(waitingHoldings, set) : null;
+          const part = inWaiting ? waiting.find((w) => w.productSetKey === inWaiting.key) ?? null : null;
           return {
             id: o.id as string,
             sku: o.sku as string,
@@ -265,6 +280,7 @@ export async function loadBilling(businessId: string): Promise<BillingData> {
             active: own || other !== null,
             activeUntil: own ? (runningUntil.get(set as string) ?? null) : (other?.until ?? null),
             coveredBy: other?.key ?? null,
+            inPackage: part ? { name: part.packageName, orderId: part.packageOrderId, startBy: part.startBy, part: part.label } : null,
             presentation: presentation.get(o.sku as string) ?? { family: "contextual", visibility: "contextual", job: null },
           };
         })

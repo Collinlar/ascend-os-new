@@ -1,3 +1,4 @@
+import { startsWords } from "@/lib/billing/held";
 import Link from "next/link";
 import { ModulePage } from "@/components/shell/Module";
 import { EmptyState, primaryAction, secondaryAction } from "@/components/shell/Page";
@@ -85,14 +86,20 @@ export default async function ExplorePage() {
       eyebrow: "Ascend Intelligence",
       headline: "Know your business better.",
       line: "Understand what is working, what needs attention and what to do next.",
-      price: pass
-        ? `${ghs(Number(pass.amount))} for ${pass.duration_days ?? 30} days`
+      price: access.passWaiting
+        ? `In your ${access.passWaiting.packageName} package. ${startsWords(access.passWaiting)}`
+        : pass
+          ? `${ghs(Number(pass.amount))} for ${pass.duration_days ?? 30} days`
         : access.prices.single !== null
           ? `Reports from ${ghs(access.prices.single)} each`
           : "",
       included: !!access.pass?.covers.all,
       inPackage: !!access.pass?.covers.all && pkgSets.has("intelligence"),
-      action: access.pass?.covers.all ? { label: "Use now", href: "/reports" } : { label: "Explore Intelligence", href: pass ? "/billing/get/intelligence_30d?from=explore" : "/reports" },
+      action: access.pass?.covers.all
+        ? { label: "Use now", href: "/reports" }
+        : access.passWaiting
+          ? { label: "In your package", href: `/billing/package/${access.passWaiting.packageOrderId}` }
+          : { label: "Explore Intelligence", href: pass ? "/billing/get/intelligence_30d?from=explore" : "/reports" },
     });
   }
 

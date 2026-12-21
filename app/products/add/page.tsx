@@ -2,6 +2,7 @@ import Link from "next/link";
 import { currentWorkspace } from "@/lib/nav/workspace";
 import { checkPageAccess } from "@/lib/authority/page";
 import { smartSetupLeft } from "@/lib/billing/packs";
+import { unitsHeld } from "@/lib/billing/held";
 import { resolveAuthority } from "@/lib/authority/context";
 import { ModulePage } from "@/components/shell/Module";
 import { Icon, type IconName } from "@/components/shell/icons";
@@ -72,22 +73,24 @@ export default async function AddProductsPage({ searchParams }: { searchParams?:
   // Photos need the AI model; without it the choice is left out rather
   // than offered and failing (spec 6).
   const aiReady = !!process.env.GROQ_API_KEY;
-  const [photosLeft, ctx] = await Promise.all([
+  const [photosLeft, ctx, bulkHeld] = await Promise.all([
     aiReady ? smartSetupLeft(workspace.businessId).catch(() => null) : Promise.resolve(null),
     resolveAuthority(workspace.personId, workspace.businessId).catch(() => null),
+    unitsHeld(workspace.businessId, ["bulk_setup"]).catch(() => null),
   ]);
+  const bulkLeft = bulkHeld?.bulk_setup.left ?? 0;
   // Asking Ascend for help is for whoever buys for the business.
   const canAsk = !!ctx?.active && ctx.permissions.has("business.settings");
 
   const choices: Array<{ title: string; detail: string; status: string; href: string; icon: IconName }> = [
     { title: "Add a product", detail: "Enter your product information yourself.", status: "Free", href: "/products/add?way=hand", icon: "plus" },
-    { title: "Upload a product list", detail: "Bring your Excel file, CSV or existing POS catalogue.", status: "Free file assessment", href: "/products/add/list", icon: "file" },
+    { title: "Upload a product list", detail: "Bring your Excel file, CSV or existing POS catalogue.", status: bulkLeft > 0 ? `${bulkLeft.toLocaleString("en-GB")} products to set up, paid for` : "Free file assessment", href: "/products/add/list", icon: "file" },
     ...(aiReady
       ? [
           {
             title: "Add from photos",
             detail: "Let Ascend prepare product information from your photos.",
-            status: photosLeft && photosLeft > 0 ? `${photosLeft.toLocaleString("en-GB")} ${photosLeft === 1 ? "product" : "products"} covered` : "You review every product",
+            status: photosLeft && photosLeft > 0 ? `${photosLeft.toLocaleString("en-GB")} ${photosLeft === 1 ? "product" : "products"} from photos left` : "You review every product",
             href: "/products/add/photos",
             icon: "camera" as IconName,
           },

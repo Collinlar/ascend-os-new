@@ -9,6 +9,8 @@ import { currentWorkspace } from "@/lib/nav/workspace";
 import { checkPageAccess } from "@/lib/authority/page";
 import { resolveAuthority } from "@/lib/authority/context";
 import { loadSetupAccess } from "@/lib/setup/load";
+import { unitsHeld } from "@/lib/billing/held";
+import { HeldUnits } from "@/components/billing/HeldUnits";
 
 export const dynamic = "force-dynamic";
 
@@ -27,7 +29,10 @@ export default async function UploadListPage({ searchParams }: { searchParams: {
   }
   const ctx = await resolveAuthority(workspace.personId, workspace.businessId).catch(() => null);
   const canManage = !!ctx?.active && ctx.permissions.has("catalogue.manage");
-  const access = await loadSetupAccess(workspace.businessId).catch(() => null);
+  const [access, held] = await Promise.all([
+    loadSetupAccess(workspace.businessId).catch(() => null),
+    unitsHeld(workspace.businessId, ["bulk_setup"]).catch(() => null),
+  ]);
 
   // ?job= used to reopen a counted file in the free import. There is no free
   // import now (20 December 2026): the file's own assessment is where it goes.
@@ -44,7 +49,10 @@ export default async function UploadListPage({ searchParams }: { searchParams: {
         <EmptyState title="Uploading a list is for whoever manages your products." detail="Ask the owner or a manager to bring the file in." />
       ) : (
         <>
-          <UploadList businessId={workspace.businessId} canPrepare={!!access?.ready} />
+          <div className="mb-4 max-w-[760px]">
+            <HeldUnits held={held?.bulk_setup} title="Your products to set up" />
+          </div>
+          <UploadList businessId={workspace.businessId} canPrepare={!!access?.ready} coveredLeft={held?.bulk_setup.left ?? 0} />
         </>
       )}
     </ModulePage>

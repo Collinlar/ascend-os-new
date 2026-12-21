@@ -51,6 +51,9 @@ interface Ctx {
 
 type Evaluator = (c: Ctx) => Promise<OfferCardData | null>;
 
+// Held now, or paid for in a package and starting with the setup: never offered again.
+const held = (o: { active: boolean; inPackage?: unknown }) => o.active || !!o.inPackage;
+
 const DAY = 864e5;
 const dayLabel = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { timeZone: "Africa/Accra", day: "numeric", month: "short" });
 const HIDE = "Hidden for 14 days on every device if you dismiss it.";
@@ -59,7 +62,7 @@ const EVALUATORS: Record<string, Evaluator> = {
   // Recorded expiry dates inside the next 14 days, and no Stock Watch.
   T11: async ({ businessId, d }) => {
     const sw = d.offers.find((o) => o.sku === "stock_watch_30d");
-    if (!sw || sw.active || sw.mode !== "buy") return null;
+    if (!sw || held(sw) || sw.mode !== "buy") return null;
     const rows = (await expiryRows(businessId, 14)).filter((r) => r.daysLeft >= 0);
     if (rows.length === 0) return null;
     const s = await expirySummary(businessId);
@@ -83,7 +86,7 @@ const EVALUATORS: Record<string, Evaluator> = {
   // Sales or money opened on 3 different days this week, and no Pulse.
   T16: async ({ businessId, d }) => {
     const bp = d.offers.find((o) => o.sku === "business_pulse_30d");
-    if (!bp || bp.active || bp.mode !== "buy") return null;
+    if (!bp || held(bp) || bp.mode !== "buy") return null;
     const db = supabaseServer();
     const { data } = await db
       .from("authority_decision")
@@ -245,7 +248,7 @@ const EVALUATORS: Record<string, Evaluator> = {
   // Watch (which now lists them each week). No forecast, no auto order.
   T12: async ({ businessId, d }) => {
     const sw = d.offers.find((o) => o.sku === "stock_watch_30d");
-    if (!sw || sw.active || sw.mode !== "buy") return null;
+    if (!sw || held(sw) || sw.mode !== "buy") return null;
     const lows = await repeatedLows(businessId, 30);
     if (lows.length === 0) return null;
     const top = lows[0];
@@ -266,7 +269,7 @@ const EVALUATORS: Record<string, Evaluator> = {
 
   A01: async ({ businessId, d }) => {
     const plus = d.offers.find((o) => o.sku === "documents_plus_12m");
-    if (!plus || plus.active || plus.mode !== "buy") return null;
+    if (!plus || held(plus) || plus.mode !== "buy") return null;
     const db = supabaseServer();
     const { count } = await db
       .from("document")
@@ -293,7 +296,7 @@ const EVALUATORS: Record<string, Evaluator> = {
 
   A02: async ({ d }) => {
     const inv = d.offers.find((o) => o.sku === "advanced_inventory_12m");
-    if (!inv || inv.active || inv.mode !== "buy" || d.counts.places < 2) return null;
+    if (!inv || held(inv) || inv.mode !== "buy" || d.counts.places < 2) return null;
     return {
       rule: "A02",
       dismissKey: "multi_location",
@@ -311,7 +314,7 @@ const EVALUATORS: Record<string, Evaluator> = {
 
   A03: async ({ d }) => {
     const team = d.offers.filter((o) => o.productSet === "office" && o.mode === "buy").sort((a, b) => a.amount - b.amount);
-    if (!team.length || team.some((t) => t.active) || d.counts.people < 3) return null;
+    if (!team.length || team.some((t) => held(t)) || d.counts.people < 3) return null;
     const band = d.counts.people <= 5 ? team[0] : d.counts.people <= 15 ? (team[1] ?? team[0]) : team[team.length - 1];
     return {
       rule: "A03",

@@ -51,6 +51,20 @@ export async function ascendPayingInParts(businessId: string): Promise<PayingInP
   }));
 }
 
+/** Setups Ascend has marked ready that the owner has not accepted (0161). */
+export async function setupsReadyToCheck(businessId: string): Promise<Array<{ requestId: string; sku: string; reference: string; readyAt: string }>> {
+  const db = supabaseServer();
+  const { data, error } = await db
+    .from("setup_request")
+    .select("id, sku, reference, ready_at")
+    .eq("business_id", businessId)
+    .not("ready_at", "is", null)
+    .is("delivered_at", null)
+    .limit(3);
+  if (error || !data) return [];
+  return (data as Array<{ id: string; sku: string; reference: string; ready_at: string }>).map((r) => ({ requestId: r.id, sku: r.sku, reference: r.reference, readyAt: r.ready_at }));
+}
+
 export const seenKey = (orderId: string) => `package_seen:${orderId}`;
 
 export async function ascendSwitchedOn(businessId: string): Promise<SwitchedOn[]> {

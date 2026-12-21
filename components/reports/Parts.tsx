@@ -8,7 +8,8 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { Icon } from "@/components/shell/icons";
 import { ghs } from "@/lib/billing/load";
-import { areaHref, covered, statusOf, type Access, type AreaKey, type Coverage, type ReportDef } from "@/lib/reports/advanced";
+import { areaHref, covered, statusOf, REPORTS, type Access, type AreaKey, type Coverage, type ReportDef } from "@/lib/reports/advanced";
+import { startsWords } from "@/lib/billing/held";
 import type { Period } from "@/lib/reports/basic";
 import type { ReportsSearch } from "@/lib/reports/workspace";
 
@@ -206,8 +207,16 @@ export function InsightsPanel({
           </li>
         ))}
       </ul>
-      {units > 0 && <p className="text-[13px] text-neutral-700">You have {units} paid report{units === 1 ? "" : "s"} ready to make. Open a question above.</p>}
-      {price !== null ? (
+      {units > 0 && <PaidReports access={access} />}
+      {access.passWaiting ? (
+        <p className="text-[13px] text-neutral-700">
+          <span className="font-semibold text-ink">{access.passWaiting.name} is in your {access.passWaiting.packageName} package</span>, already paid for. {startsWords(access.passWaiting)} Then
+          every report here is yours to make as often as you need.{" "}
+          <Link href={`/billing/package/${access.passWaiting.packageOrderId}`} className="font-semibold text-teal-700 underline-offset-2 hover:underline">
+            See the package
+          </Link>
+        </p>
+      ) : price !== null ? (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <Link href="/billing/get/intelligence_30d?from=reports" className="tap inline-flex min-h-[44px] items-center rounded-control bg-teal-700 px-4 text-[13.5px] font-bold text-white hover:bg-teal-800">
             Explore Intelligence
@@ -223,3 +232,49 @@ export function InsightsPanel({
   );
 }
 
+
+
+/** The paid reports not made yet, by name: what each one makes, and where it came from. */
+function PaidReports({ access }: { access: Access }) {
+  const reports = REPORTS.filter((r) => r.released && r.key !== "review");
+  const review = REPORTS.find((r) => r.key === "review");
+  const from = (packs: Access["unitsFrom"]["report"]) => {
+    const names = Array.from(new Set(packs.map((p) => (p.source === "package" ? `your ${p.from} package` : p.from))));
+    return names.length ? ` From ${names.join(" and ")}.` : "";
+  };
+  return (
+    <div className="flex flex-col gap-2 rounded-[12px] bg-white px-4 py-3 text-[13.5px] text-neutral-700">
+      <p className="font-semibold text-ink">Paid for and not made yet</p>
+      {access.units > 0 && (
+        <div>
+          <p>
+            <span className="font-bold text-ink">
+              {access.units} advanced report{access.units === 1 ? "" : "s"}
+            </span>
+            {`, any you choose.${from(access.unitsFrom.report)} One is used when you make it.`}
+          </p>
+          <ul className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5">
+            {reports.map((r) => (
+              <li key={r.key}>
+                <Link href={reportHref(r)} className="tap inline-flex min-h-[44px] items-center font-semibold text-teal-700 hover:text-teal-800">
+                  {r.question}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {access.reviewUnits > 0 && review && (
+        <p>
+          <span className="font-bold text-ink">
+            {access.reviewUnits} Business Decision Review{access.reviewUnits === 1 ? "" : "s"}
+          </span>
+          {`.${from(access.unitsFrom.review)} `}
+          <Link href={reportHref(review)} className="tap inline-flex min-h-[44px] items-center font-semibold text-teal-700 hover:text-teal-800">
+            {review.question}
+          </Link>
+        </p>
+      )}
+    </div>
+  );
+}

@@ -29,10 +29,13 @@ type Read = { name: string; bytes: number; hash: string; grid: string[][] };
 export default function UploadList({
   businessId,
   canPrepare,
+  coveredLeft = 0,
 }: {
   businessId: string;
   /** Bulk Setup is switched on (its packs are priced) and this person may start it. */
   canPrepare: boolean;
+  /** Products to set up already paid for (a package or a pack). */
+  coveredLeft?: number;
 }) {
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
@@ -143,7 +146,9 @@ export default function UploadList({
         <div className="flex flex-col gap-1.5">
           <h2 className="font-heading text-[22px] font-bold leading-tight text-ink-heading">Upload your product list</h2>
           <p className="text-[14px] text-neutral-700">
-            Choose a spreadsheet or supported POS export. Ascend counts it for free and shows you the price before anything is added.
+            {coveredLeft > 0
+              ? `Choose a spreadsheet or supported POS export. Ascend counts it for free. Your ${coveredLeft.toLocaleString("en-GB")} products to set up are already paid for, so a list up to that size costs nothing more. You see what it uses before anything is added.`
+              : "Choose a spreadsheet or supported POS export. Ascend counts it for free and shows you the price before anything is added."}
           </p>
         </div>
         <input

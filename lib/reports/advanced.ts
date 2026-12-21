@@ -9,6 +9,7 @@ import "server-only";
 
 import { supabaseServer } from "@/lib/supabase";
 import { CAP, holds, loadHoldings } from "@/lib/commercial/coverage";
+import { unitsHeld, waitingParts, type PackHeld, type WaitingPart } from "@/lib/billing/held";
 
 export type ReportKey = "restock" | "slow_stock" | "tied_up" | "sales" | "products" | "margin" | "owed" | "repeat" | "review";
 export type GroupKey = "stock" | "sales" | "money" | "customers" | "together";
@@ -159,6 +160,10 @@ export interface Access {
   ready: boolean;
   /** No pass here, but one covers other places (0193): their names. */
   elsewhere: { name: string; places: string[] } | null;
+  /** Where the report and review units came from (a package, a purchase). */
+  unitsFrom: { report: PackHeld[]; review: PackHeld[] };
+  /** A reports pass paid for in a package, starting with the setup: never sold meanwhile. */
+  passWaiting: (WaitingPart & { name: string }) | null;
 }
 
 const PASS_NAME: Record<string, string> = {
@@ -170,12 +175,15 @@ const PASS_NAME: Record<string, string> = {
 /** What covers reports, at `at` when given (the place a report is made for). */
 export async function loadAccess(businessId: string, at?: string | null): Promise<Access> {
   const db = supabaseServer();
-  const [held, units, reviewUnits, book] = await Promise.all([
+  const [held, units, reviewUnits, book, packs, waiting] = await Promise.all([
     loadHoldings(businessId, at),
     db.rpc("units_left", { p_business: businessId, p_capability: "report_run" }),
     db.rpc("units_left", { p_business: businessId, p_capability: "review_run" }),
     db.from("price_book_entry").select("sku, amount, offer_mode").in("sku", ["report_single", "review_single", "intelligence_30d"]).eq("active", true).eq("country_code", "GH"),
+    unitsHeld(businessId, ["report_run", "review_run"]).catch(() => null),
+    waitingParts(businessId).catch(() => [] as WaitingPart[]),
   ]);
+  const w = waiting.find((x) => x.productSetKey in PASS_NAME) ?? null;
   // The same rule make_report_run uses (0179): a set that includes the
   // capability covers it. The set that covers every report wins.
   const best = holds(held, CAP.reportsAll) ?? holds(held, CAP.reportsSalesStock);
@@ -214,10 +222,13 @@ export async function loadAccess(businessId: string, at?: string | null): Promis
       single: entry("report_single") ? num(entry("report_single")!.amount) : null,
       review: entry("review_single") ? num(entry("review_single")!.amount) : null,
       intelligence: entry("intelligence_30d") ? num(entry("intelligence_30d")!.amount) : null,
-      intelligenceOnSale: entry("intelligence_30d")?.offer_mode === "buy",
+      // Not for sale while a package holds a reports pass that has not started.
+      intelligenceOnSale: entry("intelligence_30d")?.offer_mode === "buy" && !w,
     },
     ready: !book.error && !!entry("report_single"),
     elsewhere,
+    unitsFrom: { report: (packs?.report_run.packs ?? []).filter((p) => p.left > 0), review: (packs?.review_run.packs ?? []).filter((p) => p.left > 0) },
+    passWaiting: w ? { ...w, name: PASS_NAME[w.productSetKey] } : null,
   };
 }
 

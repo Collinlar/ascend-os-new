@@ -87,6 +87,37 @@ export default async function MyPackagePage({ params }: { params: { id: string }
           </Card>
         )}
 
+        {p.settingUp && !p.refunded && !p.request?.readyAt && p.parts.some((x) => x.chip === "Starts with your setup") && (
+          <Card>
+            <h3 className="font-heading text-[16px] font-bold text-ink-heading">How your setup finishes</h3>
+            <ol className="mt-2 flex flex-col gap-2 text-[13.5px] text-ink">
+              <li>
+                <span className="font-bold">1. Ascend&apos;s team does the work.</span>{" "}
+                {p.parts
+                  .filter((x) => x.kind === "work" && x.chip !== "Done")
+                  .map((x) => x.label)
+                  .join(", ") || "Your setup"}
+                . Everything marked On you can use now.
+              </li>
+              <li>
+                <span className="font-bold">2. Ascend marks it ready.</span> A notice shows on your Home and on this page.
+              </li>
+              <li>
+                <span className="font-bold">3. You check it and accept it.</span> The button to accept appears on this page then. The{" "}
+                {p.parts.filter((x) => x.chip === "Starts with your setup").length} parts marked Starts with your setup begin that day.
+              </li>
+            </ol>
+            {(() => {
+              const latest = p.parts.map((x) => /on (\d{1,2} \w{3} \d{4}) at the latest/.exec(x.line)?.[1]).find(Boolean);
+              return latest ? (
+                <p className="mt-2 text-[13px] text-neutral-600">
+                  If the setup is not accepted by {latest}, they start that day anyway, so none of their time is lost waiting.
+                </p>
+              ) : null;
+            })()}
+          </Card>
+        )}
+
         {p.request?.readyAt && !p.request.deliveredAt && (
           <Card className="!border-gold !bg-gold-light">
             <h3 className="font-heading text-[16px] font-bold text-ink-heading">Ascend has finished your setup</h3>

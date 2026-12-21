@@ -317,7 +317,7 @@ export default function AddProducts({
           <p className="mt-3 text-sm text-ink-muted">
             {setupLeft > 0 ? (
               <>
-                {setupLeft} product{setupLeft === 1 ? "" : "s"} covered. Only products you approve use one.
+                Only products you approve use one of your {setupLeft.toLocaleString("en-GB")}. A photo you discard uses nothing.
               </>
             ) : (
               <>

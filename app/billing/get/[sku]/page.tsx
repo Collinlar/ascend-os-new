@@ -1,3 +1,4 @@
+import { startsWords } from "@/lib/billing/held";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ModulePage } from "@/components/shell/Module";
@@ -83,6 +84,27 @@ export default async function GetPage({ params, searchParams }: { params: { sku:
   // Something Ascend prices for you is asked for, not bought here (S1);
   // this page still shows its order once a quote is accepted.
   if (offer && offer.mode === "ask" && !waiting && !justPaid) redirect(`/billing/ask/${offer.sku}`);
+  // Paid for in a package and starting with the setup: nothing to buy.
+  if (offer?.inPackage && !waiting && !justPaid) {
+    const pk = offer.inPackage;
+    return (
+      <ModulePage identity={MODULES.billing} title={`${name} is in your package`}>
+        <Link href="/billing" className="tap mb-3 inline-flex min-h-[44px] items-center text-[13.5px] font-semibold text-teal-700 hover:text-teal-800">
+          Back to Billing
+        </Link>
+        <Card className="max-w-[640px]">
+          <h2 className="font-heading text-[18px] font-bold text-ink-heading">You already have {name}.</h2>
+          <p className="mt-1 text-[14px] text-ink">
+            {pk.part} is part of your {pk.name} package, already paid for. {startsWords(pk)}
+          </p>
+          <p className="mt-1 text-[13.5px] text-neutral-600">There is nothing to pay here.</p>
+          <Link href={`/billing/package/${pk.orderId}`} className="tap mt-3 inline-flex min-h-[44px] items-center rounded-control bg-teal-700 px-4 text-[14px] font-bold text-white hover:bg-teal-800">
+            See your {pk.name} package
+          </Link>
+        </Card>
+      </ModulePage>
+    );
+  }
   const bands = offer?.productSet ? d.offers.filter((o) => o.productSet === offer.productSet && o.mode === "buy") : [];
   const bank = bankDetails();
   // The Balance after a top-up comes from the server, never a local sum.
