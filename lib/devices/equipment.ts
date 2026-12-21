@@ -32,7 +32,7 @@ export interface EquipmentReport {
 export const PRINTER_METHOD_LABEL: Record<PrinterMethod, string> = {
   none: "No printer",
   system_print: "Through the phone's or computer's print option",
-  built_in: "Printer reached by the Ascend app",
+  built_in: "Printer the till reaches itself, by USB, Bluetooth or built in",
 };
 
 export const SCANNER_METHOD_LABEL: Record<ScannerMethod, string> = {

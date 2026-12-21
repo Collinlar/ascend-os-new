@@ -7,7 +7,7 @@
 
 import type { ReceiptDoc } from "../receipt";
 
-export type PrinterKind = "sunmi" | "pax" | "bluetooth" | "web" | "none";
+export type PrinterKind = "sunmi" | "pax" | "bluetooth" | "usb" | "web" | "none";
 
 export interface PrintResult {
   ok: boolean;

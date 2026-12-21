@@ -8,7 +8,8 @@
 import { apiUrl } from "@/lib/http";
 import { getMeta, setMeta } from "./db";
 import { getDeviceToken, noteTillAnswer } from "./registration";
-import { builtInPrinterFound, setPrinterPreferences } from "./printer";
+import { builtInPrinterFound, resetPrinterCache, setPrinterPreferences } from "./printer";
+import { restoreDirect, type DirectConnection } from "./printer/direct";
 import type { EquipmentTest, PrinterMethod, ScannerMethod } from "@/lib/devices/equipment";
 import type { ReceiptDoc } from "./receipt";
 
@@ -22,6 +23,11 @@ export interface PrinterSetup {
   printAfterSale: boolean;
   label?: string;
   test?: EquipmentTest;
+  /** A USB or Bluetooth printer the till reaches itself, and which one. */
+  connection?: DirectConnection;
+  deviceKey?: string;
+  /** A cash drawer plugged into the printer: it opens after a cash sale. */
+  cashDrawer?: boolean;
 }
 
 export interface ScannerSetup {
@@ -51,7 +57,12 @@ export async function suggestedPrinter(): Promise<PrinterSetup> {
 /** Points the printer at what was set up. Called on boot and after a save. */
 export async function applyEquipment(eq?: Equipment): Promise<Equipment> {
   const now = eq ?? (await getEquipment());
-  setPrinterPreferences(now.printer ? { method: now.printer.method, paperWidthMm: now.printer.paperWidthMm } : undefined);
+  const p = now.printer;
+  setPrinterPreferences(p ? { method: p.method, paperWidthMm: p.paperWidthMm, connection: p.method === "built_in" ? p.connection : undefined } : undefined);
+  // Get the USB or Bluetooth printer back without asking, where the browser allows.
+  if (p?.method === "built_in" && p.connection && p.deviceKey) {
+    restoreDirect(p.connection, p.deviceKey, p.label).then(() => resetPrinterCache()).catch(() => {});
+  }
   return now;
 }
 

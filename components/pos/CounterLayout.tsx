@@ -21,6 +21,7 @@ import { KEYPAD, cents, clock, initials, likelyNotes, pressKey } from "@/lib/pos
 import HeldSheet from "@/components/pos/HeldSheet";
 import ScanSheet from "@/components/pos/ScanSheet";
 import EquipmentSheet from "@/components/pos/EquipmentSheet";
+import PrinterDot from "@/components/pos/PrinterDot";
 import EquipmentPrompt from "@/components/pos/EquipmentPrompt";
 import { useScannerKeys } from "@/lib/pos/useScannerKeys";
 import { matchesBarcode } from "@/lib/pos/scan";
@@ -181,10 +182,11 @@ export default function CounterLayout({ till, onCloseShift }: { till: Till; onCl
           </button>
           <button
             onClick={() => setSheet("equipment")}
-            className="tap flex h-[72px] w-[76px] flex-col items-center justify-center gap-1.5 rounded-card text-[12px] font-semibold text-neutral-600 hover:bg-neutral-50"
+            className="tap relative flex h-[72px] w-[76px] flex-col items-center justify-center gap-1.5 rounded-card text-[12px] font-semibold text-neutral-600 hover:bg-neutral-50"
           >
             <Icon name="printer" size={22} />
             Printer
+            <PrinterDot />
           </button>
           <span className="flex-1" />
           <button

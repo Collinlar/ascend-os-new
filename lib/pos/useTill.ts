@@ -55,6 +55,7 @@ import { syncCatalogueImages } from "@/lib/pos/images";
 import { countIn, openIncoming, type IncomingTransfer } from "@/lib/pos/incoming";
 import { attachBarcodeLocally } from "@/lib/pos/barcode";
 import { getPrinter } from "@/lib/pos/printer";
+import { directState } from "@/lib/pos/printer/direct";
 import { applyEquipment, getEquipment, saveEquipment, sendEquipment, testReceipt, type Equipment } from "@/lib/pos/equipment";
 import type { ReceiptDoc } from "@/lib/pos/receipt";
 import {
@@ -409,11 +410,25 @@ export function useTill() {
       const printer = await getPrinter(true);
       if (printer.kind === "none") return { ok: false, reported: false, message: "This till is set to print nothing." };
       const result = await printer.print(testReceipt(device?.businessName, device?.locationName, device?.label));
-      // The browser cannot tell whether paper came out; only a printer the
-      // app reaches directly answers for itself.
-      return { ok: result.ok, reported: printer.kind !== "web", message: result.message };
+      // The browser cannot tell whether paper came out, and nor can a
+      // Bluetooth printer, which never answers. A USB printer that answered
+      // its status, or a native shell, answers for itself.
+      const answers = printer.kind === "usb" ? !!directState().status?.answered : printer.kind !== "web" && printer.kind !== "bluetooth";
+      return { ok: result.ok, reported: answers, message: result.message };
     } catch {
       return { ok: false, reported: false, message: "The test receipt did not print. Check the printer and try again." };
+    }
+  }
+
+  /** Opens the cash drawer through the printer, to test it. */
+  async function openDrawerTest(): Promise<boolean> {
+    try {
+      const printer = await getPrinter(true);
+      if (!printer.openDrawer || printer.kind === "web" || printer.kind === "none") return false;
+      await printer.openDrawer();
+      return true;
+    } catch {
+      return false;
     }
   }
 
@@ -468,6 +483,8 @@ export function useTill() {
       setAutoPrinted(false);
       getPrinter()
         .then((printer) => {
+          // A drawer plugged into the printer opens for cash, sale saved first.
+          if (payment.method === "cash" && equipment.printer?.cashDrawer && printer.openDrawer) printer.openDrawer().catch(() => {});
           // Once someone has chosen, their choice decides. Before that, only
           // a printer the app reaches directly prints by itself.
           const byItself = equipment.printer ? equipment.printer.printAfterSale : printer.kind !== "web";
@@ -685,6 +702,7 @@ export function useTill() {
     equipment,
     setEquipment,
     printTest,
+    openDrawerTest,
     reloadEquipment,
     completeSale,
     syncNow,

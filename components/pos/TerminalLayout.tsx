@@ -20,6 +20,7 @@ import { categoryTint, monogram, stockTone, tileSurface } from "@/lib/pos/tint";
 import HeldSheet from "@/components/pos/HeldSheet";
 import ScanSheet from "@/components/pos/ScanSheet";
 import EquipmentSheet from "@/components/pos/EquipmentSheet";
+import PrinterDot from "@/components/pos/PrinterDot";
 import EquipmentPrompt from "@/components/pos/EquipmentPrompt";
 import { useScannerKeys } from "@/lib/pos/useScannerKeys";
 import { matchesBarcode } from "@/lib/pos/scan";
@@ -147,8 +148,9 @@ export default function TerminalLayout({ till, onCloseShift }: { till: Till; onC
           <button
             onClick={() => setMenu((m) => !m)}
             aria-expanded={menu}
-            className="tap flex items-center gap-1.5 rounded-full bg-teal-50 py-1 pl-1 pr-2.5"
+            className="tap relative flex items-center gap-1.5 rounded-full bg-teal-50 py-1 pl-1 pr-2.5"
           >
+            <PrinterDot corner />
             <span className="flex h-[26px] w-[26px] items-center justify-center rounded-full bg-teal text-[10.5px] font-bold text-white">
               {initials(cashier.displayName)}
             </span>
@@ -174,9 +176,10 @@ export default function TerminalLayout({ till, onCloseShift }: { till: Till; onC
                 setMenu(false);
                 setSheet("equipment");
               }}
-              className="tap flex w-full items-center border-t border-neutral-100 px-4 text-left text-[14px] font-semibold text-ink hover:bg-neutral-50"
+              className="tap relative flex w-full items-center border-t border-neutral-100 px-4 text-left text-[14px] font-semibold text-ink hover:bg-neutral-50"
             >
               Printer and scanner
+              <PrinterDot />
             </button>
             <button
               onClick={async () => {

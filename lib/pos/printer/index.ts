@@ -9,6 +9,7 @@ import { encodeReceipt, drawerKickBytes } from "./escpos";
 import type { PrinterAdapter, PrinterKind, PrintResult } from "./types";
 import { NO_PRINTER } from "./types";
 import { webPrinter } from "./web";
+import { directAdapter, type DirectConnection } from "./direct";
 
 export type { PrinterAdapter, PrinterKind, PrintResult } from "./types";
 export { encodeReceipt, COLUMNS } from "./escpos";
@@ -103,6 +104,8 @@ export function setNativePrinter(bridge: NativePrinterBridge): void {
 export interface PrinterPreferences {
   method: "none" | "system_print" | "built_in";
   paperWidthMm: 58 | 80;
+  /** A printer the till reaches itself, by USB or Bluetooth (direct.ts). */
+  connection?: DirectConnection;
 }
 let preferences: PrinterPreferences | undefined;
 
@@ -132,6 +135,13 @@ export async function getPrinter(force = false): Promise<PrinterAdapter> {
     cached = NO_PRINTER;
     return NO_PRINTER;
   }
+  // A USB or Bluetooth printer the till was set up with. When it is not
+  // reachable the sale still finishes and the cashier is told why; the till
+  // does not quietly switch to the print window instead.
+  if (preferences?.method === "built_in" && preferences.connection) {
+    cached = directAdapter(preferences.paperWidthMm);
+    return cached;
+  }
   if (preferences?.method === "system_print" && (await webPrinter.isAvailable())) {
     cached = sizedWebPrinter(preferences.paperWidthMm);
     return cached;
@@ -148,11 +158,10 @@ export async function getPrinter(force = false): Promise<PrinterAdapter> {
     }
   }
 
-  // Note on Bluetooth: most low cost thermal printers speak Serial Port
-  // Profile over Bluetooth Classic, which Web Bluetooth cannot reach at
-  // all — it only speaks BLE. So there is no browser path to those, and
-  // they are handled by the native bridge above rather than pretended at
-  // here.
+  // Note on Bluetooth: a printer that only speaks Bluetooth Classic (Serial
+  // Port Profile) cannot be reached by Web Bluetooth, which speaks BLE. The
+  // many dual mode portables are reached through direct.ts once the cashier
+  // connects one; Classic only ones need the native bridge above.
 
   if (await webPrinter.isAvailable()) {
     cached = sizedWebPrinter(preferences?.paperWidthMm ?? 58);
