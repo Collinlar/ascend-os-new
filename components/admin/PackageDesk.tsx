@@ -1287,7 +1287,8 @@ export function AssignPackage({ versions, businesses, canSwitchOn }: { versions:
   const [find, setFind] = useState("");
   const [chosen, setChosen] = useState<string[]>([]);
   const [mode, setMode] = useState<"quote" | "switch_on">("quote");
-  const [how, setHow] = useState<"paid_outside" | "complimentary">("paid_outside");
+  const [how, setHow] = useState<"paid_outside" | "part_paid" | "complimentary">("paid_outside");
+  const [paidNow, setPaidNow] = useState("");
   const [paidWith, setPaidWith] = useState("momo");
   const [ref, setRef] = useState("");
   const [amount, setAmount] = useState("");
@@ -1295,7 +1296,7 @@ export function AssignPackage({ versions, businesses, canSwitchOn }: { versions:
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<{ reference: string; results: Array<{ business_id: string; status: string; refusal?: string; quote?: string }> } | null>(null);
+  const [result, setResult] = useState<{ reference: string; results: Array<{ business_id: string; status: string; refusal?: string; quote?: string; left?: number }> } | null>(null);
   const v = versions.find((x) => x.id === versionId) ?? null;
   const hasWork = !!v?.parts.some((p) => p.kind === "work" || p.starts === "go_live");
   const nameOf = useMemo(() => new Map(businesses.map((b) => [b.id, b.name])), [businesses]);
@@ -1308,7 +1309,7 @@ export function AssignPackage({ versions, businesses, canSwitchOn }: { versions:
   async function assign() {
     setBusy(true);
     setError(null);
-    const r = await post({ action: "assign", versionId, businessIds: chosen, mode, how, paidWith, paymentReference: ref, amount, estimate, reason });
+    const r = await post({ action: "assign", versionId, businessIds: chosen, mode, how, paidWith, paymentReference: ref, amount, paidNow, estimate, reason });
     setBusy(false);
     if (!r.ok) return setError((r.data.error as string) ?? "That did not go through.");
     setResult(r.data.row as typeof result);
@@ -1316,19 +1317,20 @@ export function AssignPackage({ versions, businesses, canSwitchOn }: { versions:
   }
 
   if (result) {
-    const said = (s: string, why?: string) => (s === "switched_on" ? "switched on" : s === "quoted" ? "quote sent, switches on when they pay" : `not done, ${refusalText(why)}`);
+    const said = (s: string, why?: string, left?: number) =>
+      s === "switched_on" ? "switched on" : s === "quoted" ? "quote sent, switches on when they pay" : s === "part_paid" ? `payment recorded, ${ghsText(Number(left ?? 0))} left to pay` : `not done, ${refusalText(why)}`;
     return (
       <div className="flex flex-col gap-2 rounded-[14px] border border-line-brand bg-teal-light p-3">
         <p className="text-[13.5px] font-bold text-ink">Assignment {result.reference}</p>
         <ul className="flex flex-col gap-1 text-[13px] text-ink">
           {result.results.map((x) => (
             <li key={x.business_id}>
-              {nameOf.get(x.business_id) ?? "A business"}: {said(x.status, x.refusal)}
+              {nameOf.get(x.business_id) ?? "A business"}: {said(x.status, x.refusal, x.left)}
               {x.quote ? ` (${x.quote})` : ""}
             </li>
           ))}
         </ul>
-        <button type="button" className={`${quiet} self-start`} onClick={() => { setResult(null); setOpen(false); setChosen([]); setReason(""); setRef(""); }}>
+        <button type="button" className={`${quiet} self-start`} onClick={() => { setResult(null); setOpen(false); setChosen([]); setReason(""); setRef(""); setPaidNow(""); }}>
           Done with this one
         </button>
       </div>
@@ -1347,7 +1349,10 @@ export function AssignPackage({ versions, businesses, canSwitchOn }: { versions:
   const priced = Number(amount);
   const tooLow = !!v && amount !== "" && !(mode === "switch_on" && how === "complimentary") && priced < v.floorAmount;
   const tooHigh = !!v && amount !== "" && priced > v.listAmount;
-  const ready = !tooLow && !tooHigh && !!versionId && chosen.length > 0 && reason.trim().length >= 8 && (!hasWork || estimate.trim().length > 0) && (mode === "quote" || how === "complimentary" || ref.trim().length >= 3);
+  // Paid in parts (0226): one business, and less than the price (the whole price is "paid outside").
+  const price = amount !== "" ? priced : v?.listAmount ?? 0;
+  const partBad = mode === "switch_on" && how === "part_paid" && (chosen.length > 1 || !(Number(paidNow) > 0) || Number(paidNow) > price);
+  const ready = !tooLow && !tooHigh && !partBad && !!versionId && chosen.length > 0 && reason.trim().length >= 8 && (!hasWork || estimate.trim().length > 0) && (mode === "quote" || how === "complimentary" || ref.trim().length >= 3);
   return (
     <div className="flex flex-col gap-3 rounded-[14px] border border-line-brand p-3">
       <label className="text-[12.5px] font-semibold text-neutral-700">
@@ -1410,7 +1415,26 @@ export function AssignPackage({ versions, businesses, canSwitchOn }: { versions:
             <input type="radio" checked={how === "paid_outside"} onChange={() => setHow("paid_outside")} className="h-5 w-5 accent-teal-700" />
             They paid Ascend outside the app
           </label>
-          {how === "paid_outside" && (
+          <label className="flex min-h-[44px] items-center gap-2 text-[13.5px] text-ink">
+            <input type="radio" checked={how === "part_paid"} onChange={() => setHow("part_paid")} className="h-5 w-5 accent-teal-700" />
+            They paid part of it. Switch on when it is paid in full
+          </label>
+          {how === "part_paid" && (
+            <label className="text-[12.5px] font-semibold text-neutral-700">
+              Paid now, GHS
+              <input className={`num ${input} mt-1`} inputMode="decimal" value={paidNow} onChange={(e) => setPaidNow(e.target.value.replace(/[^\d.]/g, ""))} placeholder="1000" aria-describedby="assign-part-note" />
+              <span id="assign-part-note" className={`mt-1 block text-[12px] font-normal ${partBad && paidNow !== "" ? "text-danger-ink" : "text-neutral-600"}`}>
+                {chosen.length > 1
+                  ? "A payment is for one business. Choose one business."
+                  : Number(paidNow) > price
+                    ? `That is more than the price, ${ghsText(price)}. If they paid it all, choose the first way.`
+                    : Number(paidNow) > 0
+                      ? `${ghsText(Math.round((price - Number(paidNow)) * 100) / 100)} left. Record each later payment on this page; it switches on when the total is reached.`
+                      : "Ascend keeps it against their order. Nothing switches on until the full price is paid."}
+              </span>
+            </label>
+          )}
+          {(how === "paid_outside" || how === "part_paid") && (
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <select className={input} value={paidWith} onChange={(e) => setPaidWith(e.target.value)} aria-label="How they paid">
                 <option value="momo">MoMo</option>
@@ -1426,7 +1450,11 @@ export function AssignPackage({ versions, businesses, canSwitchOn }: { versions:
             Ascend gives it, GHS 0
           </label>
           <p className="text-[12px] text-neutral-600">
-            {how === "complimentary" ? "Counts as no revenue and earns no partner commission. It cannot be refunded." : "Recorded at the package price, like any payment. Each business is recorded as paying it."}
+            {how === "complimentary"
+              ? "Counts as no revenue and earns no partner commission. It cannot be refunded."
+              : how === "part_paid"
+                ? "Counts as revenue when the full price is paid, not before."
+                : "Recorded at the package price, like any payment. Each business is recorded as paying it."}
           </p>
         </div>
       )}
@@ -1456,6 +1484,68 @@ export function AssignPackage({ versions, businesses, canSwitchOn }: { versions:
       <div className="flex flex-wrap gap-2">
         <button type="button" className={strong} disabled={busy || !ready} onClick={assign}>
           {busy ? "Assigning..." : mode === "quote" ? `Send the quote to ${chosen.length || ""} ${chosen.length === 1 ? "business" : "businesses"}` : `Switch it on for ${chosen.length || ""} ${chosen.length === 1 ? "business" : "businesses"}`}
+        </button>
+        <button type="button" className={plain} onClick={() => setOpen(false)}>
+          Not now
+        </button>
+      </div>
+      {error && (
+        <p role="alert" className="text-[13px] text-danger-ink">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+
+// A later payment towards a package paid in parts (0226), from the trail.
+export function RecordPartPayment({ orderId, left }: { orderId: string; left: number }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [amount, setAmount] = useState("");
+  const [paidWith, setPaidWith] = useState("momo");
+  const [ref, setRef] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (!open) {
+    return (
+      <button type="button" className={`${quiet} self-start`} onClick={() => setOpen(true)}>
+        Record a payment
+      </button>
+    );
+  }
+  const n = Number(amount);
+  const ready = n > 0 && n <= left && ref.trim().length >= 3;
+  async function save() {
+    setBusy(true);
+    setError(null);
+    const r = await post({ action: "part_payment", orderId, amount: n, paidWith, paymentReference: ref });
+    setBusy(false);
+    if (!r.ok) return setError((r.data.error as string) ?? "That did not go through.");
+    setOpen(false);
+    setAmount("");
+    setRef("");
+    router.refresh();
+  }
+  return (
+    <div className="flex flex-col gap-2 rounded-[10px] bg-neutral-50 p-3">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+        <input className={`num ${input}`} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ""))} placeholder={String(left)} aria-label="How much they paid, GHS" />
+        <select className={input} value={paidWith} onChange={(e) => setPaidWith(e.target.value)} aria-label="How they paid">
+          <option value="momo">MoMo</option>
+          <option value="bank_transfer">Bank transfer</option>
+          <option value="cash">Cash</option>
+          <option value="card">Card</option>
+        </select>
+        <input className={input} value={ref} onChange={(e) => setRef(e.target.value)} placeholder="The payment's reference" aria-label="The payment's reference" maxLength={80} />
+      </div>
+      <p className={`text-[12px] ${n > left ? "text-danger-ink" : "text-neutral-600"}`}>
+        {n > left ? `Only ${ghsText(left)} is left to pay.` : n === left ? "This pays it in full, so the package switches on." : `${ghsText(left)} left before this payment.`}
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className={strong} disabled={busy || !ready} onClick={save}>
+          {busy ? "Recording..." : `Record ${n > 0 ? ghsText(n) : "the payment"}`}
         </button>
         <button type="button" className={plain} onClick={() => setOpen(false)}>
           Not now

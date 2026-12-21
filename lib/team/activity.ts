@@ -48,6 +48,7 @@ const ACTIONS = [
   "business.created",
   "units.given",
   "package.assigned",
+  "order.part_paid",
   "approval.approved",
   "approval.rejected",
   "refund.requested",
@@ -108,7 +109,16 @@ function sentence(r: Raw, members: Map<string, string>, devices: Map<string, str
       // admin's reason is for Ascend's record, so it is not shown here.
       const name = typeof d.package === "string" && d.package ? d.package : "a package";
       if (d.mode === "quote") return `Sent you a quote for ${name}`;
+      if (d.how === "part_paid") return `Started ${name} for you, paid in parts. It switches on when paid in full`;
       return d.how === "complimentary" ? `Switched on ${name} for you, at no charge` : `Switched on ${name} for you, paid outside the app`;
+    }
+    case "order.part_paid": {
+      // 0226: a payment Ascend recorded towards an order paid in parts.
+      const g = (n: unknown) => `GHS ${Number(n ?? 0).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      const what = typeof d.description === "string" && d.description ? d.description : `order ${String(d.order ?? "")}`;
+      return Number(d.left ?? 0) > 0
+        ? `Recorded ${g(d.amount)} towards ${what}. ${g(d.left)} left to pay`
+        : `Recorded ${g(d.amount)} towards ${what}. Paid in full, so it switched on`;
     }
     case "approval.approved":
     case "approval.rejected": {
@@ -278,7 +288,7 @@ export async function loadActivity(businessId: string, limit = 25): Promise<Acti
     out.push({
       id: String(r.id),
       at: r.created_at,
-      who: r.action === "units.given" || r.action === "package.assigned"
+      who: r.action === "units.given" || r.action === "package.assigned" || r.action === "order.part_paid"
         ? `${name ?? "Someone"} from Ascend`
         : operator
         ? `${name ?? "Someone"} from Ascend, with your approval`

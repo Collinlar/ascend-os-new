@@ -93,6 +93,8 @@ export function partSummary(p: PackagePart): string {
 export function refusalText(code: string | null | undefined): string {
   const c = code ?? "";
   const n = (re: RegExp) => Number(c.match(re)?.[1] ?? 0).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  if (/part_payment_too_much/.test(c)) return `the payment is more than the price, GHS ${n(/part_payment_too_much: ([\d.]+)/)}`;
+  if (/reference_already_used/.test(c)) return "that payment reference is already used on another payment";
   if (/package_below_floor/.test(c)) return `the price is below this package's lowest, GHS ${n(/package_below_floor: ([\d.]+)/)}`;
   if (/package_above_list/.test(c)) return `the price is above the list price for what they do not have yet, GHS ${n(/package_above_list: ([\d.]+)/)}`;
   if (/package_needs_approval/.test(c)) return "the discount is bigger than the limit, so it needs another person's approval first";

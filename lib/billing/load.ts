@@ -64,6 +64,8 @@ export interface Order {
   /** awaiting_approval, preparing, running, delivered; null for a top-up or before payment. */
   deliveryStatus: string | null;
   approvedAt: string | null;
+  /** 0226: money Ascend already holds towards a waiting order paid in parts. */
+  paidSoFar: number;
 }
 
 export interface Manager {
@@ -285,7 +287,17 @@ export async function loadBilling(businessId: string): Promise<BillingData> {
     // Bought before 0154: a paid purchase switched on when paid.
     deliveryStatus: (o.delivery_status as string) ?? (o.status === "paid" && o.kind === "purchase" ? "running" : null),
     approvedAt: (o.approved_at as string) ?? null,
+    paidSoFar: 0,
   }));
+  // Part payments on waiting orders (0226); none before the migration.
+  const waitingIds = orderRows.filter((o) => o.status === "waiting").map((o) => o.id);
+  if (waitingIds.length) {
+    const { data: parts } = await supabaseServer().from("ascend_order_part_payment").select("order_id, amount").in("order_id", waitingIds);
+    for (const x of (parts ?? []) as Array<{ order_id: string; amount: number }>) {
+      const o = orderRows.find((r) => r.id === x.order_id);
+      if (o) o.paidSoFar = Math.round((o.paidSoFar + Number(x.amount)) * 100) / 100;
+    }
+  }
   // Money that came to Ascend: a purchase paid from the Balance was already counted as its top-up.
   const paidThisYear = orderRows.filter((o) => o.status === "paid" && o.paidWith !== "balance" && o.paidWith !== "sponsor" && (o.recordedAt ?? "") >= yearStart).reduce((n, o) => n + o.amount, 0);
 

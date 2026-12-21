@@ -36,7 +36,9 @@ interface Body {
   recordsNow?: string;
   openDays?: number;
   prospectId?: string;
-  action?: "save_version" | "approve" | "retire" | "write_quote" | "write_change" | "refund_line" | "tick_step" | "raise_blocker" | "clear_blocker" | "record_cost" | "void_cost" | "create_prospect" | "withdraw_prospect" | "ask_approval" | "decide_approval" | "withdraw_approval" | "set_policy" | "assign";
+  action?: "save_version" | "approve" | "retire" | "write_quote" | "write_change" | "refund_line" | "tick_step" | "raise_blocker" | "clear_blocker" | "record_cost" | "void_cost" | "create_prospect" | "withdraw_prospect" | "ask_approval" | "decide_approval" | "withdraw_approval" | "set_policy" | "assign" | "part_payment";
+  // assign how part_paid and part_payment (0226): money paid towards the price.
+  paidNow?: number | string;
   // assign (0225): one package to several businesses, without a request.
   businessIds?: unknown[];
   mode?: string;
@@ -170,6 +172,14 @@ function said(message: string): [string, number] {
     [/package_needs_owner_acceptance/, () => "The owner accepts this with the package's setup. It cannot be marked delivered before.", 409],
     [/quote_scope_invalid/, () => "Give an estimate for this job, up to 12 included and excluded lines, and hold it 1 to 14 days.", 422],
     [/request_not_open/, () => "This request has moved on. Refresh the page.", 409],
+    [/part_payment_too_much/, () => `That is more than is left to pay, GHS ${money(tail(/part_payment_too_much: ([\d.]+)/))}.`, 422],
+    [/part_payment_needed/, () => "Say how much they paid, more than GHS 0.", 422],
+    [/part_payment_one_business/, () => "A payment is for one business. Choose one business for this.", 422],
+    [/reference_already_used/, () => "That reference is already on another payment. Check it against the MoMo or bank statement.", 409],
+    [/order_not_waiting/, () => "This order is paid or cancelled already. Refresh the page.", 409],
+    [/order_part_paid/, () => `This order is being paid in parts. Record the rest, GHS ${money(tail(/order_part_paid: ([\d.]+)/))}, as part payments.`, 409],
+    [/order_has_part_payments/, () => "Ascend holds part payments on this order, so it cannot be cancelled or changed. Refund them first.", 409],
+    [/Could not find the function public\.record_part_payment|how_check|package_assignment_business_status_check|column .*paid_now/, () => "Paying in parts needs the database update 0226.", 503],
     [/estimate_needed/, () => "This package has work in it. Say when it will be done, like: within 5 working days.", 422],
     [/payment_needed/, () => "Choose how they paid and add the payment's reference, at least 3 characters.", 422],
     [/reason_needed/, () => "Say why, in 8 to 300 characters. It stays on the record.", 422],
@@ -310,11 +320,15 @@ async function handlePOST(request: NextRequest) {
       const ids = (Array.isArray(body.businessIds) ? body.businessIds : []).filter((x): x is string => typeof x === "string").slice(0, 50);
       if (!body.versionId || ids.length === 0) return NextResponse.json({ error: "Choose a package and at least one business." }, { status: 422 });
       if (body.mode === "switch_on" && admin.role !== "admin") return NextResponse.json({ error: "Only a platform admin can switch a package on." }, { status: 403 });
+      if (body.how === "part_paid" && (await db.from("ascend_order_part_payment").select("id").limit(1)).error) {
+        return NextResponse.json({ error: "Paying in parts needs the database update 0226." }, { status: 503 });
+      }
       return call("assign_package", {
         version_id: body.versionId,
         business_ids: ids,
         mode: body.mode === "switch_on" ? "switch_on" : "quote",
-        how: body.mode === "switch_on" ? (body.how === "paid_outside" ? "paid_outside" : "complimentary") : "",
+        how: body.mode === "switch_on" ? (body.how === "paid_outside" || body.how === "part_paid" ? body.how : "complimentary") : "",
+        paid_now: body.how === "part_paid" && body.paidNow !== undefined && body.paidNow !== "" ? String(Number(body.paidNow)) : "",
         paid_with: text(body.paidWith, 20),
         payment_reference: text(body.paymentReference, 80),
         amount: body.amount === undefined || body.amount === "" ? "" : String(Number(body.amount)),
@@ -322,6 +336,14 @@ async function handlePOST(request: NextRequest) {
         reason: text(body.reason, 300),
       });
     }
+    case "part_payment":
+      if (!body.orderId) return NextResponse.json({ error: "Choose the order the money is for." }, { status: 422 });
+      return call("record_part_payment", {
+        order_id: body.orderId,
+        amount: String(Number(body.amount)),
+        paid_with: text(body.paidWith, 20),
+        payment_reference: text(body.paymentReference, 80),
+      });
     case "write_quote":
       if (!body.versionId || !body.businessId || !body.requestId) return NextResponse.json({ error: "Choose a package for this request." }, { status: 422 });
       // With places, 0193's write_package_quote_at; without, as before.

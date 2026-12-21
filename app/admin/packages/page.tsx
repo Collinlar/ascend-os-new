@@ -4,7 +4,7 @@ import { currentAdmin } from "@/lib/auth/admin";
 import { supabaseServer } from "@/lib/supabase";
 import { EmptyState, PageHeader, PageShell, Panel } from "@/components/shell/Page";
 import { versionPerformance, type PerfOrder, type PerfQuote } from "@/lib/billing/package-performance";
-import { AssignPackage, ProspectForm, WithdrawProspect } from "@/components/admin/PackageDesk";
+import { AssignPackage, ProspectForm, RecordPartPayment, WithdrawProspect } from "@/components/admin/PackageDesk";
 import { ApprovalDecision, PolicyForm, WithdrawApproval } from "@/components/admin/PackageDesk";
 import { BlockerForm, ChangeQuoter, ClearBlocker, CostForm, PackageEditor, PartRefund, StepTick, VersionAction, VoidCost, costKindLabel, type Saleable } from "@/components/admin/PackageDesk";
 import { ghsText, partSummary, refusalText, toVersion, type PackageVersion } from "@/lib/billing/packages";
@@ -186,13 +186,17 @@ export default async function AdminPackages() {
     canSell ? db.from("business").select("id, name").order("name").limit(2000) : Promise.resolve({ data: [] as Array<Record<string, unknown>> }),
     db
       .from("package_assignment")
-      .select("id, reference, mode, how, paid_with, payment_reference, reason, created_at, version:version_id(version, template:template_key(name)), person:created_by(full_name), rows:package_assignment_business(business_id, status, refusal, business:business_id(name))")
+      .select("id, reference, mode, how, paid_with, payment_reference, reason, created_at, version:version_id(version, template:template_key(name)), person:created_by(full_name), rows:package_assignment_business(business_id, status, refusal, order_id, business:business_id(name), order:order_id(amount))")
       .order("created_at", { ascending: false })
       .limit(20)
       .then((r) => (r.error ? { data: null } : r)),
   ]);
   const assignments = (assignRes.data ?? null) as Array<Record<string, unknown>> | null;
-  const ASSIGN_HOW: Record<string, string> = { paid_outside: "switched on, paid outside the app", complimentary: "switched on, given by Ascend" };
+  const ASSIGN_HOW: Record<string, string> = { paid_outside: "switched on, paid outside the app", complimentary: "switched on, given by Ascend", part_paid: "paid in parts, switches on when paid in full" };
+  // What is paid so far on orders being paid in parts (0226).
+  const partOrderIds = (assignments ?? []).flatMap((a) => ((a.rows ?? []) as Array<{ status: string; order_id: string | null }>).filter((r) => r.status === "part_paid" && r.order_id).map((r) => r.order_id as string));
+  const partRes = partOrderIds.length ? await db.from("ascend_order_part_payment").select("order_id, amount").in("order_id", partOrderIds) : { data: [] as Array<Record<string, unknown>> };
+  const paidOn = (id: string) => Math.round(((partRes.data ?? []) as Array<Record<string, unknown>>).filter((x) => x.order_id === id).reduce((n, x) => n + Number(x.amount), 0) * 100) / 100;
 
   const startFrom = (v: PackageVersion, keepId: boolean) => ({
     versionId: keepId ? v.id : undefined,
@@ -292,7 +296,7 @@ export default async function AdminPackages() {
               <ul className="flex flex-col">
                 {assignments.map((a) => {
                   const ver = a.version as { version: number; template: { name: string } | null } | null;
-                  const rows = (a.rows ?? []) as Array<{ business_id: string; status: string; refusal: string | null; business: { name: string } | null }>;
+                  const rows = (a.rows ?? []) as Array<{ business_id: string; status: string; refusal: string | null; order_id: string | null; business: { name: string } | null; order: { amount: number } | null }>;
                   return (
                     <li key={a.id as string} className="flex flex-col gap-1 border-t border-neutral-100 px-5 py-3">
                       <span className="text-[13.5px] font-semibold text-ink">
@@ -308,7 +312,18 @@ export default async function AdminPackages() {
                             <Link href={`/admin/businesses/${r.business_id}`} className="font-semibold text-teal-700">
                               {r.business?.name ?? "A business"}
                             </Link>
-                            : {r.status === "switched_on" ? "switched on" : r.status === "quoted" ? "quote sent" : `not done: ${refusalText(r.refusal)}`}
+                            : {r.status === "switched_on"
+                              ? "switched on"
+                              : r.status === "quoted"
+                                ? "quote sent"
+                                : r.status === "part_paid" && r.order_id
+                                  ? `${ghsText(paidOn(r.order_id))} of ${ghsText(Number(r.order?.amount ?? 0))} paid, ${ghsText(Math.round((Number(r.order?.amount ?? 0) - paidOn(r.order_id)) * 100) / 100)} left`
+                                  : `not done: ${refusalText(r.refusal)}`}
+                            {r.status === "part_paid" && r.order_id && canChange && (
+                              <div className="mt-1.5">
+                                <RecordPartPayment orderId={r.order_id} left={Math.round((Number(r.order?.amount ?? 0) - paidOn(r.order_id)) * 100) / 100} />
+                              </div>
+                            )}
                           </li>
                         ))}
                       </ul>

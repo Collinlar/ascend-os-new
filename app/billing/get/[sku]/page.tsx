@@ -76,6 +76,9 @@ export default async function GetPage({ params, searchParams }: { params: { sku:
 
   const name = topUp ? "Top up Ascend Balance" : (offer as Offer).name.replace(/, .*$/, "");
   const waiting = d.orders.find((o) => o.status === "waiting" && (topUp ? o.kind === "top_up" : o.sku === params.sku));
+  // Paid in parts (0226): Ascend holds part of it; only what is left is asked for.
+  const inParts = !!waiting && waiting.paidSoFar > 0;
+  const toPayNow = waiting ? Math.round((waiting.amount - waiting.paidSoFar) * 100) / 100 : 0;
   const justPaid = d.orders.find((o) => o.status === "paid" && (topUp ? o.kind === "top_up" : o.sku === params.sku) && o.recordedAt && Date.now() - new Date(o.recordedAt).getTime() < 7 * 864e5);
   // Something Ascend prices for you is asked for, not bought here (S1);
   // this page still shows its order once a quote is accepted.
@@ -335,10 +338,17 @@ export default async function GetPage({ params, searchParams }: { params: { sku:
           <Card>
             {waiting ? (
               <div className="flex flex-col gap-3">
+                {inParts && (
+                  <div className="flex flex-col gap-1 rounded-[12px] bg-teal-light px-3 py-2 text-[13.5px]">
+                    <span className="flex justify-between gap-3"><span className="text-ink">Paid to Ascend so far</span><span className="num font-bold text-ink">{ghsExact(waiting.paidSoFar)}</span></span>
+                    <span className="flex justify-between gap-3"><span className="text-ink">Left to pay</span><span className="num font-bold text-ink">{ghsExact(toPayNow)}</span></span>
+                    <span className="text-[12.5px] text-neutral-700">It switches on when the full {ghsExact(waiting.amount)} is paid. Ascend records each payment.</span>
+                  </div>
+                )}
                 {waiting.onlineStatus === "needs_a_person" && (
                   <p className="rounded-[12px] bg-gold-light px-3 py-2 text-[13px] text-ink">Paystack took a payment for this order that Ascend is checking. You do not need to pay again.</p>
                 )}
-                {online && (
+                {online && !inParts && (
                   <>
                     {waiting.onlineStatus === "needs_a_person" ? null : (
                       <>
@@ -356,7 +366,7 @@ export default async function GetPage({ params, searchParams }: { params: { sku:
                   <p className="num font-mono text-[22px] font-bold text-ink-heading">{waiting.reference}</p>
                 </div>
                 <p className="text-[13.5px] leading-relaxed text-ink">
-                  Pay <strong>{ghsExact(waiting.amount)}</strong> to Ascend and put <strong>{waiting.reference}</strong> as the reference.{" "}
+                  Pay <strong>{ghsExact(toPayNow)}</strong> to Ascend and put <strong>{waiting.reference}</strong> as the reference.{" "}
                   {bank ? "" : "Ascend sends you the account details on WhatsApp the same working day."}
                 </p>
                 {bank && <p className="whitespace-pre-line rounded-[12px] bg-neutral-50 px-3 py-2 text-[13px] text-ink">{bank}</p>}
@@ -368,7 +378,7 @@ export default async function GetPage({ params, searchParams }: { params: { sku:
                     {d.manager ? `WhatsApp ${d.manager.name} about it` : "WhatsApp Ascend about it"}
                   </a>
                 )}
-                <CancelOrder businessId={workspace.businessId} orderId={waiting.id} />
+                {!inParts && <CancelOrder businessId={workspace.businessId} orderId={waiting.id} />}
               </div>
             ) : topUp ? (
               <p className="text-[13.5px] text-neutral-700">Pick an amount, then Continue to payment. You choose how to pay on the next step.</p>

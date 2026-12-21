@@ -14,6 +14,43 @@ export interface SwitchedOn {
   at: string;
 }
 
+/** Started by Ascend and being paid in parts (0226): shown until paid in full. */
+export interface PayingInParts {
+  orderId: string;
+  name: string;
+  amount: number;
+  paid: number;
+  sku: string;
+}
+
+/** Packages Ascend started that are waiting for the rest of their price. */
+export async function ascendPayingInParts(businessId: string): Promise<PayingInParts[]> {
+  const db = supabaseServer();
+  const { data, error } = await db
+    .from("package_assignment_business")
+    .select("order_id, assignment:assignment_id(version:version_id(template:template_key(name))), order:order_id(amount, status, entry:price_book_entry_id(sku))")
+    .eq("business_id", businessId)
+    .eq("status", "part_paid")
+    .not("order_id", "is", null)
+    .limit(5);
+  if (error || !data?.length) return [];
+  const rows = (data as unknown as Array<{
+    order_id: string;
+    assignment: { version: { template: { name: string } | null } | null } | null;
+    order: { amount: number; status: string; entry: { sku: string } | null } | null;
+  }>).filter((r) => r.order?.status === "waiting");
+  if (!rows.length) return [];
+  const { data: parts } = await db.from("ascend_order_part_payment").select("order_id, amount").in("order_id", rows.map((r) => r.order_id));
+  const paidOf = (id: string) => ((parts ?? []) as Array<{ order_id: string; amount: number }>).filter((x) => x.order_id === id).reduce((n, x) => n + Number(x.amount), 0);
+  return rows.map((r) => ({
+    orderId: r.order_id,
+    name: r.assignment?.version?.template?.name ?? "A package",
+    amount: Number(r.order?.amount ?? 0),
+    paid: Math.round(paidOf(r.order_id) * 100) / 100,
+    sku: r.order?.entry?.sku ?? "managed_package",
+  }));
+}
+
 export const seenKey = (orderId: string) => `package_seen:${orderId}`;
 
 export async function ascendSwitchedOn(businessId: string): Promise<SwitchedOn[]> {
