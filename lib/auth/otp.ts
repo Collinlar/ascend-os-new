@@ -30,9 +30,9 @@ export function codeDelivery(): CodeDelivery {
   return process.env.NODE_ENV === "production" ? "manual" : "screen";
 }
 
-/** Ascend's WhatsApp number for "the code has not come", if set. */
+/** Ascend's WhatsApp number for "the code has not come": the same ASCEND_SUPPORT_WHATSAPP as Talk to Ascend. */
 export function ascendHelpWhatsApp(): string | null {
-  const n = (process.env.ASCEND_HELP_WHATSAPP ?? "").replace(/[^\d]/g, "");
+  const n = (process.env.ASCEND_SUPPORT_WHATSAPP ?? "").replace(/[^\d]/g, "");
   return n.length >= 9 ? n : null;
 }
 
