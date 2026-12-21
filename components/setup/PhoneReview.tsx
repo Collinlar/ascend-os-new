@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 // Bulk Setup review on the phone (round 8, Products and Setup phone,
 // screens 31 and 32). Products without a price come one at a time: the
 // owner types the price or skips it. Each price is saved as it is set, so
@@ -270,9 +271,9 @@ function PhoneReview(p: ReviewProps & PhoneExtra & { onFull: (prices: Record<str
         {short && <p className="text-[13px] text-gold-700">You need {n(create - p.capacityLeft)} more capacity before approving.</p>}
         {error && <p role="alert" className="rounded-[12px] bg-danger-tint px-3 py-2 text-[13px] text-danger-ink">{error}</p>}
         {short ? (
-          <a href={`/products/setup/${p.jobId}`} className={btn}>
+          <Link href={`/products/setup/${p.jobId}`} className={btn}>
             Get more capacity
-          </a>
+          </Link>
         ) : unpriced === 0 ? (
           <button type="button" className={btn} disabled={busy || create === 0} onClick={() => void approve(false)}>
             {busy ? "Approving your import..." : `Approve and bring in ${n(create)}`}

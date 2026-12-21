@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 // Bulk Setup review and import in the browser (round 8, R5): the owner's
 // prices, duplicate choices, pack size and stock cut-off, the manifest as
 // they change, approval, then the import batch by batch. A batch that is
@@ -343,7 +344,7 @@ export function ReviewForm(p: ReviewProps) {
           )}
           {create > p.capacityLeft && <p className="text-[13px] text-gold-700">You need {n(create - p.capacityLeft)} more capacity before approving.</p>}
           {error && <p role="alert" className="rounded-[12px] bg-danger-tint px-3 py-2 text-[13px] text-danger-ink">{error}</p>}
-          {capacityShort && <a href={`/products/setup/${p.jobId}`} className={btn2}>Get more capacity</a>}
+          {capacityShort && <Link href={`/products/setup/${p.jobId}`} className={btn2}>Get more capacity</Link>}
           <button type="button" className={btn} disabled={busy || !ready} onClick={() => approve(false)}>
             {busy ? "Approving your import..." : `Approve and bring in ${n(create)} product${create === 1 ? "" : "s"}`}
           </button>
@@ -427,7 +428,7 @@ export function ImportRunner({ businessId, jobId, total, done: start }: { busine
           <p role="alert" className="rounded-[12px] bg-gold-100 px-3 py-2 text-[13px] text-gold-700">{error}</p>
           <div className="flex flex-wrap gap-2">
             <button type="button" className={btn} disabled={running} onClick={run}>{running ? "Picking up..." : "Pick up where it stopped"}</button>
-            {capacity && <a href="/billing/get/bulk_setup_250" className={btn2}>Get more capacity</a>}
+            {capacity && <Link href="/billing/get/bulk_setup_250" className={btn2}>Get more capacity</Link>}
           </div>
         </>
       ) : (

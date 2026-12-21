@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Panel, PanelRow } from "@/components/shell/Page";
@@ -144,9 +145,9 @@ export default function Locations({
             {!canManage && " Only the owner can add or change where you trade."}
           </p>
           {canManage && (
-            <a href="/billing/ask/setup_location?from=T08" className="tap inline-flex min-h-[44px] items-center text-[13px] font-semibold text-teal-700 underline-offset-2 hover:underline">
+            <Link href="/billing/ask/setup_location?from=T08" className="tap inline-flex min-h-[44px] items-center text-[13px] font-semibold text-teal-700 underline-offset-2 hover:underline">
               Opening a new branch? Ascend can set up its stock, staff and tills
-            </a>
+            </Link>
           )}
         </div>
         {canManage && !adding && !editing && (

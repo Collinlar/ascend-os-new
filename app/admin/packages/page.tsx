@@ -305,9 +305,9 @@ export default async function AdminPackages() {
                       <ul className="flex flex-col gap-0.5 text-[12.5px] text-ink">
                         {rows.map((r) => (
                           <li key={r.business_id}>
-                            <a href={`/admin/businesses/${r.business_id}`} className="font-semibold text-teal-700">
+                            <Link href={`/admin/businesses/${r.business_id}`} className="font-semibold text-teal-700">
                               {r.business?.name ?? "A business"}
-                            </a>
+                            </Link>
                             : {r.status === "switched_on" ? "switched on" : r.status === "quoted" ? "quote sent" : `not done (${r.refusal ?? "refused"})`}
                           </li>
                         ))}
@@ -359,9 +359,9 @@ export default async function AdminPackages() {
                         {live && version && version.status !== "approved" ? ". This version is no longer quoted, so the owner cannot open it: take it back and prepare a new one." : ""}
                       </span>
                       {x.status === "claimed" && x.business_id ? (
-                        <a href={`/admin/businesses/${x.business_id as string}`} className="tap inline-flex min-h-[44px] items-center self-start text-[13px] font-semibold text-teal-700">
+                        <Link href={`/admin/businesses/${x.business_id as string}`} className="tap inline-flex min-h-[44px] items-center self-start text-[13px] font-semibold text-teal-700">
                           Open the business
-                        </a>
+                        </Link>
                       ) : null}
                       {canChange && live && <WithdrawProspect id={x.id as string} />}
                     </li>

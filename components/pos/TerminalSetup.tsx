@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { pairTerminal, pullCatalogue } from "@/lib/pos/registration";
 import TillFrame, { tillInput, tillPrimary, tillSecondary } from "@/components/pos/TillFrame";
@@ -84,9 +85,9 @@ export default function TerminalSetup({ onPaired }: { onPaired: () => void }) {
         <button type="button" onClick={() => setSameComputer(false)} className={`mt-6 ${tillPrimary}`}>
           Yes, make this computer the till
         </button>
-        <a href="/devices" className={`mt-3 ${tillSecondary}`}>
+        <Link href="/devices" className={`mt-3 ${tillSecondary}`}>
           No, I will use the other device
-        </a>
+        </Link>
       </TillFrame>
     );
   }

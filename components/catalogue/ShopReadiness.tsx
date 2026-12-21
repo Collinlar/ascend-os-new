@@ -254,9 +254,9 @@ export default function ShopReadiness({
           {outOfUnits ? (
             <p className="text-[13.5px] text-ink">
               Your covered products are used up.{" "}
-              <a href="/billing/get/smart_setup_10" className="font-bold text-teal-700 hover:text-teal-800">
+              <Link href="/billing/get/smart_setup_10" className="font-bold text-teal-700 hover:text-teal-800">
                 Get 10 more products covered
-              </a>
+              </Link>
               , or open a product and write its details yourself for free.
             </p>
           ) : drafted.length === 0 ? (

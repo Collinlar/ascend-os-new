@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRef, useState } from "react";
 import { formatGHS } from "@/lib/money";
 import { prepareImage } from "@/lib/images";
@@ -321,27 +322,27 @@ export default function AddProducts({
             ) : (
               <>
                 Your photo capacity is used up. You can still name products yourself for free, or{" "}
-                <a href="/billing/get/smart_setup_10" className="font-semibold text-teal-700 underline-offset-2 hover:underline">
+                <Link href="/billing/get/smart_setup_10" className="font-semibold text-teal-700 underline-offset-2 hover:underline">
                   get more photo products
-                </a>
+                </Link>
                 .
               </>
             )}
           </p>
         )}
 
-        <a href="/products/add/list" className="tap mt-4 flex min-h-[44px] items-center text-sm font-semibold text-teal-700 underline-offset-2 hover:underline">
+        <Link href="/products/add/list" className="tap mt-4 flex min-h-[44px] items-center text-sm font-semibold text-teal-700 underline-offset-2 hover:underline">
           Have a list instead? Upload it, the assessment is free
-        </a>
+        </Link>
 
         {canAsk && (
           <div className="mt-5 flex flex-col gap-1 border-t border-neutral-100 pt-4 text-sm">
-            <a href="/billing/ask/setup_starter?from=T03" className="tap flex min-h-[44px] items-center font-semibold text-teal-700 underline-offset-2 hover:underline">
+            <Link href="/billing/ask/setup_starter?from=T03" className="tap flex min-h-[44px] items-center font-semibold text-teal-700 underline-offset-2 hover:underline">
               Want Ascend to set this up with you?
-            </a>
-            <a href="/products/add/help?from=T02" className="tap flex min-h-[44px] items-center font-semibold text-teal-700 underline-offset-2 hover:underline">
+            </Link>
+            <Link href="/products/add/help?from=T02" className="tap flex min-h-[44px] items-center font-semibold text-teal-700 underline-offset-2 hover:underline">
               Moving from Excel or another system? Ascend can help
-            </a>
+            </Link>
             <span className="text-ink-muted">You get a quote first. Adding products yourself stays free.</span>
           </div>
         )}

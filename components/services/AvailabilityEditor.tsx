@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
@@ -339,9 +340,9 @@ export default function AvailabilityEditor({
                 <ul className="mt-2 space-y-1">
                   {clashes.map((c) => (
                     <li key={c.bookingId}>
-                      <a href={`/bookings/${c.bookingId}`} className="underline underline-offset-2">
+                      <Link href={`/bookings/${c.bookingId}`} className="underline underline-offset-2">
                         {c.customerName} · {formatWhen(c.scheduledStart)}
-                      </a>
+                      </Link>
                     </li>
                   ))}
                 </ul>
@@ -372,9 +373,9 @@ export default function AvailabilityEditor({
                   )}
                 </div>
                 {t.fromLeave ? (
-                  <a href="/work/approvals" className="tap flex items-center px-2 text-sm font-semibold text-teal-800">
+                  <Link href="/work/approvals" className="tap flex items-center px-2 text-sm font-semibold text-teal-800">
                     Open in Office
-                  </a>
+                  </Link>
                 ) : (
                   <button
                     onClick={() => removeTimeOff(t.id)}

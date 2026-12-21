@@ -113,6 +113,57 @@ p {
   scrollbar-width: none;
 }
 
+/* A tap answers at once (Collins, 21 Dec): whatever is pressed darkens
+   while the finger is on it, before anything has loaded. */
+a,
+button,
+[role="button"],
+label:has(> input[type="radio"]),
+label:has(> input[type="checkbox"]) {
+  -webkit-tap-highlight-color: transparent;
+}
+a:active,
+button:not(:disabled):active,
+[role="button"]:active {
+  opacity: 0.72;
+  transition: opacity 0s;
+}
+/* The link that was tapped, while its page is on the way
+   (components/shell/OpeningFeedback): dimmed, and it takes no second tap. */
+a[data-opening] {
+  opacity: 0.6;
+  pointer-events: none;
+  transition: opacity 120ms ease-out;
+}
+/* The line at the top: quick to start, then slower, so it never looks
+   finished before the page is. Completing is quick. */
+.opening-line {
+  transition: width 8s cubic-bezier(0.08, 0.75, 0.2, 1), opacity 200ms ease-out 200ms;
+}
+.opening-line[data-phase="start"] {
+  transition: none;
+}
+.opening-line[data-phase="done"] {
+  transition: width 180ms ease-out, opacity 200ms ease-out 180ms;
+}
+.opening-ring {
+  animation: opening-turn 0.8s linear infinite;
+}
+@keyframes opening-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .opening-line,
+  .opening-line[data-phase="done"] {
+    transition: opacity 200ms ease-out;
+  }
+  .opening-ring {
+    animation: none;
+  }
+}
+
 /* Minimum touch targets: 44x44px on every interactive element. */
 button,
 a.tap,

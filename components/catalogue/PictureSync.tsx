@@ -245,9 +245,9 @@ export default function PictureSync({
           <li>A photo that matches nothing can become a new product. Prices and stock are never changed.</li>
         </ul>
         {left !== null && left <= 0 && (
-          <a href="/billing/get/smart_setup_10" className="tap inline-flex min-h-[44px] items-center self-start text-[13.5px] font-bold text-teal-700 hover:text-teal-800">
+          <Link href="/billing/get/smart_setup_10" className="tap inline-flex min-h-[44px] items-center self-start text-[13.5px] font-bold text-teal-700 hover:text-teal-800">
             Get more photo products
-          </a>
+          </Link>
         )}
         {!aiOn && <p className="text-[13px] text-neutral-700">Photo reading is off on this site, so only file names are matched. You can choose the rest yourself.</p>}
         {error && <p role="alert" className="rounded-[12px] bg-danger-tint px-3 py-2 text-[13px] text-danger-ink">{error}</p>}
@@ -290,9 +290,9 @@ export default function PictureSync({
           </p>
           {error && <p role="alert" className="rounded-[12px] bg-gold-light px-3 py-2 text-[13px] text-ink">{error}</p>}
           {left !== null && left < toAttach.length && (
-            <a href="/billing/get/smart_setup_100" className="tap inline-flex min-h-[44px] items-center self-start text-[13.5px] font-bold text-teal-700 hover:text-teal-800">
+            <Link href="/billing/get/smart_setup_100" className="tap inline-flex min-h-[44px] items-center self-start text-[13.5px] font-bold text-teal-700 hover:text-teal-800">
               You have {left} left for {toAttach.length} photos. Get more capacity
-            </a>
+            </Link>
           )}
           <button type="button" className={`${btn} self-start`} disabled={toAttach.length === 0} onClick={saveAll}>
             {toAttach.length === 1 ? "Put this photo on its product" : `Put these ${toAttach.length} photos on their products`}

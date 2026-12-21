@@ -119,7 +119,7 @@ export function SkeletonPage({
       {/* Announced once, politely. A screen reader should hear that the
           screen is loading, not hear every placeholder bar in it. */}
       <p className="sr-only" role="status">
-        Loading
+        Getting this page ready
       </p>
       <SkeletonHeader />
       {stats > 0 && (

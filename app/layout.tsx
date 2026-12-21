@@ -62,6 +62,7 @@ export const viewport: Viewport = {
 };
 
 import WorkspaceNav from "@/components/shell/WorkspaceNav";
+import OpeningFeedback from "@/components/shell/OpeningFeedback";
 
 export default function RootLayout({
   children,
@@ -75,6 +76,8 @@ export default function RootLayout({
             the tab bar on a phone. It steps aside when signed out, on the
             till and on the public pages. */}
         <WorkspaceNav>{children}</WorkspaceNav>
+        {/* Every tap on a link answers at once, before the next page arrives. */}
+        <OpeningFeedback />
       </body>
     </html>
   );
