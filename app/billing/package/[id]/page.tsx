@@ -15,6 +15,7 @@ import { QuoteSheet } from "@/components/commercial/QuoteSheet";
 import { bankDetails, loadBilling } from "@/lib/billing/load";
 import { CancelOrder, PayOnline } from "@/components/billing/BillingActions";
 import { onlinePaymentsReady } from "@/lib/billing/pay-online";
+import { markPackageSeen } from "@/lib/billing/ascend-switched-on";
 
 export const dynamic = "force-dynamic";
 
@@ -39,6 +40,8 @@ export default async function MyPackagePage({ params }: { params: { id: string }
   if (!/^[0-9a-f-]{36}$/.test(params.id)) notFound();
   const [p] = await loadPackages(workspace.businessId, params.id);
   if (!p) notFound();
+  // Opened once: Home stops saying Ascend switched it on.
+  await markPackageSeen(workspace.businessId, params.id).catch(() => undefined);
   const sum = packageSummary(p);
   const checks = p.settingUp && p.request ? await setupChecklist(workspace.businessId, p.request.wants, p.request.sku).catch(() => []) : [];
   // An addition waiting for the owner is paid here, the way any quote is.

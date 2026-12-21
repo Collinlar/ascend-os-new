@@ -12,6 +12,7 @@ import RiskBanner from "@/components/risk/RiskBanner";
 import { riskNotice } from "@/lib/risk/notice";
 import { checkPageAccess } from "@/lib/authority/page";
 import { HelpedBy } from "@/components/partners/HelpedBy";
+import { ascendSwitchedOn } from "@/lib/billing/ascend-switched-on";
 import { FieldLink } from "@/components/partners/FieldLink";
 import { reviewAttention, type ReviewAttention } from "@/lib/reports/attention";
 
@@ -60,10 +61,12 @@ export default async function Dashboard({ searchParams }: { searchParams: { days
   const data = await loadDashboard(workspace, period);
   if (!data) return <main className="p-6">We couldn’t verify your access to this location. Refresh or choose another location.</main>;
   const { a, quick, metrics, recent, figures, rows, scope } = data;
-  const [notice, path, review] = await Promise.all([
+  const [notice, path, review, gifts] = await Promise.all([
     a.settings ? riskNotice(workspace.businessId).catch(() => null) : null,
     a.settings && a.writable ? setupPath(workspace.businessId, workspace.locationId, workspace.capabilities).catch(() => null) : null,
     a.reports ? reviewAttention(workspace.personId, workspace.businessId, workspace.placeFilter).catch(() => null) : null,
+    // Packages Ascend switched on for them (0225), until opened once.
+    a.settings ? ascendSwitchedOn(workspace.businessId).catch(() => []) : [],
   ]);
   const primary = quick[0];
   const firstName = workspace.personName.trim().split(/\s+/)[0];
@@ -94,6 +97,17 @@ export default async function Dashboard({ searchParams }: { searchParams: { days
             <Icon name={primary.icon} />{primary.label}
           </Link>}
         </header>
+        {gifts.map((g) => (
+          <section key={g.orderId} aria-label={`${g.name} from Ascend`} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 rounded-[16px] border border-line-brand bg-teal-light px-[18px] py-4">
+            <div className="min-w-0 max-w-[560px]">
+              <p className="font-heading text-[17px] font-bold leading-snug text-ink-heading">Ascend switched on {g.name} for you.</p>
+              <p className="mt-0.5 text-[14px] text-neutral-700">See what is on now, what starts with your setup, and the work Ascend does for you.</p>
+            </div>
+            <Link href={`/billing/package/${g.orderId}`} className="tap inline-flex min-h-[44px] items-center rounded-control bg-teal px-4 text-[14px] font-bold text-white hover:bg-teal-hover">
+              See what&apos;s included
+            </Link>
+          </section>
+        ))}
         {a.settings && <HelpedBy businessId={workspace.businessId} />}
         {personId && <FieldLink personId={personId} />}
         {data.missing.length > 0 && <p role="status" className="rounded-control bg-gold-100 px-4 py-3 text-sm text-gold-700">
