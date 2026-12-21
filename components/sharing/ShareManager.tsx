@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { SHAREABLE_FIELDS } from "@/lib/sharing/fields";
+import CodeOnItsWay, { codeSentFrom, type CodeSent } from "@/components/auth/CodeOnItsWay";
 
 export interface ShareRow {
   id: string;
@@ -33,6 +34,7 @@ export default function ShareManager({ shares }: { shares: ShareRow[] }) {
   const [stepUp, setStepUp] = useState<null | "sending" | "sent">(null);
   const [code, setCode] = useState("");
   const [devCode, setDevCode] = useState<string | null>(null);
+  const [sent, setSent] = useState<CodeSent | null>(null);
 
   function toggle(key: string) {
     setSelected((prev) =>
@@ -100,6 +102,7 @@ export default function ShareManager({ shares }: { shares: ShareRow[] }) {
         return;
       }
       setDevCode(data.devCode ?? null);
+      setSent(codeSentFrom(data));
       setStepUp("sent");
     } catch {
       setStepUp(null);
@@ -174,10 +177,14 @@ export default function ShareManager({ shares }: { shares: ShareRow[] }) {
             <p className="mt-2 text-sm text-ink">Sending a code to your WhatsApp...</p>
           ) : (
             <>
-              <p className="mt-1 text-sm text-ink">
-                We sent a 6 digit code to your WhatsApp.
-                {devCode ? " Code: " + devCode : ""}
-              </p>
+              {sent?.delivery === "manual" ? (
+                <CodeOnItsWay phone="your number" sent={sent} className="mt-1 text-sm" />
+              ) : (
+                <p className="mt-1 text-sm text-ink">
+                  We sent a 6 digit code to your WhatsApp.
+                  {devCode ? " Code: " + devCode : ""}
+                </p>
+              )}
               <label className="mt-3 block text-sm font-medium text-ink" htmlFor="stepup-code">
                 What is the code?
               </label>

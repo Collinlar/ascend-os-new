@@ -8,7 +8,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { currentSession, markSessionConfirmed } from "@/lib/auth/session";
-import { createOtpChallenge, releaseOtpChallenge, verifyOtpChallenge } from "@/lib/auth/otp";
+import { ascendHelpWhatsApp, createOtpChallenge, releaseOtpChallenge, verifyOtpChallenge } from "@/lib/auth/otp";
 import { supabaseServer } from "@/lib/supabase";
 import { withAuthority } from "@/lib/authority/with-authority";
 
@@ -47,7 +47,13 @@ async function handlePOST(request: NextRequest) {
     if (!sent.ok) {
       return NextResponse.json({ error: sent.error, retryAfterSeconds: sent.retryAfterSeconds }, { status: 429 });
     }
-    return NextResponse.json({ sent: true, ...(sent.devCode ? { devCode: sent.devCode } : {}) });
+    return NextResponse.json({
+      sent: true,
+      delivery: sent.delivery,
+      minutes: sent.minutes,
+      help: sent.delivery === "manual" ? ascendHelpWhatsApp() : null,
+      ...(sent.devCode ? { devCode: sent.devCode } : {}),
+    });
   }
 
   if (body.action === "verify") {

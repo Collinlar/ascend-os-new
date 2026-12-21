@@ -169,6 +169,7 @@ export const ROUTE_POLICY: Record<string, Partial<Record<Method, Policy>>> = {
   "admin/sponsors": { POST: { kind: "admin", why: "Sponsor contracts, money received from sponsors, and giving or taking back a sponsored package (admins only); checked again in the database" } },
   "admin/offers": { POST: { kind: "admin", why: "Pausing and resuming offer rules (admins only) and marking prepared services delivered; delivery is checked again in the database" } },
   "admin/messaging": { POST: { kind: "admin", why: "Completing deletion requests and changing messaging limits" } },
+  "admin/codes": { POST: { kind: "admin", why: "Marking a sign-in code as sent on WhatsApp by hand (0227); admins and moderators" } },
   "admin/risk": { POST: { kind: "admin", why: "The Risk desk: cases, states, restrictions, reports, appeals; each re-checked in the database" } },
 
   // ----- business setup -----

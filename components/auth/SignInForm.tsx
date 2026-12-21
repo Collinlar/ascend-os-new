@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import BusinessChooser, { type ChoosableBusiness } from "./BusinessChooser";
+import CodeOnItsWay, { codeSentFrom, type CodeSent } from "@/components/auth/CodeOnItsWay";
 
 // Signing back in.
 //
@@ -20,6 +21,7 @@ export default function SignInForm() {
   const [phone, setPhone] = useState("");
   const [code, setCode] = useState("");
   const [devCode, setDevCode] = useState<string | null>(null);
+  const [sent, setSent] = useState<CodeSent | null>(null);
   const [businesses, setBusinesses] = useState<ChoosableBusiness[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [unknownNumber, setUnknownNumber] = useState(false);
@@ -57,6 +59,7 @@ export default function SignInForm() {
         return;
       }
       setDevCode(data?.devCode ?? null);
+      setSent(codeSentFrom(data));
       setResendIn(60);
       setStep("code");
     } catch {
@@ -172,9 +175,7 @@ export default function SignInForm() {
             <h1 className="mt-6 text-3xl font-extrabold leading-display tracking-[-0.02em] text-ink">
               Check your WhatsApp.
             </h1>
-            <p className="num mt-3 text-ink-muted">
-              We sent a 6 digit code to {phone}.
-            </p>
+            <CodeOnItsWay phone={phone} sent={sent} className="num mt-3" />
 
             {devCode && (
               <p className="mono mt-4 rounded-control bg-gold-light px-4 py-3 text-sm text-gold-ink">

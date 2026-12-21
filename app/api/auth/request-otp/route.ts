@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { normalizePhone } from "@/lib/auth/phone";
-import { createOtpChallenge } from "@/lib/auth/otp";
+import { ascendHelpWhatsApp, createOtpChallenge } from "@/lib/auth/otp";
 import { withAuthority } from "@/lib/authority/with-authority";
 
 async function handlePOST(request: NextRequest) {
@@ -30,6 +30,10 @@ async function handlePOST(request: NextRequest) {
   return NextResponse.json({
     sent: true,
     phone: phone.e164,
+    // "manual": Ascend's team sends the code by hand (0227); the page says so.
+    delivery: result.delivery,
+    minutes: result.minutes,
+    help: result.delivery === "manual" ? ascendHelpWhatsApp() : null,
     ...(result.devCode ? { devCode: result.devCode } : {}),
   });
 }

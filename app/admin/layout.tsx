@@ -10,6 +10,7 @@ import ControlShell, { type ControlNavItem } from "@/components/admin/ControlShe
 const ITEMS: ControlNavItem[] = [
   { href: "/admin", label: "Overview" },
   { href: "/admin/businesses", label: "Businesses" },
+  { href: "/admin/codes", label: "Sign-in codes" },
   { href: "/admin/revenue", label: "Revenue" },
   { href: "/admin/billing", label: "Payments" },
   { href: "/admin/prices", label: "Prices" },

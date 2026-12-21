@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import CodeOnItsWay, { codeSentFrom, type CodeSent } from "@/components/auth/CodeOnItsWay";
 
 // Onboarding (Unified Signup and Jobs-First Onboarding spec v1.0, sections
 // 4 and 5). Business details and WhatsApp number, then the WhatsApp code,
@@ -89,6 +90,7 @@ export default function OnboardingFlow({ path, resume }: { path: string | null; 
   const [phone, setPhone] = useState("");
   const [code, setCode] = useState("");
   const [devCode, setDevCode] = useState<string | null>(null);
+  const [sent, setSent] = useState<CodeSent | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [resent, setResent] = useState<string | null>(null);
@@ -128,6 +130,7 @@ export default function OnboardingFlow({ path, resume }: { path: string | null; 
         return;
       }
       setDevCode(data.devCode ?? null);
+      setSent(codeSentFrom(data));
       setStep("code");
     } catch {
       setError("We could not reach the network just now. Tap send again in a moment.");
@@ -152,6 +155,7 @@ export default function OnboardingFlow({ path, resume }: { path: string | null; 
         return;
       }
       setDevCode(data.devCode ?? null);
+      setSent(codeSentFrom(data));
       setCode("");
       setResent("A new code is on its way. The old one no longer works.");
     } catch {
@@ -307,9 +311,7 @@ export default function OnboardingFlow({ path, resume }: { path: string | null; 
             <h1 className="mt-6 text-3xl font-semibold leading-display text-ink">
               Check your WhatsApp.
             </h1>
-            <p className="mt-3 text-ink-muted">
-              We sent a 6 digit code to {phone}. It expires in 10 minutes.
-            </p>
+            <CodeOnItsWay phone={phone} sent={sent} className="mt-3" />
             {devCode && (
               <p className="mt-2 bg-gold-light px-3 py-2 text-sm text-gold-ink">
                 Development mode: your code is {devCode}

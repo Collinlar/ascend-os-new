@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import CodeOnItsWay, { codeSentFrom, type CodeSent } from "@/components/auth/CodeOnItsWay";
 
 // Signs the owner up (or in) with a WhatsApp code, then claims the package
 // Ascend prepared for them (0194). The number must be the one Ascend has.
@@ -16,6 +17,7 @@ export function ClaimForm({ token, signedIn, ownerName, businessName, phoneEnds 
   const [phone, setPhone] = useState("");
   const [code, setCode] = useState("");
   const [devCode, setDevCode] = useState<string | null>(null);
+  const [sent, setSent] = useState<CodeSent | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -41,6 +43,7 @@ export function ClaimForm({ token, signedIn, ownerName, businessName, phoneEnds 
       const d = await r.json().catch(() => ({}));
       if (!r.ok) return setError(d.error ?? "That did not go through. Check your number and tap again.");
       setDevCode(d.devCode ?? null);
+      setSent(codeSentFrom(d));
       setStep("code");
     } catch {
       setError("We could not reach the network just now. Tap again in a moment.");
@@ -94,6 +97,7 @@ export function ClaimForm({ token, signedIn, ownerName, businessName, phoneEnds 
   if (step === "code") {
     return (
       <form className="flex flex-col gap-3" onSubmit={verify}>
+        {sent?.delivery === "manual" && <CodeOnItsWay phone={phone} sent={sent} className="text-[14px]" />}
         <label className="flex flex-col gap-1.5">
           <span className="text-[14px] font-semibold text-ink">The 6 digit code on your WhatsApp</span>
           <input value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" placeholder="123456" className={field} />

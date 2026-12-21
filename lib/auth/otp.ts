@@ -5,6 +5,8 @@ import { createHash, randomInt } from "crypto";
 import { supabaseServer } from "@/lib/supabase";
 
 const OTP_TTL_MINUTES = 10;
+/** A code Ascend sends by hand waits for a person, so it works for longer. */
+export const MANUAL_TTL_MINUTES = 30;
 const RESEND_SECONDS = 60;
 const HOURLY_LIMIT = 5;
 
@@ -12,8 +14,30 @@ function hashCode(code: string, phone: string): string {
   return createHash("sha256").update(`${phone}:${code}`).digest("hex");
 }
 
+// How a code reaches the person (Collins, 21 Dec):
+// - whatsapp: through 360dialog, once its key is set.
+// - manual: no provider yet. The code waits in Control Center > Sign-in
+//   codes (otp_challenge.relay_code, 0227) and Ascend's team sends it on
+//   WhatsApp by hand. The screen never shows it.
+// - screen: development only, the code comes back to the page.
+// Production without a key is manual unless OTP_DELIVERY=screen is set on
+// purpose. Read at run time, so Netlify needs no rebuild to switch.
+export type CodeDelivery = "whatsapp" | "manual" | "screen";
+export function codeDelivery(): CodeDelivery {
+  if (process.env.WHATSAPP_360DIALOG_API_KEY) return "whatsapp";
+  const asked = process.env.OTP_DELIVERY;
+  if (asked === "manual" || asked === "screen") return asked;
+  return process.env.NODE_ENV === "production" ? "manual" : "screen";
+}
+
+/** Ascend's WhatsApp number for "the code has not come", if set. */
+export function ascendHelpWhatsApp(): string | null {
+  const n = (process.env.ASCEND_HELP_WHATSAPP ?? "").replace(/[^\d]/g, "");
+  return n.length >= 9 ? n : null;
+}
+
 export type RequestOtpResult =
-  | { ok: true; devCode?: string }
+  | { ok: true; devCode?: string; delivery: CodeDelivery; minutes: number }
   | { ok: false; error: string; retryAfterSeconds?: number };
 
 export async function createOtpChallenge(phoneE164: string): Promise<RequestOtpResult> {
@@ -45,13 +69,35 @@ export async function createOtpChallenge(phoneE164: string): Promise<RequestOtpR
     }
   }
 
+  const delivery = codeDelivery();
+  const minutes = delivery === "manual" ? MANUAL_TTL_MINUTES : OTP_TTL_MINUTES;
+
+  if (delivery === "manual") {
+    // Plain codes are kept only while they can still be used.
+    await db
+      .from("otp_challenge")
+      .update({ relay_code: null })
+      .not("relay_code", "is", null)
+      .or(`expires_at.lt.${new Date().toISOString()},consumed_at.not.is.null`);
+  }
+
   const code = String(randomInt(100000, 1000000));
   const { error } = await db.from("otp_challenge").insert({
     phone_e164: phoneE164,
     code_hash: hashCode(code, phoneE164),
-    expires_at: new Date(Date.now() + OTP_TTL_MINUTES * 60_000).toISOString(),
+    expires_at: new Date(Date.now() + minutes * 60_000).toISOString(),
+    ...(delivery === "manual" ? { relay_code: code } : {}),
   });
-  if (error) return { ok: false, error: "We could not prepare your code. Tap to try again." };
+  if (error) {
+    // Before 0227 there is nowhere for Ascend to read the code from, and
+    // showing it on screen would let anyone sign in as anyone.
+    if (delivery === "manual" && /relay_code/.test(error.message)) {
+      return { ok: false, error: "Sign-in codes are being set up. Try again in a few minutes." };
+    }
+    return { ok: false, error: "We could not prepare your code. Tap to try again." };
+  }
+
+  if (delivery === "manual") return { ok: true, delivery, minutes };
 
   const sent = await sendWhatsAppOtp(phoneE164, code);
   if (!sent.delivered && !sent.devMode) {
@@ -59,7 +105,7 @@ export async function createOtpChallenge(phoneE164: string): Promise<RequestOtpR
   }
   // Development convenience only: without a provider key the code is
   // surfaced to the caller so the flow stays testable end to end.
-  return { ok: true, ...(sent.devMode ? { devCode: code } : {}) };
+  return { ok: true, delivery: sent.devMode ? "screen" : "whatsapp", minutes, ...(sent.devMode ? { devCode: code } : {}) };
 }
 
 export type VerifyOtpResult =
@@ -120,7 +166,8 @@ export async function verifyOtpChallenge(
   // pass. The caller releases it if anything downstream fails.
   const { data: claimed } = await db
     .from("otp_challenge")
-    .update({ consumed_at: new Date().toISOString() })
+    // Used, so Ascend no longer needs to see it (0227).
+    .update({ consumed_at: new Date().toISOString(), ...(codeDelivery() === "manual" ? { relay_code: null } : {}) })
     .eq("id", challenge.id)
     .is("consumed_at", null)
     .select("id")
