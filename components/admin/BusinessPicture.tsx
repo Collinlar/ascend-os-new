@@ -8,6 +8,7 @@ import { UNIT } from "@/lib/billing/package";
 import { startsWords } from "@/lib/billing/held";
 import { DIMENSION_COPY, STATUS_COPY } from "@/lib/readiness/copy";
 import type { BusinessPicture } from "@/lib/admin/business-picture";
+import SignOutEverywhere from "@/components/admin/SignOutEverywhere";
 
 const H2 = "px-5 pb-2 pt-4 font-heading text-base font-bold text-ink-heading";
 const ROW = "border-t border-neutral-100 px-5 py-2.5 text-[14px]";
@@ -30,7 +31,7 @@ const PRIORITY: Record<string, string> = { high: "Most", medium: "Some", low: "A
 const Empty = ({ children }: { children: React.ReactNode }) => <p className={`${ROW} text-neutral-600`}>{children}</p>;
 const Missing = () => <Empty>We could not read this just now. Refresh the page.</Empty>;
 
-export function PeoplePanel({ p }: { p: BusinessPicture }) {
+export function PeoplePanel({ p, businessId }: { p: BusinessPicture; businessId: string }) {
   return (
     <Panel>
       <h2 className={H2}>People</h2>
@@ -49,7 +50,11 @@ export function PeoplePanel({ p }: { p: BusinessPicture }) {
                   {m.status !== "active" ? `, ${m.status}` : ""}
                 </span>
               </span>
-              <span className="text-[12.5px] text-neutral-600">{since(m.lastSignIn)}</span>
+              <span className="text-[12.5px] text-neutral-600">
+                {since(m.lastSignIn)}
+                {m.openSessions > 0 ? `, signed in on ${m.openSessions === 1 ? "1 phone or computer" : `${m.openSessions} phones or computers`}` : ""}
+              </span>
+              {m.openSessions > 0 && <SignOutEverywhere personId={m.personId} businessId={businessId} name={m.name} open={m.openSessions} />}
             </span>
             {m.phone && (
               <a

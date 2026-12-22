@@ -134,6 +134,8 @@ export interface SalePaymentInput {
 // The complete offline-safe sale envelope a terminal posts during sync.
 export interface CompleteSaleInput {
   clientRef: string; // device-generated ULID (POS-OFF-003)
+  /** How the till says it was served (0230): in_shop, delivery or phone_order. */
+  saleType?: string;
   businessId: UUID;
   locationId: UUID;
   deviceId?: UUID;

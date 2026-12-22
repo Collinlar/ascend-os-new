@@ -20,11 +20,14 @@ const safe = async <T,>(f: () => Promise<T>): Promise<T | null> => {
 };
 
 export interface Person {
+  personId: string;
   name: string;
   role: string;
   phone: string | null;
   status: string;
   lastSignIn: string | null;
+  /** Sessions still open (not signed out, not expired), on any phone or computer. */
+  openSessions: number;
 }
 
 export interface Score {
@@ -95,20 +98,27 @@ async function people(businessId: string): Promise<Person[]> {
   const rows = (data ?? []) as Array<Record<string, unknown>>;
   const ids = rows.map((r) => r.person_id as string);
   const last = new Map<string, string>();
+  const open = new Map<string, number>();
   if (ids.length) {
-    const { data: s } = await db.from("auth_session").select("person_id, created_at").in("person_id", ids).order("created_at", { ascending: false }).limit(500);
-    for (const x of (s ?? []) as Array<{ person_id: string; created_at: string }>) if (!last.has(x.person_id)) last.set(x.person_id, x.created_at);
+    const now = Date.now();
+    const { data: s } = await db.from("auth_session").select("person_id, created_at, expires_at, revoked_at").in("person_id", ids).order("created_at", { ascending: false }).limit(1000);
+    for (const x of (s ?? []) as Array<{ person_id: string; created_at: string; expires_at: string; revoked_at: string | null }>) {
+      if (!last.has(x.person_id)) last.set(x.person_id, x.created_at);
+      if (!x.revoked_at && new Date(x.expires_at).getTime() > now) open.set(x.person_id, (open.get(x.person_id) ?? 0) + 1);
+    }
   }
   const rank: Record<string, number> = { owner: 0, manager: 1, accountant: 2, cashier: 3, staff: 4, setup_operator: 5 };
   return rows
     .map((r) => {
       const p = one(r.person as { full_name: string | null; phone_e164: string | null } | null);
       return {
+        personId: r.person_id as string,
         name: p?.full_name ?? "No name yet",
         role: one(r.role as { key: string } | null)?.key ?? "staff",
         phone: p?.phone_e164 ?? null,
         status: r.status as string,
         lastSignIn: last.get(r.person_id as string) ?? null,
+        openSessions: open.get(r.person_id as string) ?? 0,
       };
     })
     .sort((a, b) => (rank[a.role] ?? 9) - (rank[b.role] ?? 9));
