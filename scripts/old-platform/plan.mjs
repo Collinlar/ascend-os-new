@@ -5,7 +5,7 @@
 
 import { createHash } from "node:crypto";
 
-// PROPOSED, 22 December 2026, for Collins to confirm. What an old plan keeps
+// Confirmed by Collins, 22 December 2026. What an old plan keeps
 // here until the date it was paid to. Selling, the Shop, bookings and
 // invoices are free here, so only the paid parts are listed.
 export const PLAN_ACCESS = {
@@ -16,6 +16,9 @@ export const PLAN_ACCESS = {
 
 // Already trading here. Compared, never moved.
 export const JOIN_ONLY = ["clasmart"];
+
+// Collins, 22 December 2026: closed. They stay on the older platform.
+export const CLOSED = ["preteegarments", "fasyltechnologyghana", "efeorganics"];
 
 export const squash = (s) => String(s ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
 const text = (v, max = 2000) => {
@@ -110,7 +113,9 @@ export function planBusiness(o, ctx) {
   const name = text(b.business_name, 120) ?? "";
   const stop = (key, why) => (accept.has(key) ? notes.push(`${why} Accepted.`) : blocked.push(`${why} To go ahead anyway: --accept=${key}`));
 
-  const phone = phoneOf(o.user?.phone);
+  // A different number given for the owner replaces the old one (--phone=).
+  const phone = phoneOf(ctx.phone ?? o.user?.phone);
+  if (ctx.phone && phone) notes.push(`The owner signs in with the number given for this move, ending ${phone.slice(-4)}.`);
   if (!phone) blocked.push("The owner's number is missing or not a phone number.");
   if (phone && ctx.sharedPhone) stop("shared-phone", "Another old user has the owner's number.");
   const personHere = Boolean(phone && ctx.people.has(phone));
@@ -217,7 +222,7 @@ export function planBusiness(o, ctx) {
     customers: people,
     ...(o.shop ? { shop: { logo_url: photo(o.shop.logo_url), cover_url: photo(o.shop.hero_banner_url), summary: text(o.shop.tagline ?? b.business_bio, 200), delivery_note: text(o.shop.delivery_description, 160) } } : {}),
     branding: {
-      address, phone: phoneOf(st?.business_phone ?? b.business_phone) ?? phone, email: text(st?.business_email ?? b.business_email, 200),
+      address, phone: phoneOf(st?.business_phone ?? b.business_phone) ?? (ctx.phone ? null : phone), email: text(st?.business_email ?? b.business_email, 200),
       website: text(st?.business_website ?? b.website_url, 200), footer: text(st?.invoice_footer_text, 300),
       tin: /^[A-Z0-9-]{4,20}$/.test(tin) ? tin : null, logo_url: photo(st?.logo_url ?? b.booking_logo_url),
     },

@@ -15,7 +15,8 @@ bookings, expenses) is not built.
    OLD_SUPABASE_SERVICE_ROLE_KEY=
    ```
 
-   Git ignores this file. Delete it when the move is finished.
+   It must be the secret key (service_role), not the public one (anon). The script refuses
+   the public one, which sees only part of the data. Git ignores this file. Delete it when the move is finished.
 
 ## Each business
 
@@ -43,10 +44,16 @@ The dry run says why, and which answer lets it through:
 | `--accept=new-link` | The old link is taken here, and a new one is fine. |
 | `--accept=gift` | Keep the old plan although no payment is recorded. |
 
+`--phone=0XXXXXXXXX` gives the owner a different number from the old one. Never write a
+real number in these files.
+
+PreTee Garments, FASYL Technology Ghana and Efe Organics are closed (Collins, 22 December)
+and do not move. BVM Digital and Sheabutter Boss use `--accept=gift`.
+
 Several go together with commas. Use the same answers for the dry run and the move: they
 are part of the plan code.
 
-## Paid access, for Collins to confirm
+## Paid access, confirmed by Collins on 22 December
 
 | Old plan | Kept here until its end date |
 |---|---|

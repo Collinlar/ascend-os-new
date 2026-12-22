@@ -9,6 +9,9 @@
 // only while its plan still has the code the dry run showed. The old project
 // is only ever read. Needs migration 0230.
 //
+// --phone=0XXXXXXXXX gives the owner a different number from the old one.
+// --keys=<folder> reads the two key files from another folder.
+//
 // Keys, both files kept out of git:
 //   .env.local                this project, as the app already uses it
 //   .env.old-platform.local   OLD_SUPABASE_URL and OLD_SUPABASE_SERVICE_ROLE_KEY
@@ -19,7 +22,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { JOIN_ONLY, compareJoin, phoneOf, photosOf, planBusiness, planCode, squash } from "./old-platform/plan.mjs";
+import { CLOSED, JOIN_ONLY, compareJoin, phoneOf, photosOf, planBusiness, planCode, squash } from "./old-platform/plan.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const BUCKET = "catalogue";
@@ -46,6 +49,9 @@ export async function run({ command, args, old, here, log, saveReport }) {
   if (command !== "check" && !args.by) throw new Error("Say who approved it: --by=\"Collins\"");
 
   const [businesses, users] = await Promise.all([old.all("businesses"), old.all("users")]);
+
+  if (args.phone && !only) throw new Error("--phone is for one business. Add --only.");
+  if (args.phone && !phoneOf(args.phone)) throw new Error("--phone is not a phone number.");
 
   if (command === "undo") {
     const b = one(businesses.filter((x) => squash(x.business_name) === only));
@@ -89,6 +95,7 @@ export async function run({ command, args, old, here, log, saveReport }) {
     const title = String(b.business_name).trim();
 
     if (alreadyMoved.has(b.id)) { results.push({ title, state: "moved", notes: ["Already moved."] }); continue; }
+    if (CLOSED.includes(squash(title))) { results.push({ title, state: "closed", notes: ["Closed by Collins. It stays on the older platform."] }); continue; }
     if (JOIN_ONLY.includes(squash(title))) {
       const match = hereBiz.filter((x) => squash(x.name) === squash(title));
       if (match.length !== 1) { results.push({ title, state: "blocked", blocked: [`Expected one ${title} here, found ${match.length}.`], notes: [] }); continue; }
@@ -111,7 +118,9 @@ export async function run({ command, args, old, here, log, saveReport }) {
       }));
     }
     const plan = planBusiness(o, {
-      people: peopleHere, names, slugs, accept, sharedPhone: (phoneUses.get(phoneOf(user?.phone)) ?? 0) > 1, photo: (u) => files.get(u)?.url ?? null,
+      people: peopleHere, names, slugs, accept, phone: args.phone ?? null,
+      // A new number is shared when any other old user has it.
+      sharedPhone: args.phone ? users.some((u) => u.id !== user?.id && phoneOf(u.phone) === phoneOf(args.phone)) : (phoneUses.get(phoneOf(user?.phone)) ?? 0) > 1, photo: (u) => files.get(u)?.url ?? null,
     });
     results.push({ title, state: plan.blocked.length ? "blocked" : "ready", code: planCode(plan.payload), files, ...plan });
   }
@@ -140,9 +149,9 @@ const one = (list) => {
 
 function report(results, now) {
   const lines = [`# Dry run, ${now.slice(0, 16).replace("T", " ")} UTC`, "", "Nothing was written to either project.", ""];
-  for (const state of ["ready", "blocked", "join", "moved"]) {
+  for (const state of ["ready", "blocked", "join", "moved", "closed"]) {
     for (const r of results.filter((x) => x.state === state)) {
-      lines.push(`## ${r.title}: ${{ ready: "ready to move", blocked: "needs an answer first", join: "compare only", moved: "already moved" }[state]}`, "");
+      lines.push(`## ${r.title}: ${{ ready: "ready to move", blocked: "needs an answer first", join: "compare only", moved: "already moved", closed: "not moving" }[state]}`, "");
       if (r.summary) {
         const s = r.summary;
         lines.push(`- ${s.products} products (${s.onShop} on the Shop), ${s.services} services, ${s.withPhoto} with a photo, ${s.stockUnits} units in stock`);
@@ -162,22 +171,36 @@ function report(results, now) {
 // ---------------------------------------------------------------------------
 // The two projects.
 // ---------------------------------------------------------------------------
-function envFile(name) {
-  const file = path.join(ROOT, name);
-  if (!fs.existsSync(file)) throw new Error(`${name} is missing. It belongs in ${ROOT}`);
+function envFile(folder, name) {
+  const file = path.join(folder, name);
+  if (!fs.existsSync(file)) throw new Error(`${name} is missing. It belongs in ${folder}`);
   return Object.fromEntries(fs.readFileSync(file, "utf8").split(/\r?\n/).filter((l) => l.includes("=") && !l.trim().startsWith("#"))
     .map((l) => [l.slice(0, l.indexOf("=")).trim(), l.slice(l.indexOf("=") + 1).trim().replace(/^["']|["']$/g, "")]));
 }
 
-async function connect() {
+/** True for the key that sees everything. The public key looks much the same
+ *  but silently returns only part of each table (seen 22 Dec 2026: 11 of 19
+ *  businesses, no owners), which would read as a small, tidy old project. */
+export function isSecretKey(key) {
+  if (key.startsWith("sb_secret_")) return true;
+  try {
+    return JSON.parse(Buffer.from(key.split(".")[1], "base64url").toString()).role === "service_role";
+  } catch {
+    return false;
+  }
+}
+
+async function connect(folder) {
   const { createClient } = await import("@supabase/supabase-js");
-  const a = envFile(".env.local"), z = envFile(".env.old-platform.local");
+  const a = envFile(folder, ".env.local"), z = envFile(folder, ".env.old-platform.local");
   const hereUrl = (a.NEXT_PUBLIC_SUPABASE_URL ?? a.SUPABASE_URL ?? "").replace(/\/+$/, "");
   const hereKey = a.SUPABASE_SERVICE_ROLE_KEY ?? a.SUPABASE_SECRET_KEY ?? a.NEXT_SERVICE_ROLE_KEY;
   const oldUrl = (z.OLD_SUPABASE_URL ?? "").replace(/\/+$/, "");
   if (!hereUrl || !hereKey) throw new Error(".env.local has no Supabase address or service key.");
   if (!oldUrl || !z.OLD_SUPABASE_SERVICE_ROLE_KEY) throw new Error(".env.old-platform.local needs OLD_SUPABASE_URL and OLD_SUPABASE_SERVICE_ROLE_KEY.");
   if (hereUrl === oldUrl) throw new Error("Both files point at the same project. The old one goes in .env.old-platform.local.");
+  if (!isSecretKey(z.OLD_SUPABASE_SERVICE_ROLE_KEY)) throw new Error("The old project's key is its public one (anon), which sees only part of the data. Use the service_role (secret) key.");
+  if (!isSecretKey(hereKey)) throw new Error("The key in .env.local is a public one. The move needs this project's service_role (secret) key.");
   const make = (u, k) => createClient(u, k, { auth: { persistSession: false } });
   const o = make(oldUrl, z.OLD_SUPABASE_SERVICE_ROLE_KEY), h = make(hereUrl, hereKey);
 
@@ -238,7 +261,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       fs.mkdirSync(dir, { recursive: true });
       fs.writeFileSync(path.join(dir, "dry-run.md"), page);
     };
-    await run({ command, args, ...(await connect()), log: console.log, saveReport });
+    await run({ command, args, ...(await connect(args.keys ? path.resolve(args.keys) : ROOT)), log: console.log, saveReport });
   } catch (e) {
     console.error(e.message);
     process.exitCode = 1;
