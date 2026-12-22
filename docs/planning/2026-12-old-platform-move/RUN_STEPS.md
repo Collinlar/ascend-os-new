@@ -1,6 +1,9 @@
 # Moving a business: the steps
 
-Moved so far: Sheabutter Boss (22 December 2026).
+Moved so far, all 22 December 2026: Sheabutter Boss, BVM Digital, Bold Vision MultiTech.
+
+Moving one owner's first business changes the plan code of their next one, because the owner
+is then already here. Run a new dry run for the second after the first has moved.
 
 Round 1 only: owner, business, products, services, opening stock, customers, photos,
 Shop link, document details and paid access. Round 2 (old invoices, receipts, orders,
