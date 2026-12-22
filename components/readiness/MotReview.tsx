@@ -177,7 +177,7 @@ export default function MotReview({
                     <p className="mt-2 text-sm text-ink-muted">{check.action}</p>
                   )}
                   {check.key === "identity" && (
-                    <Link href="/readiness/verify" className="tap mt-2 inline-flex min-h-[44px] items-center text-sm font-semibold text-teal-dark underline underline-offset-2">
+                    <Link href="/settings/verification" className="tap mt-2 inline-flex min-h-[44px] items-center text-sm font-semibold text-teal-dark underline underline-offset-2">
                       Verify my business
                     </Link>
                   )}

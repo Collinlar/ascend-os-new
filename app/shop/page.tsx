@@ -141,11 +141,15 @@ export default async function ShopHome() {
               <span className="flex flex-wrap items-center gap-2">
                 <h2 className="font-heading text-[24px] font-extrabold leading-tight tracking-[-0.02em] text-ink-heading">{workspace.businessName}</h2>
                 <StatusPill tone="ok">Live</StatusPill>
-                {o.verified && (
+                {o.verified ? (
                   <StatusPill tone="teal">
                     <Icon name="shield" size={13} />
                     Verified business
                   </StatusPill>
+                ) : (
+                  <Link href="/settings/verification" className="tap inline-flex min-h-[44px] items-center text-[13px] font-semibold text-teal-dark underline underline-offset-2">
+                    Get the verified mark, free
+                  </Link>
                 )}
               </span>
               <span className="text-[13.5px] text-neutral-700">

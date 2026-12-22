@@ -7,7 +7,9 @@ import VerifyBusiness from "@/components/readiness/VerifyBusiness";
 
 export const dynamic = "force-dynamic";
 
-// Get verified (0229, Collins 21 Dec 2026). The owner sends their Ghana Card
+// Get verified (0229, Collins 21 Dec 2026). Open to every business, with or
+// without the Readiness product: verification is free and its mark shows on
+// the shop and shared documents too. The owner sends their Ghana Card
 // (front, back, a selfie holding it) and the business TIN once, free. A
 // Registrar-General certificate is optional. Ascend checks them by hand.
 
@@ -15,7 +17,7 @@ const when = (iso: string) =>
   new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Africa/Accra" });
 
 export default async function VerifyPage() {
-  await checkPageAccess("/readiness");
+  await checkPageAccess("/settings/verification");
   const personId = await currentPersonId();
   const membership = personId
     ? await activeMembership<{ business_id: string; role: { key: string } | Array<{ key: string }> | null; business: { name: string } | Array<{ name: string }> | null }>(
@@ -77,11 +79,11 @@ export default async function VerifyPage() {
   return (
     <main className="min-h-screen bg-white">
       <div className="mx-auto max-w-2xl px-5 pb-24 pt-14">
-        <Link href="/readiness" className="tap inline-flex min-h-[44px] items-center text-sm font-medium text-teal-dark">Back to Readiness</Link>
+        <Link href="/settings" className="tap inline-flex min-h-[44px] items-center text-sm font-medium text-teal-dark">Back to Settings</Link>
         <h1 className="mt-4 max-w-md text-3xl font-semibold leading-display text-ink">Get your business verified</h1>
         <p className="mt-3 max-w-lg text-ink-muted">
-          Ascend checks who runs the business, once and free. A verified business gets 40 more Trust points, which lenders read alongside
-          your Sustainability Score, and a verified mark on its shop and documents.
+          Ascend checks who runs the business, once and free. A verified business gets a verified mark on its shop and documents, and 40 more Trust points,
+          which lenders read alongside your Sustainability Score.
         </p>
         {body}
       </div>

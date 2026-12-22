@@ -41,7 +41,7 @@ export default async function VerifyNotice({ businessId }: { businessId: string 
     <section className={`mt-8 border px-5 py-5 ${copy.tone}`} aria-labelledby="verify-h">
       <h2 id="verify-h" className="font-medium text-ink">{copy.title}</h2>
       <p className="mt-1 text-sm text-ink-muted">{copy.body}</p>
-      <Link href="/readiness/verify" className="tap mt-3 inline-flex min-h-[44px] items-center text-sm font-semibold text-teal-dark underline underline-offset-2">
+      <Link href="/settings/verification" className="tap mt-3 inline-flex min-h-[44px] items-center text-sm font-semibold text-teal-dark underline underline-offset-2">
         {copy.action}
       </Link>
     </section>

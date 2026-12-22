@@ -24,6 +24,7 @@ async function load(): Promise<{
   locations: LocationRow[];
   canManageLocations: boolean;
   isOwner: boolean;
+  verification: string;
 } | null> {
   const personId = await currentPersonId();
   if (!personId) return null;
@@ -33,13 +34,14 @@ async function load(): Promise<{
   );
   if (!membership) return null;
   const db = supabaseServer();
-  const [places, tills, bookings, authority] = await Promise.all([
+  const [places, tills, bookings, authority, biz] = await Promise.all([
     db.from("location").select("id, name, address, city, active").eq("business_id", membership.business_id).order("name").limit(50),
     // A place with a till or a booking against it is one somebody is
     // actually using, which is worth saying before they close it.
     db.from("pos_shift").select("location_id").eq("business_id", membership.business_id).limit(200),
     db.from("service_booking").select("location_id").eq("business_id", membership.business_id).limit(200),
     db.rpc("membership_authority", { p_membership: membership.id }),
+    db.from("business").select("identity_verification").eq("id", membership.business_id).maybeSingle(),
   ]);
   const permissions = new Set<string>(((authority.data as { permissions?: string[] } | null)?.permissions) ?? []);
   const used = new Set<string>();
@@ -60,6 +62,7 @@ async function load(): Promise<{
     // controls are offered only to someone who holds it.
     canManageLocations: permissions.has("business.settings"),
     isOwner: roleKey === "owner",
+    verification: String(biz.data?.identity_verification ?? "unverified"),
   };
 }
 
@@ -95,6 +98,21 @@ export default async function Settings() {
             <Link href="/settings/checkout" className="tap flex min-h-[44px] items-center self-start text-[13.5px] font-bold text-teal-dark">
               Open checkout settings
             </Link>
+            {data.isOwner && (
+              <>
+                <h2 className="mt-3 border-t border-neutral-100 pt-4 font-heading text-base font-bold text-ink-heading">Verification</h2>
+                <p className="text-[13px] leading-relaxed text-neutral-700">
+                  {data.verification === "verified"
+                    ? "Ascend has verified who runs this business. The mark shows on your shop and documents."
+                    : data.verification === "documents_submitted"
+                      ? "Ascend is checking your Ghana Card and TIN."
+                      : "Send your Ghana Card and TIN once, free, for a verified mark on your shop and documents."}
+                </p>
+                <Link href="/settings/verification" className="tap flex min-h-[44px] items-center self-start text-[13.5px] font-bold text-teal-dark">
+                  {data.verification === "verified" ? "See your verification" : data.verification === "documents_submitted" ? "See what you sent" : "Verify my business"}
+                </Link>
+              </>
+            )}
           </aside>
         </div>
       )}

@@ -566,6 +566,8 @@ export const PAGE_POLICY: Record<string, MemberRule> = {
   "/growth/campaigns": { permission: ["campaigns.send"], capability: ["discover.listing"] },
   "/growth/visibility": { permission: ["campaigns.send"], capability: ["discover.listing", "services.bookings", "shop.storefront"] },
   "/readiness": { permission: ["reports.view"], capability: ["readiness.score"] },
+  // Verification (0229): every business, no product needed; the owner sends.
+  "/settings/verification": { permission: ["business.settings"] },
   "/sharing": { permission: ["external_access.authorize"], capability: ["readiness.score"] },
   "/billing": { permission: ["business.settings"] },
   // Explore services (Commercial Simplification, section 5.4): whoever may
