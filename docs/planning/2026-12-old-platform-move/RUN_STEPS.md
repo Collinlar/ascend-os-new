@@ -3,7 +3,7 @@
 All 14 businesses moved on 22 December 2026: Sheabutter Boss, BVM Digital, Bold Vision MultiTech,
 Seasons Benefits, Tourify, Ankara Global Logistics, Add brand, Flex Digital, BioSPACE,
 ELMODONK LUX WASH, Maa U's Kitchen, Things Enterprise, yagi pepper inc and PnU Animal Farms.
-Left: the CLAS mart additions and round 2.
+CLAS mart was added to the same day (61 products, 33 customers). Left: round 2.
 
 Moving one owner's first business changes the plan code of their next one, because the owner
 is then already here. Run a new dry run for the second after the first has moved.
