@@ -179,7 +179,7 @@ export default function VerifyBusiness({ businessId }: { businessId: string }) {
       </fieldset>
 
       <p className="text-[13px] text-ink-muted">
-        Only Ascend&apos;s team sees your card and photos, to check them. They are never shown to customers or lenders. Lenders see only that the business is verified.
+        Only Ascend&apos;s team sees your card and photos, to check them. They are never shown to customers or lenders. Lenders see only that the business is verified. If Ascend sends them back, the photos are deleted 90 days later. While you are verified, they are kept so Ascend can check them again.
       </p>
       {error && <p role="alert" className="text-sm font-semibold text-[#B91C1C]">{error}</p>}
       <button
