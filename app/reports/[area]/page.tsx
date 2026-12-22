@@ -11,6 +11,7 @@ import { AREA_NAME, areaHref, reportsFor, type AreaKey } from "@/lib/reports/adv
 import { busiest, dayLabel, loadBasicReport, loadExpiryWatch, type BasicReport } from "@/lib/reports/basic";
 import { loadCustomerReport, type CustomerReport } from "@/lib/reports/customers";
 import { loadExpenseReport, type ExpenseReport } from "@/lib/reports/expenses";
+import { loadSaleTypes, type SaleTypeRow } from "@/lib/reports/sale-types";
 import { openReports, type ReportsSearch } from "@/lib/reports/workspace";
 
 export const dynamic = "force-dynamic";
@@ -53,12 +54,13 @@ export default async function ReportsArea({ params, searchParams }: { params: { 
   const b = r.workspace.businessId;
   const places = r.workspace.places;
   const compare = area === "operations" && r.placeId === null && places.length > 1;
-  const [report, expiry, customers, perPlace, spent] = await Promise.all([
+  const [report, expiry, customers, perPlace, spent, saleTypes] = await Promise.all([
     loadBasicReport(b, r.period, r.placeId),
     area === "inventory" ? loadExpiryWatch(b, r.placeId) : Promise.resolve(null),
     area === "customers" ? loadCustomerReport(b, r.period, r.placeId).catch(() => null) : Promise.resolve(null),
     compare ? Promise.all(places.slice(0, 8).map(async (p) => ({ place: p, report: await loadBasicReport(b, r.period, p.id) }))) : Promise.resolve([]),
     area === "finance" ? loadExpenseReport(b, r.period, r.placeId).catch(() => null) : Promise.resolve(null),
+    area === "sales" ? loadSaleTypes(b, r.period, r.placeId).catch(() => null) : Promise.resolve(null),
   ]);
   const exportHref = r.canExport && area === "sales" ? `/api/reports/export?from=${r.period.from}&to=${r.period.to}${r.placeId ? `&place=${r.placeId}` : ""}` : null;
   const defs = reportsFor(area, r.access);
@@ -72,7 +74,7 @@ export default async function ReportsArea({ params, searchParams }: { params: { 
         {report === null ? (
           <EmptyState title="We could not work out your reports just now." detail="Your records are safe. Refresh in a moment." />
         ) : area === "sales" ? (
-          <SalesArea r={report} />
+          <SalesArea r={report} saleTypes={saleTypes} />
         ) : area === "inventory" ? (
           <InventoryArea r={report} expiry={expiry} />
         ) : area === "customers" ? (
@@ -94,7 +96,7 @@ export default async function ReportsArea({ params, searchParams }: { params: { 
   );
 }
 
-function SalesArea({ r }: { r: BasicReport }) {
+function SalesArea({ r, saleTypes }: { r: BasicReport; saleTypes: SaleTypeRow[] | null }) {
   const avg = r.saleCount > 0 ? r.net / r.saleCount : null;
   const max = Math.max(...r.days.map((d) => d.sales), 1);
   const line = busiest(r.days);
@@ -142,6 +144,7 @@ function SalesArea({ r }: { r: BasicReport }) {
             </>
           )}
         </Section>
+        {saleTypes && saleTypes.length > 0 && <SaleTypes rows={saleTypes} />}
         <Section id="top" title="Top products">
           {r.topProducts.length === 0 ? (
             <p className="text-[13.5px] text-neutral-600">Nothing sold in this period.</p>
@@ -380,5 +383,36 @@ function OperationsArea({ r, sells, perPlace }: { r: BasicReport; sells: boolean
         </Section>
       )}
     </div>
+  );
+}
+
+// Till sales by how they were served (0230). Shown once a till has sold in
+// the period; "Not recorded" covers sales from before the till kept it.
+function SaleTypes({ rows }: { rows: SaleTypeRow[] }) {
+  const total = rows.reduce((t, x) => t + x.amount, 0);
+  const onlyOld = rows.every((x) => x.key === "not_recorded");
+  return (
+    <Section id="sale-types" title="How till sales were served">
+      <p className="text-[13px] text-neutral-600">As the cashier chose on the charge screen. Completed till sales, before refunds.</p>
+      <ul className="flex flex-col gap-2.5">
+        {rows.map((x) => {
+          const share = total > 0 ? Math.round((x.amount / total) * 100) : 0;
+          return (
+            <li key={x.key} className="flex flex-col gap-1">
+              <span className="flex items-baseline justify-between gap-3">
+                <span className={`text-[13.5px] ${x.key === "not_recorded" ? "text-neutral-600" : "text-ink"}`}>{x.label}</span>
+                <span className="num flex-none text-[13px] font-semibold text-neutral-700">
+                  {ghsExact(x.amount)} · {count(x.sales, "sale")}
+                </span>
+              </span>
+              <span className="h-1.5 rounded-full bg-neutral-100" aria-hidden>
+                <span className={`block h-1.5 rounded-full ${x.key === "not_recorded" ? "bg-neutral-300" : "bg-teal-400"}`} style={{ width: `${share}%` }} />
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      {onlyOld && <p className="text-[13px] text-neutral-600">These sales were made before the till kept the sale type. New sales show by type.</p>}
+    </Section>
   );
 }

@@ -180,6 +180,8 @@ export function buildSale(input: {
       discountApprovedBy: discountTotal > 0 ? discount?.approvedBy : undefined,
       lines: sale.lines,
       payments: sale.payments,
+      // Kept with the sale on the server (0230), for Reports.
+      saleType: input.saleType ?? "in_shop",
     },
     state: "pending",
     retryCount: 0,

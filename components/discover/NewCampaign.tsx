@@ -13,12 +13,16 @@
 // - The whole budget has to be in the available Balance, the same figure
 //   Billing shows (0204); when it is not, the shortfall is said with ways
 //   to close it. The draft is kept while the merchant tops up.
+// - The draft is kept on the server under the business (0218), so it
+//   follows the merchant to another phone or a cleared browser. The tab
+//   keeps its own copy too, for when the connection drops.
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { primaryAction, secondaryAction } from "@/components/shell/Page";
 import { Icon } from "@/components/shell/icons";
 import { formatGHS } from "@/lib/money";
+import { cleanDraft, type CampaignDraft, type SavedDraft } from "@/lib/growth/draft";
 
 export interface CampaignListing {
   id: string;
@@ -46,14 +50,23 @@ const LENGTHS = [3, 5, 7, 14, 30];
 const COST_PER_CLICK = 0.1;
 const SHOWN = 20;
 
-interface Draft {
-  goal: Goal | null;
-  listingId: string | null;
-  placeIds: string[];
-  interests: string[] | null;
-  daily: number;
-  days: number;
-  step: number;
+type Draft = CampaignDraft;
+type SaveState = "idle" | "saving" | "saved" | "device";
+
+/** The same key order every time, so two drafts compare as text. */
+function serialize(d: Draft) {
+  return JSON.stringify({ goal: d.goal, listingId: d.listingId, placeIds: d.placeIds, interests: d.interests, daily: d.daily, days: d.days, step: d.step });
+}
+
+function when(iso: string | null) {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  // Accra is on UTC all year. Written out by hand so the server's page and
+  // the browser print exactly the same words.
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const hm = `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
+  return `${d.getUTCDate()} ${months[d.getUTCMonth()]} at ${hm}`;
 }
 
 /** Search words from the listing itself: its name and its category, never
@@ -73,6 +86,8 @@ export default function NewCampaign({
   available,
   bringBack,
   initialListing,
+  savedDraft = null,
+  serverDrafts = false,
 }: {
   businessId: string;
   businessName: string;
@@ -84,6 +99,10 @@ export default function NewCampaign({
   /** Customer Return, when it can be delivered: it has its own flow. */
   bringBack: { label: string; href: string; line: string } | null;
   initialListing: string | null;
+  /** The business's draft from the server (0218), from whichever device saved it. */
+  savedDraft?: SavedDraft | null;
+  /** False until 0218 runs: the draft then stays in this tab only. */
+  serverDrafts?: boolean;
 }) {
   const goals = GOALS.filter((g) =>
     g.key === "products" ? listings.some((l) => l.kind !== "service") : g.key === "bookings" ? listings.some((l) => l.kind === "service") : listings.some((l) => l.kind === "shop") && places.length > 0
@@ -92,51 +111,173 @@ export default function NewCampaign({
   const only = goals.length === 1 && !bringBack ? goals[0].key : null;
   const startGoal: Goal | null = first ? (first.kind === "service" ? "bookings" : "products") : only;
 
-  const [goal, setGoal] = useState<Goal | null>(startGoal);
-  const [step, setStep] = useState(startGoal ? 2 : 1);
-  const [listingId, setListingId] = useState<string | null>(first?.id ?? null);
-  const [placeIds, setPlaceIds] = useState<string[]>(places.slice(0, 1).map((p) => p.id));
-  const [interests, setInterests] = useState<string[] | null>(null);
+  // The server's draft is on the form from the first paint, so a slow
+  // phone never shows step 1 and then jumps. Opened from a listing, the
+  // listing wins over an older draft.
+  const kept = !initialListing && savedDraft?.draft.goal && goals.some((g) => g.key === savedDraft.draft.goal) ? savedDraft.draft : null;
+  const keptPlaces = (kept?.placeIds ?? []).filter((id) => places.some((p) => p.id === id));
+  const [goal, setGoal] = useState<Goal | null>(kept ? kept.goal : startGoal);
+  const [step, setStep] = useState(kept ? Math.max(1, Math.min(kept.step, 3)) : startGoal ? 2 : 1);
+  const [listingId, setListingId] = useState<string | null>(kept?.listingId && listings.some((l) => l.id === kept.listingId) ? kept.listingId : first?.id ?? null);
+  const [placeIds, setPlaceIds] = useState<string[]>(keptPlaces.length ? keptPlaces : places.slice(0, 1).map((p) => p.id));
+  const [interests, setInterests] = useState<string[] | null>(kept?.interests ? kept.interests.slice(0, 8) : null);
   const [customize, setCustomize] = useState(false);
   const [word, setWord] = useState("");
   const [search, setSearch] = useState("");
-  const [daily, setDaily] = useState(10);
-  const [days, setDays] = useState(7);
+  const [daily, setDaily] = useState(kept && BUDGETS.includes(kept.daily) ? kept.daily : 10);
+  const [days, setDays] = useState(kept && LENGTHS.includes(kept.days) ? kept.days : 7);
   const [estimate, setEstimate] = useState<{ reach_low: number; reach_high: number; clicks_low: number; clicks_high: number; campaigns: number } | null | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<{ id: string | null; most: number } | null>(null);
   const draftKey = `ascend:growth-draft:${businessId}`;
+  const [restored, setRestored] = useState(false);
+  const [saveState, setSaveState] = useState<SaveState>("idle");
+  const [hasDraft, setHasDraft] = useState(Boolean(savedDraft) && !initialListing);
+  const [draftNote, setDraftNote] = useState<string | null>(() => {
+    if (!kept) return null;
+    const at = when(savedDraft?.updatedAt ?? null);
+    return at ? `Your draft from ${at}. Pick up where you left off.` : "Your draft is back where you left it.";
+  });
+  const version = useRef(savedDraft?.version ?? 0);
+  // What the server holds now, as text; null until the form has settled.
+  const lastSaved = useRef<string | null>(null);
+  const saving = useRef(false);
+  const queued = useRef<Draft | null>(null);
+  // A draft found only in this tab has not reached the server: send it.
+  const fromTab = useRef(false);
+  // Set by Start over, so a save still on its way cannot bring it back.
+  const leaving = useRef(false);
 
-  // A draft survives a trip to top up (spec 8.1, GRX-45). Opened from a
+  /** Put a draft on the form, keeping only what still exists for this business. */
+  function applyDraft(d: Draft) {
+    if (d.goal && goals.some((g) => g.key === d.goal)) setGoal(d.goal);
+    if (d.listingId && listings.some((l) => l.id === d.listingId)) setListingId(d.listingId);
+    const keep = (d.placeIds ?? []).filter((id) => places.some((p) => p.id === id));
+    if (keep.length) setPlaceIds(keep);
+    if (d.interests) setInterests(d.interests.slice(0, 8));
+    if (BUDGETS.includes(d.daily)) setDaily(d.daily);
+    if (LENGTHS.includes(d.days)) setDays(d.days);
+    if (d.goal && d.step >= 1 && d.step <= 4) setStep(Math.min(d.step, 3));
+  }
+
+  // A draft survives a trip to top up, a new phone and a cleared browser
+  // (spec 6.1 and 8.1, GRX-45). The server's copy comes first; the tab's
+  // own copy covers a save that never reached the server. Opened from a
   // listing, the listing wins over an older draft.
   useEffect(() => {
-    if (initialListing) return;
-    try {
-      const raw = sessionStorage.getItem(draftKey);
-      if (!raw) return;
-      const d = JSON.parse(raw) as Draft;
-      if (d.goal && goals.some((g) => g.key === d.goal)) setGoal(d.goal);
-      if (d.listingId && listings.some((l) => l.id === d.listingId)) setListingId(d.listingId);
-      const keep = (d.placeIds ?? []).filter((id) => places.some((p) => p.id === id));
-      if (keep.length) setPlaceIds(keep);
-      if (d.interests) setInterests(d.interests.slice(0, 8));
-      if (BUDGETS.includes(d.daily)) setDaily(d.daily);
-      if (LENGTHS.includes(d.days)) setDays(d.days);
-      if (d.goal && d.step >= 1 && d.step <= 4) setStep(Math.min(d.step, 3));
-    } catch {
-      /* a damaged draft is ignored */
+    // No draft on the server: the tab's own copy covers a save that never
+    // reached it (offline, or before 0218).
+    if (!initialListing && !savedDraft) {
+      let d: Draft | null = null;
+      try {
+        const raw = sessionStorage.getItem(draftKey);
+        d = raw ? cleanDraft(JSON.parse(raw)) : null;
+        fromTab.current = Boolean(d?.goal);
+      } catch {
+        /* a damaged draft is ignored */
+      }
+      if (d && d.goal) {
+        applyDraft(d);
+        setDraftNote("Your draft is back where you left it.");
+      }
     }
+    setRestored(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  useEffect(() => {
-    if (done) return;
+
+  async function pushDraft(d: Draft) {
+    if (leaving.current) return;
+    if (saving.current) {
+      queued.current = d;
+      return;
+    }
+    saving.current = true;
+    setSaveState("saving");
     try {
-      sessionStorage.setItem(draftKey, JSON.stringify({ goal, listingId, placeIds, interests, daily, days, step } satisfies Draft));
+      const res = await fetch("/api/discover/promote", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "save_draft", draft: d, draftVersion: version.current }),
+      });
+      const out = (await res.json().catch(() => ({}))) as { saved?: boolean; version?: number; draft?: Draft | null };
+      if (res.ok && out.saved) {
+        version.current = Number(out.version) || version.current;
+        lastSaved.current = serialize(d);
+        setHasDraft(true);
+        setSaveState("saved");
+      } else if (res.status === 409 && out.draft) {
+        // Another device saved first. Nothing was overwritten: show theirs.
+        version.current = Number(out.version) || version.current;
+        lastSaved.current = serialize(out.draft);
+        queued.current = null;
+        applyDraft(out.draft);
+        setHasDraft(true);
+        setSaveState("saved");
+        setDraftNote("This draft was changed on another phone or computer. You are looking at the newest one.");
+      } else {
+        setSaveState("device");
+      }
+    } catch {
+      setSaveState("device");
+    } finally {
+      saving.current = false;
+      const next = queued.current;
+      queued.current = null;
+      if (next && serialize(next) !== lastSaved.current) void pushDraft(next);
+    }
+  }
+
+  useEffect(() => {
+    if (done || !restored) return;
+    const d: Draft = { goal, listingId, placeIds, interests, daily, days, step };
+    const text = serialize(d);
+    // Opening the form is not a draft: only a change the merchant makes is.
+    if (lastSaved.current === null && !fromTab.current) {
+      lastSaved.current = text;
+      return;
+    }
+    fromTab.current = false;
+    if (text === lastSaved.current) return;
+    try {
+      sessionStorage.setItem(draftKey, text);
     } catch {
       /* storage may be full or blocked; the form still works */
     }
-  }, [draftKey, goal, listingId, placeIds, interests, daily, days, step, done]);
+    if (!serverDrafts) {
+      setSaveState("device");
+      return;
+    }
+    const t = setTimeout(() => void pushDraft(d), 800);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [restored, draftKey, goal, listingId, placeIds, interests, daily, days, step, done]);
+
+  // A save that failed offline goes again when the connection returns.
+  useEffect(() => {
+    if (!serverDrafts || saveState !== "device" || done) return;
+    const retry = () => void pushDraft({ goal, listingId, placeIds, interests, daily, days, step });
+    window.addEventListener("online", retry);
+    return () => window.removeEventListener("online", retry);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [serverDrafts, saveState, done, goal, listingId, placeIds, interests, daily, days, step]);
+
+  async function startOver() {
+    leaving.current = true;
+    try {
+      sessionStorage.removeItem(draftKey);
+    } catch {
+      /* nothing to clear */
+    }
+    if (serverDrafts) {
+      await fetch("/api/discover/promote", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "discard_draft" }),
+      }).catch(() => null);
+    }
+    window.location.assign("/growth/campaigns/new");
+  }
 
   const forGoal = useMemo(
     () => listings.filter((l) => (goal === "bookings" ? l.kind === "service" : goal === "walkins" ? l.kind === "shop" : l.kind !== "service")).sort((a, b) => (a.kind === "shop" ? -1 : b.kind === "shop" ? 1 : a.name.localeCompare(b.name))),
@@ -289,6 +430,27 @@ export default function NewCampaign({
             <span className="block h-full rounded-full bg-teal-brand transition-[width] duration-300" style={{ width: `${(step / 4) * 100}%` }} />
           </span>
         </div>
+
+        {(draftNote || hasDraft || saveState !== "idle") && (
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-[14px] bg-neutral-50 px-4 py-2">
+            <p className="text-[13.5px] leading-snug text-neutral-700" aria-live="polite">
+              {draftNote ?? null}
+              {draftNote && saveState !== "idle" ? " " : null}
+              {saveState === "saving"
+                ? "Saving your draft."
+                : saveState === "saved"
+                  ? "Draft saved. It is here on any phone or computer you sign in on."
+                  : saveState === "device"
+                    ? serverDrafts
+                      ? "Your draft has not reached your account yet. It is kept on this phone and saves when you are back online."
+                      : "Draft kept on this phone for now."
+                    : null}
+            </p>
+            <button type="button" onClick={() => void startOver()} className="tap min-h-[44px] text-[13px] font-semibold text-teal-700">
+              Start over
+            </button>
+          </div>
+        )}
 
         {step === 1 && (
           <Card>

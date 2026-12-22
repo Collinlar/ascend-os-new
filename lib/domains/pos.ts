@@ -47,8 +47,7 @@ export async function completeSale(
   // The safe wrapper: identical for every ordinary sale, and the difference
   // only shows when a receipt number is already spent, where it renumbers
   // rather than refusing to record the sale at all.
-  const { data, error } = await db.rpc("complete_pos_sale_safe", {
-    p: {
+  const p = {
       client_ref: input.clientRef,
       business_id: input.businessId,
       location_id: input.locationId,
@@ -91,8 +90,14 @@ export async function completeSale(
         provider_reference: p.providerReference ?? null,
         status: p.status ?? "confirmed",
       })),
-    },
-  });
+      sale_type: input.saleType ?? "",
+  };
+  // complete_pos_sale_typed (0230) keeps the sale type with the sale. Before
+  // 0230 has run it does not exist, and the sale is recorded as before.
+  let { data, error } = await db.rpc("complete_pos_sale_typed", { p });
+  if (error && /complete_pos_sale_typed/.test(error.message)) {
+    ({ data, error } = await db.rpc("complete_pos_sale_safe", { p }));
+  }
 
   if (error) {
     // Temporary and permanent errors stay distinct so the device retries the

@@ -172,6 +172,7 @@ export const ROUTE_POLICY: Record<string, Partial<Record<Method, Policy>>> = {
   "admin/offers": { POST: { kind: "admin", why: "Pausing and resuming offer rules (admins only) and marking prepared services delivered; delivery is checked again in the database" } },
   "admin/messaging": { POST: { kind: "admin", why: "Completing deletion requests and changing messaging limits" } },
   "admin/codes": { POST: { kind: "admin", why: "Marking a sign-in code as sent on WhatsApp by hand (0227); admins and moderators" } },
+  "admin/sessions": { POST: { kind: "admin", why: "Signing a person out on every phone and computer (0230); admins and moderators, with a reason" } },
   "admin/verification": {
     GET: { kind: "admin", why: "A two-minute private link to one verification photo (0229)" },
     POST: { kind: "admin", why: "Verifying a business, sending documents back, or taking a verification away (0229); the database allows the admin role only" },

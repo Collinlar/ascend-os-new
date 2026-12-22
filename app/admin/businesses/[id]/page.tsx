@@ -115,7 +115,7 @@ export default async function BusinessPage({ params }: { params: { id: string } 
               </div>
             ))}
           </Panel>
-          <PeoplePanel p={picture} />
+          <PeoplePanel p={picture} businessId={params.id} />
           <ScorePanel p={picture} />
           <SalesPanel p={picture} />
           <BoughtPanel p={picture} />

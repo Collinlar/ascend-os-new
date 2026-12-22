@@ -6,6 +6,7 @@
 import { handOffEnded } from "@/lib/partners/handoff";
 import { supabaseServer } from "@/lib/supabase";
 import { buildDueReports } from "@/lib/reports/build";
+import { clearOldVerificationPhotos } from "@/lib/verification-cleanup";
 import { processEventForEvidence } from "@/lib/domains/evidence";
 import { dispatchQueuedMessages } from "@/lib/messaging/send";
 import type { BusinessEventType } from "@/lib/domains/events";
@@ -136,6 +137,21 @@ export async function processOutboxBatch(limit = 50): Promise<RelayResult> {
   // Stock Watch and Business Pulse summaries (round 5, K6): a few a tick,
   // one a week per business. Before 0158 there is nothing to build.
   await buildDueReports(5).catch(() => 0);
+
+  // Campaigns past their last day become ended, so their unspent budget
+  // stops being held in the Balance (0231). balance_pots already ignores
+  // them from midnight; this makes the status say so too. Before 0231 the
+  // function is not there; that comes back as an error.
+  try {
+    await db.rpc("end_finished_campaigns", { p_limit: 100 });
+  } catch {
+    // Transport failure only; the next relay tick retries.
+  }
+
+  // Verification photos past their keeping time (0229, Collins 22 Dec): sent
+  // back over 90 days ago, or picked and never sent over 7 days ago. Once an
+  // hour is plenty; the relay ticks every five minutes.
+  if (new Date().getUTCMinutes() < 5) await clearOldVerificationPhotos().catch(() => null);
 
   // Businesses whose 30 days with the partner who brought them ended go to
   // Merchant Success (round 7, F6). Before 0165 there is nothing to hand off.
