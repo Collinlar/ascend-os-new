@@ -47,7 +47,7 @@ The dry run says why, and which answer lets it through:
 `--phone=0XXXXXXXXX` gives the owner a different number from the old one. Never write a
 real number in these files.
 
-PreTee Garments, FASYL Technology Ghana and Efe Organics are closed (Collins, 22 December)
+PreTee Garments, FASYL Technology Ghana, Efe Organics and kenxeno are closed (Collins, 22 December)
 and do not move. BVM Digital and Sheabutter Boss use `--accept=gift`.
 
 Several go together with commas. Use the same answers for the dry run and the move: they

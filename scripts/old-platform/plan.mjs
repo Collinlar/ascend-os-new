@@ -18,7 +18,7 @@ export const PLAN_ACCESS = {
 export const JOIN_ONLY = ["clasmart"];
 
 // Collins, 22 December 2026: closed. They stay on the older platform.
-export const CLOSED = ["preteegarments", "fasyltechnologyghana", "efeorganics"];
+export const CLOSED = ["preteegarments", "fasyltechnologyghana", "efeorganics", "kenxeno"];
 
 export const squash = (s) => String(s ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
 const text = (v, max = 2000) => {
