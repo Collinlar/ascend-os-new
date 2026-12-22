@@ -4,6 +4,7 @@ import { currentPersonId } from "@/lib/auth/session";
 import { activeMembership } from "@/lib/auth/active-business";
 import { checkPageAccess } from "@/lib/authority/page";
 import { DIMENSION_COPY, STATUS_COPY } from "@/lib/readiness/copy";
+import VerifyNotice from "@/components/readiness/VerifyNotice";
 
 export const dynamic = "force-dynamic";
 
@@ -44,6 +45,7 @@ async function load() {
     };
 
     return {
+      businessId: membership.business_id as string,
       hasScore: Boolean(score),
       score: score ? Number(score.value) : 0,
       computedAt: score?.computed_at as string | undefined,
@@ -84,6 +86,8 @@ export default async function Readiness() {
           sale, receipt, reconciled shift and fulfilled order adds evidence.
           Buying more Ascend products never improves it. Only real activity does.
         </p>
+
+        {data !== null && <VerifyNotice businessId={data.businessId} />}
 
         {data === null ? (
           <p className="mt-10 text-ink-muted">

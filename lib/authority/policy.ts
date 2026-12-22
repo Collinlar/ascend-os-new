@@ -108,6 +108,8 @@ export const ROUTE_POLICY: Record<string, Partial<Record<Method, Policy>>> = {
   // Round 7, F3: a partner asks to do the setup of a business they brought.
   "field/setup": { POST: { kind: "session", why: "A field partner asking to do a setup, or taking the ask back; partner, business and window checked in the database" } },
   "business/attribution": { POST: member("body", { permission: ["business.settings"] }) },
+  // The owner sends the Ghana Card, TIN and photos for verification (0229).
+  "business/verification": { POST: member("body", { permission: ["business.settings"] }) },
   // The top bar (Modules M1). Membership only: what is waiting, and which
   // of your own places you are looking at.
   attention: { GET: member("active") },
@@ -170,6 +172,10 @@ export const ROUTE_POLICY: Record<string, Partial<Record<Method, Policy>>> = {
   "admin/offers": { POST: { kind: "admin", why: "Pausing and resuming offer rules (admins only) and marking prepared services delivered; delivery is checked again in the database" } },
   "admin/messaging": { POST: { kind: "admin", why: "Completing deletion requests and changing messaging limits" } },
   "admin/codes": { POST: { kind: "admin", why: "Marking a sign-in code as sent on WhatsApp by hand (0227); admins and moderators" } },
+  "admin/verification": {
+    GET: { kind: "admin", why: "A two-minute private link to one verification photo (0229)" },
+    POST: { kind: "admin", why: "Verifying a business, sending documents back, or taking a verification away (0229); the database allows the admin role only" },
+  },
   "admin/risk": { POST: { kind: "admin", why: "The Risk desk: cases, states, restrictions, reports, appeals; each re-checked in the database" } },
 
   // ----- business setup -----

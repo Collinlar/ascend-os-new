@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
@@ -174,6 +175,11 @@ export default function MotReview({
                   <p className="mt-1 text-sm text-ink">{check.finding}</p>
                   {check.action && (
                     <p className="mt-2 text-sm text-ink-muted">{check.action}</p>
+                  )}
+                  {check.key === "identity" && (
+                    <Link href="/readiness/verify" className="tap mt-2 inline-flex min-h-[44px] items-center text-sm font-semibold text-teal-dark underline underline-offset-2">
+                      Verify my business
+                    </Link>
                   )}
                 </div>
               );

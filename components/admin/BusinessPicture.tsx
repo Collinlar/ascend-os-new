@@ -93,7 +93,8 @@ export function ScorePanel({ p }: { p: BusinessPicture }) {
             <span className="text-[12.5px] text-neutral-600">Worked out {day(s!.computedAt)}</span>
           </div>
           <p className={`${ROW} text-[13px] text-neutral-700`}>
-            {s!.readyToPresent ? "Ready to show a lender." : "Not ready to show a lender yet."} {s!.identityVerified ? "Identity verified." : "Identity not verified."}
+            {s!.readyToPresent ? "Ready to show a lender." : "Not ready to show a lender yet."} {s!.identityVerified ? "Identity verified." : "Identity not verified."}{" "}
+            <Link href="/admin/verify" className="tap font-semibold text-teal-800 underline underline-offset-2">Open Verification</Link>
           </p>
           {s!.gaps.length > 0 && (
             <div className={ROW}>

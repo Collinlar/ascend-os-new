@@ -91,6 +91,7 @@ const ROUTE_GROUP: Record<string, string> = {
 export const CHECKED_ELSEWHERE: Record<string, string> = {
   "customers/import": "the route checks customers.manage through resolveAuthority",
   "business/attribution": "attribute_business checks business.settings (0165)",
+  "business/verification": "the route checks business.settings for photos, and submit_business_verification checks it again (0229)",
   billing: "every action's database function checks business.settings or external_access.authorize (0149 to 0166)",
   "billing/balance": "the route checks business.settings",
   workflows: "save_workflow, approve_workflow, set_workflow_status, save_win_back and approve_win_back check business.settings",

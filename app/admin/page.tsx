@@ -83,7 +83,7 @@ async function deskCounts() {
   const db = supabaseServer();
   const n = (x: { count: number | null; error: unknown }) => (x.error ? 0 : x.count ?? 0);
   const now = new Date().toISOString();
-  const [codes, toQuote, toFinish, complaints, payouts, parts] = await Promise.all([
+  const [codes, toQuote, toFinish, complaints, payouts, parts, verify] = await Promise.all([
     db.from("otp_challenge").select("id", { count: "exact", head: true }).not("relay_code", "is", null).is("consumed_at", null).is("relayed_at", null).gt("expires_at", now),
     db.from("setup_request").select("id", { count: "exact", head: true }).eq("status", "new"),
     // Accepted and not yet marked ready; the Setup desk's own rule (paid, still being prepared) is applied below.
@@ -91,6 +91,7 @@ async function deskCounts() {
     db.from("partner_complaint").select("id", { count: "exact", head: true }).eq("status", "open"),
     db.from("commission_payout").select("id", { count: "exact", head: true }).in("status", ["prepared", "approved"]),
     db.from("ascend_order_part_payment").select("order_id").limit(5000),
+    db.from("verification_request").select("id", { count: "exact", head: true }).eq("status", "submitted"),
   ]);
   const partIds = Array.from(new Set(((parts.data ?? []) as Array<{ order_id: string }>).map((p) => p.order_id)));
   const partPaid = partIds.length
@@ -98,7 +99,7 @@ async function deskCounts() {
     : 0;
   const finishing = toFinish.error ? [] : await withQuotes((toFinish.data ?? []) as Array<Record<string, unknown>>).catch(() => []);
   const inWork = finishing.filter((r) => r.order?.status === "paid" && r.order.deliveryStatus === "preparing").length;
-  return { codes: n(codes), toQuote: n(toQuote), toFinish: inWork, complaints: n(complaints), payouts: n(payouts), partPaid };
+  return { codes: n(codes), toQuote: n(toQuote), toFinish: inWork, complaints: n(complaints), payouts: n(payouts), partPaid, verify: n(verify) };
 }
 
 // "Tell me when" (0175): owners asking for a service that is coming. Not yet told.
@@ -156,7 +157,7 @@ export default async function Admin() {
     counts().catch(() => ({ appeals: 0, suspended: 0, listed: 0 })),
     messagingCounts().catch(() => ({ deletions: 0, flags: 0 })),
     riskCounts().catch(() => ({ riskAppeals: 0, reports: 0, signals: 0 })),
-    deskCounts().catch(() => ({ codes: 0, toQuote: 0, toFinish: 0, complaints: 0, payouts: 0, partPaid: 0 })),
+    deskCounts().catch(() => ({ codes: 0, toQuote: 0, toFinish: 0, complaints: 0, payouts: 0, partPaid: 0, verify: 0 })),
     askedToBeTold().catch(() => []),
   ]);
 
@@ -164,6 +165,7 @@ export default async function Admin() {
   // where it is decided.
   const needs = [
     { n: w.codes, one: "sign-in code to send on WhatsApp", many: "sign-in codes to send on WhatsApp", href: "/admin/codes" },
+    { n: w.verify, one: "business waiting to be verified", many: "businesses waiting to be verified", href: "/admin/verify" },
     { n: w.toQuote, one: "setup request to quote", many: "setup requests to quote", href: "/admin/setup" },
     { n: w.toFinish, one: "paid setup to finish and mark ready", many: "paid setups to finish and mark ready", href: "/admin/setup" },
     { n: w.partPaid, one: "order paid in part, the rest to come", many: "orders paid in part, the rest to come", href: "/admin/billing" },
