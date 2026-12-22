@@ -15,6 +15,12 @@ const nextConfig = {
       // Billing became two tabs (Commercial Simplification, section 5).
       // Old links, in WhatsApp messages and bookmarks, still land somewhere
       // that makes sense. Not permanent, so the routes can change again.
+      // Shop links from the older Ascend, already shared on WhatsApp:
+      // /shop/<name> is /s/<name> here (0230 keeps the names). The names left
+      // out are this app's own pages under /shop: a new page there must be
+      // added, or customers' links would swallow it.
+      { source: "/shop/:slug((?!(?:settings|setup|storefront)$)[a-z0-9][a-z0-9-]*)", destination: "/s/:slug", permanent: true },
+      { source: "/shop/:slug((?!(?:settings|setup|storefront)$)[a-z0-9][a-z0-9-]*)/checkout", destination: "/s/:slug", permanent: true },
       { source: "/billing/usage", destination: "/billing/payments", permanent: false },
       { source: "/billing/bundles", destination: "/explore", permanent: false },
       { source: "/billing/workflows", destination: "/automation", permanent: false },

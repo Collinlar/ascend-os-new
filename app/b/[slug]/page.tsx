@@ -1,9 +1,9 @@
 import { cache } from "react";
-import { loadAppearance } from "@/lib/shop/appearance";
+import { loadAppearance, movedShopSlug } from "@/lib/shop/appearance";
 import { businessStatus } from "@/lib/authority/business-status";
 import { loadBookingTerms, termsLines } from "@/lib/services/terms";
 import type { Metadata, Viewport } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase";
 import { effectiveAccess } from "@/lib/domains/entitlements";
 import BookingFlow, {
@@ -189,6 +189,12 @@ export default async function BookingPage({
   searchParams: { service?: string };
 }) {
   const data = await load(params.slug);
+  if (!data) {
+    // An address this business used before (0209), here or on the older
+    // Ascend, whose booking links had the same /b/ form (0230).
+    const moved = await movedShopSlug(supabaseServer(), params.slug).catch(() => null);
+    if (moved) redirect(`/b/${moved}`);
+  }
   if (!data || (searchParams.service && !data.services.some(s => s.id === searchParams.service))) notFound();
 
   return (

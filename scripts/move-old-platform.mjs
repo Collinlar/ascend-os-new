@@ -1,0 +1,246 @@
+// Moves businesses from the older AscendSME project into this one (round 1).
+//
+//   node scripts/move-old-platform.mjs                          dry run, all in use
+//   node scripts/move-old-platform.mjs --only="Sheabutter Boss" dry run, one
+//   node scripts/move-old-platform.mjs move --only="Sheabutter Boss" --plan=<code> --by="Collins"
+//   node scripts/move-old-platform.mjs undo --only="Sheabutter Boss" --reason="..." --by="Collins"
+//
+// A dry run writes nothing to either project. "move" writes one business, and
+// only while its plan still has the code the dry run showed. The old project
+// is only ever read. Needs migration 0230.
+//
+// Keys, both files kept out of git:
+//   .env.local                this project, as the app already uses it
+//   .env.old-platform.local   OLD_SUPABASE_URL and OLD_SUPABASE_SERVICE_ROLE_KEY
+//
+// The report has business names in it, so it goes to scratch/ (not in git).
+
+import fs from "node:fs";
+import path from "node:path";
+import { createHash } from "node:crypto";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { JOIN_ONLY, compareJoin, phoneOf, photosOf, planBusiness, planCode, squash } from "./old-platform/plan.mjs";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const BUCKET = "catalogue";
+const MAX_PHOTO = 2097152; // the bucket's own limit (0036)
+
+/** What the file really is, from its first bytes. */
+export function pictureType(b) {
+  if (b.length > 12 && b.toString("latin1", 0, 4) === "RIFF" && b.toString("latin1", 8, 12) === "WEBP") return ["webp", "image/webp"];
+  if (b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return ["jpg", "image/jpeg"];
+  if (b.length > 8 && b.toString("latin1", 1, 4) === "PNG") return ["png", "image/png"];
+  return null;
+}
+
+/** The old address split into bucket and path, or null when it is not ours. */
+export function oldFile(url, oldUrl) {
+  const m = new RegExp("^/storage/v1/object/(?:public|sign)/([^/]+)/(.+)$").exec(url.startsWith(oldUrl + "/") ? new URL(url).pathname : "");
+  return m ? { bucket: m[1], path: decodeURIComponent(m[2]) } : null;
+}
+
+export async function run({ command, args, old, here, log, saveReport }) {
+  const accept = String(args.accept ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  const only = args.only ? squash(args.only) : null;
+  if (command !== "check" && !only) throw new Error("Name one business: --only=\"Sheabutter Boss\"");
+  if (command !== "check" && !args.by) throw new Error("Say who approved it: --by=\"Collins\"");
+
+  const [businesses, users] = await Promise.all([old.all("businesses"), old.all("users")]);
+
+  if (command === "undo") {
+    const b = one(businesses.filter((x) => squash(x.business_name) === only));
+    const done = await here.rpc("undo_old_business_import", { old_business_id: b.id, reason: args.reason ?? "", requested_by: args.by });
+    await here.removePhotos(`moved/${b.id}`);
+    log(`${b.business_name.trim()} is taken out again. Import ${done.import_id}.`);
+    return { undone: done };
+  }
+
+  const using = new Set();
+  await Promise.all(["invoices", "receipts", "bookings", "shop_orders", "user_products"].map(async (t) => {
+    for (const r of await old.all(t, null, "id, business_id")) using.add(r.business_id);
+  }));
+  let chosen = businesses.filter((b) => (only ? squash(b.business_name) === only : using.has(b.id)));
+  if (only) chosen = [one(chosen)];
+
+  const [people, hereBiz, oldLinks, moved, tiers] = await Promise.all([
+    here.all("person", "id, phone_e164"), here.all("business", "id, name, shop_slug"), here.all("shop_slug_history", "old_slug", "old_slug"),
+    here.all("old_platform_import", "id, old_business_id, status").catch(() => null), old.all("subscription_tiers"),
+  ]);
+  if (moved === null && command === "move") throw new Error("Migration 0230 is not on this project yet. Run it first.");
+  const alreadyMoved = new Set((moved ?? []).filter((m) => m.status === "saved").map((m) => m.old_business_id));
+  const peopleHere = new Set(people.map((p) => p.phone_e164).filter(Boolean));
+  const names = new Set(hereBiz.map((b) => squash(b.name)));
+  const slugs = new Set([...hereBiz.map((b) => b.shop_slug), ...oldLinks.map((l) => l.old_slug)].filter(Boolean));
+  const phoneUses = new Map();
+  for (const u of users) { const p = phoneOf(u.phone); if (p) phoneUses.set(p, (phoneUses.get(p) ?? 0) + 1); }
+  const now = args.now ?? new Date().toISOString();
+
+  const results = [];
+  for (const b of chosen) {
+    const by = (t) => old.all(t, b.id);
+    const [shops, products, shopProducts, services, customers, profiles, settings, subs, pays, staff] = await Promise.all(
+      ["shops", "user_products", "shop_products", "booking_services", "customers", "crm_profiles", "invoice_settings", "subscriptions", "payment_transactions", "staff_members"].map(by));
+    const live = subs.filter((s) => s.status === "active" && s.current_period_end > now).sort((x, y) => (x.current_period_end < y.current_period_end ? 1 : -1))[0];
+    const user = users.find((u) => u.id === b.user_id);
+    const o = {
+      business: b, user, shop: shops[0] ?? null, products, shopProducts, services, customers, profiles, settings: settings[0] ?? null, staff: staff.length,
+      plan: live ? { tier: tiers.find((t) => t.id === live.tier_id)?.tier_code, ends: live.current_period_end, paid: pays.filter((p) => p.status === "success").length } : null,
+    };
+    const title = String(b.business_name).trim();
+
+    if (alreadyMoved.has(b.id)) { results.push({ title, state: "moved", notes: ["Already moved."] }); continue; }
+    if (JOIN_ONLY.includes(squash(title))) {
+      const match = hereBiz.filter((x) => squash(x.name) === squash(title));
+      if (match.length !== 1) { results.push({ title, state: "blocked", blocked: [`Expected one ${title} here, found ${match.length}.`], notes: [] }); continue; }
+      const [items, cust] = await Promise.all([here.all("catalogue_item", "id, name, sku", "id", match[0].id), here.all("customer", "id, phone_e164", "id", match[0].id)]);
+      results.push({ title, state: "join", join: compareJoin(o, { items, customers: cust }), notes: ["Already trading here. This script never writes to it."] });
+      continue;
+    }
+
+    // Photos are read in the dry run too, so a missing one shows up now.
+    const files = new Map();
+    const wanted = photosOf(o);
+    for (let i = 0; i < wanted.length; i += 6) {
+      await Promise.all(wanted.slice(i, i + 6).map(async (url) => {
+        const at = oldFile(url, old.url);
+        const bytes = at ? await old.file(at.bucket, at.path).catch(() => null) : null;
+        const type = bytes && bytes.length <= MAX_PHOTO ? pictureType(bytes) : null;
+        if (!type) return;
+        const to = `moved/${b.id}/${createHash("sha256").update(bytes).digest("hex").slice(0, 20)}.${type[0]}`;
+        files.set(url, { bytes, mime: type[1], to, url: here.photoUrl(to) });
+      }));
+    }
+    const plan = planBusiness(o, {
+      people: peopleHere, names, slugs, accept, sharedPhone: (phoneUses.get(phoneOf(user?.phone)) ?? 0) > 1, photo: (u) => files.get(u)?.url ?? null,
+    });
+    results.push({ title, state: plan.blocked.length ? "blocked" : "ready", code: planCode(plan.payload), files, ...plan });
+  }
+
+  if (command === "check") {
+    const page = report(results, now);
+    log(page);
+    saveReport?.(page);
+    return { results };
+  }
+
+  const r = results[0];
+  if (r.state !== "ready") throw new Error(`${r.title} cannot move: ${[...(r.blocked ?? []), ...(r.notes ?? [])].join(" ")}`);
+  if (args.plan !== r.code) throw new Error(`The plan for ${r.title} is ${r.code}, not ${args.plan ?? "given"}. Something changed since the dry run, or the code is wrong. Look at a new dry run first.`);
+  const upload = [...new Map([...r.files.values()].map((f) => [f.to, f])).values()];
+  for (let i = 0; i < upload.length; i += 6) await Promise.all(upload.slice(i, i + 6).map((f) => here.putPhoto(f.to, f.bytes, f.mime)));
+  const saved = await here.rpc("import_old_business", { ...r.payload, plan_code: r.code, requested_by: args.by });
+  log(`${r.title} is moved. Business ${saved.business_id}, link /s/${saved.shop_slug}. ${JSON.stringify(saved.counts)}`);
+  return { results, saved };
+}
+
+const one = (list) => {
+  if (list.length !== 1) throw new Error(`Expected one old business with that name, found ${list.length}.`);
+  return list[0];
+};
+
+function report(results, now) {
+  const lines = [`# Dry run, ${now.slice(0, 16).replace("T", " ")} UTC`, "", "Nothing was written to either project.", ""];
+  for (const state of ["ready", "blocked", "join", "moved"]) {
+    for (const r of results.filter((x) => x.state === state)) {
+      lines.push(`## ${r.title}: ${{ ready: "ready to move", blocked: "needs an answer first", join: "compare only", moved: "already moved" }[state]}`, "");
+      if (r.summary) {
+        const s = r.summary;
+        lines.push(`- ${s.products} products (${s.onShop} on the Shop), ${s.services} services, ${s.withPhoto} with a photo, ${s.stockUnits} units in stock`);
+        lines.push(`- ${s.customers} customers, from ${s.oldCustomerRows} old records`);
+        lines.push(`- Link: ${s.slug ? `/s/${s.slug}` : "made from the business name"}. Paid parts kept: ${s.access.join(", ") || "none"}`);
+      }
+      if (r.join) lines.push(`- Old products not found here: ${r.join.products.join(", ") || "none"}`, `- Old customers not here: ${r.join.customers} by phone, ${r.join.customersNoPhone} with no phone to check`);
+      for (const b of r.blocked ?? []) lines.push(`- **Stopped:** ${b}`);
+      for (const n of r.notes ?? []) lines.push(`- ${n}`);
+      if (state === "ready") lines.push(`- Plan code: \`${r.code}\``);
+      lines.push("");
+    }
+  }
+  return lines.join("\n");
+}
+
+// ---------------------------------------------------------------------------
+// The two projects.
+// ---------------------------------------------------------------------------
+function envFile(name) {
+  const file = path.join(ROOT, name);
+  if (!fs.existsSync(file)) throw new Error(`${name} is missing. It belongs in ${ROOT}`);
+  return Object.fromEntries(fs.readFileSync(file, "utf8").split(/\r?\n/).filter((l) => l.includes("=") && !l.trim().startsWith("#"))
+    .map((l) => [l.slice(0, l.indexOf("=")).trim(), l.slice(l.indexOf("=") + 1).trim().replace(/^["']|["']$/g, "")]));
+}
+
+async function connect() {
+  const { createClient } = await import("@supabase/supabase-js");
+  const a = envFile(".env.local"), z = envFile(".env.old-platform.local");
+  const hereUrl = (a.NEXT_PUBLIC_SUPABASE_URL ?? a.SUPABASE_URL ?? "").replace(/\/+$/, "");
+  const hereKey = a.SUPABASE_SERVICE_ROLE_KEY ?? a.SUPABASE_SECRET_KEY ?? a.NEXT_SERVICE_ROLE_KEY;
+  const oldUrl = (z.OLD_SUPABASE_URL ?? "").replace(/\/+$/, "");
+  if (!hereUrl || !hereKey) throw new Error(".env.local has no Supabase address or service key.");
+  if (!oldUrl || !z.OLD_SUPABASE_SERVICE_ROLE_KEY) throw new Error(".env.old-platform.local needs OLD_SUPABASE_URL and OLD_SUPABASE_SERVICE_ROLE_KEY.");
+  if (hereUrl === oldUrl) throw new Error("Both files point at the same project. The old one goes in .env.old-platform.local.");
+  const make = (u, k) => createClient(u, k, { auth: { persistSession: false } });
+  const o = make(oldUrl, z.OLD_SUPABASE_SERVICE_ROLE_KEY), h = make(hereUrl, hereKey);
+
+  // Supabase returns at most 1,000 rows at a time, so every read is paged.
+  const pages = async (query, what) => {
+    const out = [];
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await query().range(from, from + 999);
+      if (error) throw new Error(`Could not read ${what}: ${error.message}`);
+      out.push(...data);
+      if (data.length < 1000) return out;
+    }
+  };
+  return {
+    old: {
+      url: oldUrl,
+      all: (t, business, columns = "*") => pages(() => { const q = o.from(t).select(columns).order("id"); return business ? q.eq("business_id", business) : q; }, `old ${t}`),
+      file: async (bucket, at) => {
+        const { data, error } = await o.storage.from(bucket).download(at);
+        if (error) throw error;
+        return Buffer.from(await data.arrayBuffer());
+      },
+    },
+    here: {
+      all: (t, columns, order = "id", business) => pages(() => { const q = h.from(t).select(columns).order(order); return business ? q.eq("business_id", business) : q; }, t),
+      rpc: async (fn, p) => {
+        const { data, error } = await h.rpc(fn, { p });
+        if (error) throw new Error(error.message);
+        return data;
+      },
+      photoUrl: (at) => h.storage.from(BUCKET).getPublicUrl(at).data.publicUrl,
+      putPhoto: async (at, bytes, contentType) => {
+        // Named by its contents, so the same photo sent twice is the same file.
+        const { error } = await h.storage.from(BUCKET).upload(at, bytes, { contentType, cacheControl: "31536000", upsert: true });
+        if (error) throw new Error(`Could not save a photo: ${error.message}. Nothing was moved.`);
+      },
+      removePhotos: async (folder) => {
+        for (;;) {
+          const { data, error } = await h.storage.from(BUCKET).list(folder, { limit: 100 });
+          if (error) throw new Error(`The business is out, but its photos could not be listed: ${error.message}`);
+          if (!data.length) return;
+          const gone = await h.storage.from(BUCKET).remove(data.map((f) => `${folder}/${f.name}`));
+          if (gone.error) throw new Error(`The business is out, but its photos could not be removed: ${gone.error.message}`);
+        }
+      },
+    },
+  };
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const rest = process.argv.slice(2);
+  const command = rest[0] && !rest[0].startsWith("--") ? rest.shift() : "check";
+  const args = Object.fromEntries(rest.map((a) => { const s = a.replace(/^--/, ""); const i = s.indexOf("="); return i < 0 ? [s, true] : [s.slice(0, i), s.slice(i + 1)]; }));
+  try {
+    if (!["check", "move", "undo"].includes(command)) throw new Error(`Unknown command: ${command}. Use check, move or undo.`);
+    const saveReport = (page) => {
+      const dir = path.join(ROOT, "scratch", "old-platform");
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, "dry-run.md"), page);
+    };
+    await run({ command, args, ...(await connect()), log: console.log, saveReport });
+  } catch (e) {
+    console.error(e.message);
+    process.exitCode = 1;
+  }
+}

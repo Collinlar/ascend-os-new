@@ -1,0 +1,68 @@
+# Moving a business: the steps
+
+Round 1 only: owner, business, products, services, opening stock, customers, photos,
+Shop link, document details and paid access. Round 2 (old invoices, receipts, orders,
+bookings, expenses) is not built.
+
+## Once
+
+1. Run `supabase/migrations/0230_old_platform_import.sql` in this project's SQL Editor.
+2. Beside `.env.local` in the main project folder, make a file named
+   `.env.old-platform.local` with two lines from the **old** project (Settings, API keys):
+
+   ```
+   OLD_SUPABASE_URL=
+   OLD_SUPABASE_SERVICE_ROLE_KEY=
+   ```
+
+   Git ignores this file. Delete it when the move is finished.
+
+## Each business
+
+1. `node scripts/move-old-platform.mjs` shows a dry run for every business in use, and
+   saves it to `scratch/old-platform/dry-run.md`. It writes nothing to either project.
+2. Confirm the owner's phone number with them.
+3. `node scripts/move-old-platform.mjs move --only="Sheabutter Boss" --plan=<code> --by="Collins"`
+   using the plan code from the dry run. If anything changed since, it refuses.
+4. Check the Shop link, a few products and the customer count. Then the owner signs in.
+
+To take it out again:
+`node scripts/move-old-platform.mjs undo --only="Sheabutter Boss" --reason="..." --by="Collins"`.
+This works only until the owner signs in or anything is changed or added. After that it
+refuses, so nobody's work is lost.
+
+## When a business is stopped
+
+The dry run says why, and which answer lets it through:
+
+| Answer | Meaning |
+|---|---|
+| `--accept=shared-phone` | Another old user has this number, and this owner is the right person. |
+| `--accept=person-here` | The number belongs to someone here, and they own this business too. |
+| `--accept=name-here` | A business here has the same name, and it is a different one. |
+| `--accept=new-link` | The old link is taken here, and a new one is fine. |
+| `--accept=gift` | Keep the old plan although no payment is recorded. |
+
+Several go together with commas. Use the same answers for the dry run and the move: they
+are part of the plan code.
+
+## Paid access, for Collins to confirm
+
+| Old plan | Kept here until its end date |
+|---|---|
+| lite | Documents Plus |
+| plus | Documents Plus, Advanced Inventory, Customer Return |
+| elite | The same as plus, and Complete Business Intelligence, Business Pulse, Automation |
+
+Set in `scripts/old-platform/plan.mjs` (`PLAN_ACCESS`).
+
+## CLAS mart
+
+The script only compares it, and cannot write to it. Its old Shop link was `clas-mart` and
+its link here is `clasmart`, so old shared links will not find it until the old name is
+added to its record. That, and any products Collins picks, is a separate small step.
+
+## Old links
+
+`/shop/<name>` and `/b/<name>` from the older Ascend open the right page here once this
+version is deployed and ascendsme.africa points to it.
