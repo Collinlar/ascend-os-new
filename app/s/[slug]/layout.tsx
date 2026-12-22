@@ -1,4 +1,6 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { supabaseServer } from "@/lib/supabase";
+import { otherPublicPage } from "@/lib/shop/other-page";
 import { openShop } from "@/lib/shop/openShop";
 import { sendOnIfMoved } from "@/lib/shop/appearance";
 
@@ -12,6 +14,9 @@ export default async function ShopLayout({ children, params }: { children: React
     // of an old link shows the Shop. A layout cannot see the rest of the
     // path or the query, so it lands on the Shop's front page.
     await sendOnIfMoved(params.slug, "");
+    // No Shop, but it takes bookings: open that instead.
+    const bookings = await otherPublicPage(supabaseServer(), params.slug, "shop");
+    if (bookings) redirect(bookings);
     notFound();
   }
   return children;

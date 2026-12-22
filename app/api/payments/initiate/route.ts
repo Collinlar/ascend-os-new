@@ -11,6 +11,7 @@ import { supabaseServer } from "@/lib/supabase";
 import { hashAccessToken } from "@/lib/messaging/send";
 import { newPaymentReference, paymentProvider } from "@/lib/payments/provider";
 import { withAuthority } from "@/lib/authority/with-authority";
+import { appUrl } from "@/lib/app-url";
 
 interface Body {
   purpose?: "document" | "balance_topup" | "service_booking";
@@ -30,7 +31,7 @@ async function handlePOST(request: NextRequest) {
   }
 
   const db = supabaseServer();
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "";
+  const siteUrl = appUrl();
   const reference = newPaymentReference();
 
   let businessId: string;
@@ -89,7 +90,7 @@ async function handlePOST(request: NextRequest) {
     customerId = doc.customer_id;
     sourceType = "document";
     sourceId = doc.id;
-    callbackUrl = `${appUrl}/d/${body.documentToken}`;
+    callbackUrl = `${siteUrl}/d/${body.documentToken}`;
   } else if (body.purpose === "service_booking") {
     if (!body.bookingId) {
       return NextResponse.json({ error: "This payment link is not valid." }, { status: 422 });
@@ -122,7 +123,7 @@ async function handlePOST(request: NextRequest) {
     customerId = booking.customer_id;
     sourceType = "service_booking";
     sourceId = booking.id;
-    callbackUrl = `${appUrl}/booked/${booking.id}`;
+    callbackUrl = `${siteUrl}/booked/${booking.id}`;
   } else if (body.purpose === "balance_topup") {
     const personId = await currentPersonId();
     if (!personId) {
@@ -151,7 +152,7 @@ async function handlePOST(request: NextRequest) {
     businessId = body.businessId;
     amount = Number(body.amount);
     sourceType = "balance_topup";
-    callbackUrl = `${appUrl}/dashboard`;
+    callbackUrl = `${siteUrl}/dashboard`;
   } else {
     return NextResponse.json({ error: "That is not a payment we handle." }, { status: 422 });
   }

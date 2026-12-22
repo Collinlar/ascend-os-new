@@ -320,7 +320,7 @@ export default async function Home() {
         </section>
 
         {/* 07 Questions. */}
-        <section className={`${wrap} pb-[110px] pt-20 md:pt-[120px]`}>
+        <section id="faq" className={`${wrap} scroll-mt-4 pb-[110px] pt-20 md:pt-[120px]`}>
           <div className="grid gap-8 md:grid-cols-[minmax(0,0.7fr)_minmax(0,1.3fr)] md:gap-14">
             <h2 className={h2}>FAQs</h2>
             <Faq items={FAQ} />

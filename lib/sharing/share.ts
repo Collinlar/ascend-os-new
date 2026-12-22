@@ -4,6 +4,7 @@
 
 import "server-only";
 import { createHash, randomBytes } from "crypto";
+import { appUrl } from "@/lib/app-url";
 
 export function newShareToken(): string {
   return randomBytes(24).toString("base64url");
@@ -14,6 +15,6 @@ export function hashShareToken(token: string): string {
 }
 
 export function shareUrl(token: string): string {
-  const base = process.env.NEXT_PUBLIC_APP_URL ?? "";
+  const base = appUrl();
   return `${base}/partner/${token}`;
 }

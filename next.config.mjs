@@ -1,3 +1,5 @@
+import { oldLinks } from "./lib/old-links.mjs";
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
@@ -21,10 +23,21 @@ const nextConfig = {
       // added, or customers' links would swallow it.
       { source: "/shop/:slug((?!(?:settings|setup|storefront)$)[a-z0-9][a-z0-9-]*)", destination: "/s/:slug", permanent: true },
       { source: "/shop/:slug((?!(?:settings|setup|storefront)$)[a-z0-9][a-z0-9-]*)/checkout", destination: "/s/:slug", permanent: true },
+      // Everything else the older Ascend had on ascendsme.africa.
+      ...oldLinks,
       { source: "/billing/usage", destination: "/billing/payments", permanent: false },
       { source: "/billing/bundles", destination: "/explore", permanent: false },
       { source: "/billing/workflows", destination: "/automation", permanent: false },
     ];
+  },
+  // Links sent to one person: a document, an order, a booking, a report
+  // shared with a partner. If one is ever posted in public, search engines
+  // must still not list it.
+  async headers() {
+    return ["/d/:path*", "/o/:path*", "/bk/:path*", "/booked/:path*", "/partner/:path*", "/pay/:path*"].map((source) => ({
+      source,
+      headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
+    }));
   },
   // A field partner's link (round 7, F2): /start?agent=AG-XXXXX remembers
   // who brought the merchant, then opens sign-up. The work is a route

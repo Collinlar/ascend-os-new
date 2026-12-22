@@ -6,6 +6,7 @@ import { createHash, randomBytes } from "crypto";
 import { supabaseServer } from "@/lib/supabase";
 import type { UUID } from "@/lib/domains/types";
 import { deliver, providerFor } from "./providers";
+import { appUrl } from "@/lib/app-url";
 
 export type TemplateKey =
   | "document.issued"
@@ -87,7 +88,7 @@ export async function createDocumentLink(
 }
 
 export function documentUrl(token: string): string {
-  const base = process.env.NEXT_PUBLIC_APP_URL ?? "";
+  const base = appUrl();
   return `${base}/d/${token}`;
 }
 

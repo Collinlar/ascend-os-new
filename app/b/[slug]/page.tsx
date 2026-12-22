@@ -1,5 +1,6 @@
 import { cache } from "react";
 import { loadAppearance, movedShopSlug } from "@/lib/shop/appearance";
+import { otherPublicPage, slugForOldBusiness } from "@/lib/shop/other-page";
 import { businessStatus } from "@/lib/authority/business-status";
 import { loadBookingTerms, termsLines } from "@/lib/services/terms";
 import type { Metadata, Viewport } from "next";
@@ -192,8 +193,12 @@ export default async function BookingPage({
   if (!data) {
     // An address this business used before (0209), here or on the older
     // Ascend, whose booking links had the same /b/ form (0230).
-    const moved = await movedShopSlug(supabaseServer(), params.slug).catch(() => null);
+    const db = supabaseServer();
+    const moved = (await movedShopSlug(db, params.slug).catch(() => null)) ?? (await slugForOldBusiness(db, params.slug).catch(() => null));
     if (moved) redirect(`/b/${moved}`);
+    // Takes no bookings, but has a Shop: open that instead.
+    const shop = await otherPublicPage(db, params.slug, "bookings");
+    if (shop) redirect(shop);
   }
   if (!data || (searchParams.service && !data.services.some(s => s.id === searchParams.service))) notFound();
 
