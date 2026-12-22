@@ -1,6 +1,9 @@
 # Moving a business: the steps
 
-Moved so far, all 22 December 2026: Sheabutter Boss, BVM Digital, Bold Vision MultiTech.
+All 14 businesses moved on 22 December 2026: Sheabutter Boss, BVM Digital, Bold Vision MultiTech,
+Seasons Benefits, Tourify, Ankara Global Logistics, Add brand, Flex Digital, BioSPACE,
+ELMODONK LUX WASH, Maa U's Kitchen, Things Enterprise, yagi pepper inc and PnU Animal Farms.
+Left: CLAS mart (compare, then add by hand) and round 2.
 
 Moving one owner's first business changes the plan code of their next one, because the owner
 is then already here. Run a new dry run for the second after the first has moved.
