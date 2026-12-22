@@ -23,7 +23,7 @@ const CREATABLE: DocumentType[] = [
 ];
 
 /** What a new document can be started from (round 2, R1). */
-type SourceKind = "sale" | "shop_order" | "service_booking" | "invoice" | "copy";
+type SourceKind = "sale" | "shop_order" | "service_booking" | "invoice" | "copy" | "old_record";
 const SOURCE_TABLE: Record<"sale" | "shop_order" | "service_booking", string> = {
   sale: "sale",
   shop_order: "shop_order",
@@ -211,6 +211,7 @@ async function handlePOST(request: NextRequest) {
   // because the service-role client trusts whatever it is handed.
   let source: { type: "sale" | "shop_order" | "service_booking"; id: string } | null = null;
   let convertedFrom: string | null = null;
+  let oldRecord: string | null = null;
   const sourceType = body.source?.type;
   const sourceId = typeof body.source?.id === "string" ? body.source.id : "";
   if (sourceType && sourceId) {
@@ -227,6 +228,28 @@ async function handlePOST(request: NextRequest) {
       // Quotations and purchase orders are not part of a sale; only the
       // documents that settle or describe one join it.
       if (type !== "quotation" && type !== "purchase_order") source = { type: sourceType, id: sourceId };
+    } else if (sourceType === "old_record") {
+      // An unpaid invoice from the older Ascend that is still owed (0233).
+      // The new invoice is an ordinary one; the old record points to it.
+      const { data: row } = await db
+        .from("old_record")
+        .select("id, kind, state, answer, document_id")
+        .eq("business_id", body.businessId)
+        .eq("id", sourceId)
+        .maybeSingle();
+      if (!row || row.kind !== "invoice" || row.state !== "pending" || type !== "invoice") {
+        return NextResponse.json({ error: "We could not find that older invoice. Open it again from Older records." }, { status: 422 });
+      }
+      if (row.answer) {
+        return NextResponse.json(
+          {
+            error: row.document_id ? "This older invoice already has a new one. Open it rather than make a second." : "This older invoice is marked not owed. Change that answer first.",
+            ...(row.document_id ? { existingId: row.document_id } : {}),
+          },
+          { status: 409 }
+        );
+      }
+      oldRecord = row.id;
     } else if (sourceType === "invoice" || sourceType === "copy") {
       const { data: row } = await db
         .from("document")
@@ -396,6 +419,18 @@ async function handlePOST(request: NextRequest) {
       note: body.note ?? null,
       createdBy: membership.id,
     });
+
+    // Joined before it is sent, so two people answering at once cannot send
+    // the customer the same bill twice. The one that lost is cancelled.
+    if (oldRecord) {
+      const { error: answerError } = await db.rpc("answer_old_invoice", {
+        p: { business_id: body.businessId, actor_membership_id: membership.id, record_id: oldRecord, answer: "owed", document_id: documentId },
+      });
+      if (answerError) {
+        await db.from("document").update({ status: "cancelled" }).eq("id", documentId).eq("business_id", body.businessId).is("number", null);
+        return NextResponse.json({ error: "Somebody answered this older invoice just now. Open it again to see what they chose." }, { status: 409 });
+      }
+    }
 
     // A quotation made from a quote-first request answers it (round 4,
     // S3): the booking is marked quoted and the customer sees it on their

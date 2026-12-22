@@ -9,8 +9,24 @@ Moving one owner's first business changes the plan code of their next one, becau
 is then already here. Run a new dry run for the second after the first has moved.
 
 Round 1 only: owner, business, products, services, opening stock, customers, photos,
-Shop link, document details and paid access. Round 2 (old invoices, receipts, orders,
-bookings, expenses) is not built.
+Shop link, document details and paid access. Round 2 is next.
+
+## Round 2: old invoices, receipts, orders, bookings and expenses
+
+Built 22 December 2026. They arrive as a read-only history (0233), not as documents or
+payments, so nothing counts as income or as score evidence. See `ROUND_2_PLAN.md`.
+
+1. Run `supabase/migrations/0233_old_records.sql` in the SQL Editor.
+2. `node scripts/move-old-platform.mjs history-check` shows every business and saves
+   `scratch/old-platform/history-dry-run.md`. It writes nothing.
+3. `node scripts/move-old-platform.mjs history --only="Tourify" --plan=<code> --by="Collins"`.
+   Start with a small one, check it, then the rest.
+4. The screens (Documents, Older records) come with the next deploy of this branch.
+
+Running step 3 again later adds what is new in the old app and refreshes what nobody has
+answered. To take a business's history out:
+`node scripts/move-old-platform.mjs history-undo --only="Tourify" --reason="..." --by="Collins"`.
+It refuses once anyone has answered an unpaid invoice.
 
 ## Once
 

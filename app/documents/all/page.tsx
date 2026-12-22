@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { EmptyState, secondaryAction } from "@/components/shell/Page";
+import { Icon } from "@/components/shell/icons";
 import { checkPageAccess } from "@/lib/authority/page";
 import { DocumentsFrame } from "@/components/documents/DocumentsFrame";
 import DocumentRows from "@/components/documents/DocumentRows";
 import { documentsAccess } from "@/lib/documents/access";
+import { countOlder } from "@/lib/documents/older";
 import { REGISTER_VIEWS, loadDocumentRegister, type RegisterData, type RegisterView } from "@/lib/documents/workspace";
 
 export const dynamic = "force-dynamic";
@@ -37,7 +39,10 @@ export default async function AllDocuments({ searchParams }: { searchParams: { v
       </DocumentsFrame>
     );
   }
-  const data: RegisterData | null = await loadDocumentRegister(access.workspace.businessId, { view, q, page }).catch(() => null);
+  const [data, older]: [RegisterData | null, { total: number; unanswered: number }] = await Promise.all([
+    loadDocumentRegister(access.workspace.businessId, { view, q, page }).catch(() => null),
+    countOlder(access.workspace.businessId).catch(() => ({ total: 0, unanswered: 0 })),
+  ]);
   const here = href(view, q, page);
 
   return (
@@ -118,6 +123,27 @@ export default async function AllDocuments({ searchParams }: { searchParams: { v
                 <span />
               )}
             </nav>
+          )}
+          {older.total > 0 && (
+                  <Link
+                    href={q ? `/documents/older?q=${encodeURIComponent(q)}` : "/documents/older"}
+                    className="tap flex min-h-[52px] items-center gap-3 rounded-panel border border-neutral-200 bg-white px-4 hover:border-teal-brand"
+                  >
+                    <span aria-hidden className="flex h-8 w-8 flex-none items-center justify-center rounded-[9px] bg-neutral-100 text-neutral-600">
+                      <Icon name="file" size={16} />
+                    </span>
+                    <span className="flex min-w-0 flex-1 flex-col py-2">
+                      <span className="text-[14px] font-semibold text-ink">
+                        {q ? `Look for “${q}” in your older records` : `${older.total.toLocaleString("en-GB")} from the older Ascend`}
+                      </span>
+                      <span className="text-xs text-neutral-600">
+                        {older.unanswered > 0
+                          ? `${older.unanswered} unpaid ${older.unanswered === 1 ? "invoice needs" : "invoices need"} your answer. The rest are kept to look up and print.`
+                          : "Your earlier invoices, receipts and orders, kept to look up and print."}
+                      </span>
+                    </span>
+                    <Icon name="chev" size={16} />
+                  </Link>
           )}
         </div>
       )}

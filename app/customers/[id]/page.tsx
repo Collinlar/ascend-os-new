@@ -17,6 +17,8 @@ import { loadCustomerProfile, type HistoryKind } from "@/lib/customers/profile";
 import { customersContext } from "@/lib/customers/context";
 import { loadFollowups, loadTeam } from "@/lib/customers/followups";
 import { loadSuggestions } from "@/lib/customers/suggestions";
+import OlderRows from "@/components/documents/OlderRows";
+import { olderForCustomer, type OlderRow } from "@/lib/documents/older";
 
 export const dynamic = "force-dynamic";
 
@@ -69,13 +71,14 @@ export default async function CustomerProfilePage({ params, searchParams }: { pa
   }
   if (!/^[0-9a-f-]{36}$/i.test(params.id)) notFound();
   const tab: Tab = searchParams.tab === "activity" ? "activity" : searchParams.tab === "notes" || searchParams.follow === "1" ? "notes" : "overview";
-  const [c, followups, team, suggested] = await Promise.all([
+  const [c, followups, team, suggested, older] = await Promise.all([
     loadCustomerProfile(ctx.businessId, params.id).catch(() => null),
     loadFollowups(ctx.businessId, { customerId: params.id }).catch(() => ({ available: false, items: [] })),
     ctx.runsThePlace ? loadTeam(ctx.businessId).catch(() => []) : Promise.resolve([]),
     ctx.runsThePlace && (searchParams.tab === "notes" || searchParams.follow === "1")
       ? loadSuggestions(ctx.businessId, { customerId: params.id }).catch(() => [])
       : Promise.resolve([]),
+    ctx.canSeeDocuments && tab !== "notes" ? olderForCustomer(ctx.businessId, params.id).catch(() => []) : Promise.resolve([]),
   ]);
   if (!c) notFound();
 
@@ -179,6 +182,7 @@ export default async function CustomerProfilePage({ params, searchParams }: { pa
               )}
 
               <History entries={c.history} limit={5} allHref={tabHref("activity")} title="Recent activity" />
+              <Older rows={older} limit={5} customerId={c.id} />
             </div>
 
             <div className="flex flex-col gap-4">
@@ -201,7 +205,12 @@ export default async function CustomerProfilePage({ params, searchParams }: { pa
           </div>
         )}
 
-        {tab === "activity" && <History entries={c.history} />}
+        {tab === "activity" && (
+          <>
+            <History entries={c.history} />
+            <Older rows={older} customerId={c.id} />
+          </>
+        )}
 
         {tab === "notes" && (
           <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
@@ -233,6 +242,26 @@ export default async function CustomerProfilePage({ params, searchParams }: { pa
         )}
       </div>
     </ModulePage>
+  );
+}
+
+/** What they did on the older Ascend. Apart from the figures above, which it is not in. */
+function Older({ rows, limit, customerId }: { rows: OlderRow[]; limit?: number; customerId: string }) {
+  if (rows.length === 0) return null;
+  const shown = limit ? rows.slice(0, limit) : rows;
+  return (
+    <section aria-labelledby="older" className="flex flex-col gap-2">
+      <h2 id="older" className="font-heading text-base font-bold text-ink-heading">
+        From the older Ascend
+      </h2>
+      <p className="text-[13px] text-neutral-600">Not counted in the spend or the balance on this page.</p>
+      <OlderRows rows={shown} back={`/customers/${customerId}${limit ? "" : "?tab=activity"}`} showParty={false} />
+      {shown.length < rows.length && (
+        <Link href={`/customers/${customerId}?tab=activity`} className="tap flex min-h-[44px] items-center self-start text-[13px] font-bold text-teal-800">
+          See all {rows.length} older records
+        </Link>
+      )}
+    </section>
   );
 }
 

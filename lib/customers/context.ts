@@ -18,6 +18,8 @@ export interface CustomersContext {
   runsThePlace: boolean;
   /** customers.manage (0088): add customers, record preferences. */
   canManage: boolean;
+  /** documents.view: sees records from the older Ascend on a customer (0233). */
+  canSeeDocuments: boolean;
   capabilities: Set<string>;
   /** The place chosen in the top bar, or null for every place. The list is
    *  business-wide either way; the page says so (4.2). */
@@ -51,6 +53,7 @@ export async function customersContext(): Promise<CustomersContext | null> {
     roleKey,
     runsThePlace: roleKey === "owner" || roleKey === "manager",
     canManage: permissions.has("customers.manage"),
+    canSeeDocuments: (permissions.has("documents.view") || permissions.has("*")) && workspace.capabilities.has("documents.issue"),
     capabilities: workspace.capabilities,
     placeName: workspace.placeFilter ? workspace.locationName : null,
     allPlaces: workspace.allPlaces,

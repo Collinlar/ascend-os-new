@@ -42,6 +42,10 @@ export interface StartOption {
   customerId: string | null;
   customerName: string | null;
   lines: StartLine[];
+  /** Older records only: who it was for, when they are not on the customer list. */
+  contact?: { name: string; phone: string; email: string };
+  /** Older records only: names the old invoice on the new one. */
+  note?: string;
   /** Documents only: the kind it is, for the copy list. */
   docType?: string;
   /** Documents already issued from this sale, order or booking, so a second is not made by mistake. */
@@ -66,6 +70,8 @@ export interface NewDocumentData {
     invoice: StartOption[];
     /** Any past document, to copy. */
     copy: StartOption[];
+    /** One unpaid invoice from the older Ascend, when the page was opened from it. */
+    old_record: StartOption[];
   };
 }
 
@@ -290,6 +296,6 @@ export async function loadNewDocument(businessId: string): Promise<NewDocumentDa
     })),
     catalogue,
     often,
-    starts: { sale, shop_order, service_booking, invoice, copy },
+    starts: { sale, shop_order, service_booking, invoice, copy, old_record: [] },
   };
 }

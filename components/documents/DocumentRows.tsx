@@ -19,6 +19,7 @@ function shortDay(iso: string): string {
 }
 
 export function docState(doc: ListDoc): { text: string; tone: Tone } {
+  if (!doc.number && doc.status === "cancelled") return { text: "Cancelled", tone: "mute" };
   if (!doc.number) return { text: doc.status === "pending_approval" ? "Waiting for approval" : "Draft", tone: doc.status === "pending_approval" ? "warn" : "mute" };
   switch (doc.status) {
     case "paid":

@@ -51,7 +51,7 @@ interface Kind {
 
 const KINDS: Record<NewType, Kind> = {
   quotation: { label: "Quotation", title: "QUOTATION", party: "Prepared for", d1: "Date", d2: "Valid until", prices: true, starts: ["service_booking", "shop_order", "sale", "copy"], cta: "Send quotation", sends: true, noteHint: "Prices held until the date above. Accept and we will confirm." },
-  invoice: { label: "Invoice", title: "INVOICE", party: "Bill to", d1: "Issued", d2: "Due", prices: true, starts: ["sale", "service_booking", "shop_order", "copy"], cta: "Send invoice", sends: true, noteHint: "Payment due by the date above. Thank you for your business." },
+  invoice: { label: "Invoice", title: "INVOICE", party: "Bill to", d1: "Issued", d2: "Due", prices: true, starts: ["old_record", "sale", "service_booking", "shop_order", "copy"], cta: "Send invoice", sends: true, noteHint: "Payment due by the date above. Thank you for your business." },
   proforma: { label: "Proforma", title: "PROFORMA INVOICE", party: "Prepared for", d1: "Date", d2: "Valid until", prices: true, starts: ["service_booking", "shop_order", "sale", "copy"], cta: "Send proforma", sends: true, noteHint: "This is not a tax invoice. An invoice follows once the order is confirmed." },
   receipt: { label: "Receipt", title: "RECEIPT", party: "Received from", d1: "Paid on", d2: null, prices: true, starts: ["sale", "service_booking", "shop_order", "copy"], cta: "Send receipt", sends: true, noteHint: "Thank you. Keep this receipt for returns." },
   purchase_order: { label: "Purchase order", title: "PURCHASE ORDER", party: "Supplier", d1: "Ordered", d2: "Deliver by", prices: true, sign: ["Authorised by", "Received by supplier"], starts: ["copy"], cta: "Make the purchase order", sends: false, noteHint: "Deliver to our shop. Quote this order number on your invoice." },
@@ -65,6 +65,7 @@ const START_LABEL: Record<StartKind, string> = {
   shop_order: "A Shop order",
   invoice: "An invoice",
   copy: "Copy a past document",
+  old_record: "An older invoice",
 };
 const START_ICON: Record<StartKind, Parameters<typeof Icon>[0]["name"]> = {
   sale: "sell",
@@ -72,6 +73,7 @@ const START_ICON: Record<StartKind, Parameters<typeof Icon>[0]["name"]> = {
   shop_order: "store",
   invoice: "file",
   copy: "clipboard",
+  old_record: "file",
 };
 
 interface Line {
@@ -128,7 +130,9 @@ export default function NewDocument({
       })),
       party: known
         ? { mode: "picked", id: known.id, name: known.name, phone: known.phone, email: known.email, sub: known.sub }
-        : null,
+        : option.contact
+          ? { mode: "new", ...option.contact }
+          : null,
     };
   }
 
@@ -154,7 +158,7 @@ export default function NewDocument({
   const [itemQuery, setItemQuery] = useState("");
   const [due, setDue] = useState(plusDays(14));
   const [deliverBy, setDeliverBy] = useState(plusDays(7));
-  const [note, setNote] = useState("");
+  const [note, setNote] = useState(initial?.option.note ?? "");
   const [sendBy, setSendBy] = useState<{ whatsapp: boolean; email: boolean } | null>(null);
   const [busy, setBusy] = useState<"send" | "draft" | null>(null);
   const [error, setError] = useState<string | null>(null);

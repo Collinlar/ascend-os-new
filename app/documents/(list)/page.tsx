@@ -8,6 +8,7 @@ import { DocumentsFrame } from "@/components/documents/DocumentsFrame";
 import DocumentRows from "@/components/documents/DocumentRows";
 import NeedsAttention from "@/components/documents/NeedsAttention";
 import { documentsAccess } from "@/lib/documents/access";
+import { countOlder } from "@/lib/documents/older";
 import { loadDocumentsOverview, type OverviewData } from "@/lib/documents/workspace";
 
 export const dynamic = "force-dynamic";
@@ -38,7 +39,10 @@ export default async function DocumentsOverview() {
       </DocumentsFrame>
     );
   }
-  const data: OverviewData | null = await loadDocumentsOverview(access.workspace.businessId).catch(() => null);
+  const [data, older]: [OverviewData | null, { total: number; unanswered: number }] = await Promise.all([
+    loadDocumentsOverview(access.workspace.businessId).catch(() => null),
+    countOlder(access.workspace.businessId).catch(() => ({ total: 0, unanswered: 0 })),
+  ]);
   const f = data?.figures;
   const several = access.workspace.places.length > 1;
 
@@ -143,6 +147,27 @@ export default async function DocumentsOverview() {
                       </span>
                       <span className="text-xs text-neutral-600">
                         {data.receipts.last30.toLocaleString("en-GB")} in the last 30 days, most made by the till. Search them by number or customer.
+                      </span>
+                    </span>
+                    <Icon name="chev" size={16} />
+                  </Link>
+                )}
+                {older.total > 0 && (
+                  <Link
+                    href="/documents/older"
+                    className="tap flex min-h-[52px] items-center gap-3 rounded-panel border border-neutral-200 bg-white px-4 hover:border-teal-brand"
+                  >
+                    <span aria-hidden className="flex h-8 w-8 flex-none items-center justify-center rounded-[9px] bg-neutral-100 text-neutral-600">
+                      <Icon name="file" size={16} />
+                    </span>
+                    <span className="flex min-w-0 flex-1 flex-col py-2">
+                      <span className="text-[14px] font-semibold text-ink">
+                        {older.total.toLocaleString("en-GB")} from the older Ascend
+                      </span>
+                      <span className="text-xs text-neutral-600">
+                        {older.unanswered > 0
+                          ? `${older.unanswered} unpaid ${older.unanswered === 1 ? "invoice needs" : "invoices need"} your answer. The rest are kept to look up and print.`
+                          : "Your earlier invoices, receipts and orders, kept to look up and print."}
                       </span>
                     </span>
                     <Icon name="chev" size={16} />

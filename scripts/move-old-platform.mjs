@@ -12,6 +12,11 @@
 // only while its plan still has the code the dry run showed. The old project
 // is only ever read. Needs migration 0230.
 //
+// Round 2, old records as a read-only history (0233):
+//   node scripts/move-old-platform.mjs history-check [--only="Tourify"]
+//   node scripts/move-old-platform.mjs history --only="Tourify" --plan=<code> --by="Collins"
+//   node scripts/move-old-platform.mjs history-undo --only="Tourify" --reason="..." --by="Collins"
+//
 // --phone=0XXXXXXXXX gives the owner a different number from the old one.
 // --keys=<folder> reads the two key files from another folder.
 //
@@ -29,6 +34,7 @@ import { createHash } from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { CLOSED, JOIN_ONLY, planAddition, phoneOf, photosOf, planBusiness, planCode, squash } from "./old-platform/plan.mjs";
 import { shrinkPhoto } from "./old-platform/shrink.mjs";
+import { runHistory } from "./old-platform/history.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const BUCKET = "catalogue";
@@ -251,9 +257,14 @@ async function connect(folder) {
       if (data.length < 1000) return out;
     }
   };
+  // Lists of ids go in the address, so they are sent 100 at a time.
+  const within = (db, t, column, ids, columns = "*", order = "id") => Promise.all(
+    Array.from({ length: Math.ceil(ids.length / 100) }, (_, i) => pages(() => db.from(t).select(columns).in(column, ids.slice(i * 100, i * 100 + 100)).order(order), t))
+  ).then((l) => l.flat());
   return {
     old: {
       url: oldUrl,
+      within: (...a) => within(o, ...a),
       all: (t, business, columns = "*") => pages(() => { const q = o.from(t).select(columns).order("id"); return business ? q.eq("business_id", business) : q; }, `old ${t}`),
       file: async (bucket, at) => {
         const { data, error } = await o.storage.from(bucket).download(at);
@@ -262,6 +273,7 @@ async function connect(folder) {
       },
     },
     here: {
+      within: (...a) => within(h, ...a),
       all: (t, columns, order = "id", business) => pages(() => { const q = h.from(t).select(columns).order(order); return business ? q.eq("business_id", business) : q; }, t),
       rpc: async (fn, p) => {
         const { data, error } = await h.rpc(fn, { p });
@@ -269,17 +281,17 @@ async function connect(folder) {
         return data;
       },
       photoUrl: (at) => h.storage.from(BUCKET).getPublicUrl(at).data.publicUrl,
-      putPhoto: async (at, bytes, contentType) => {
+      putPhoto: async (at, bytes, contentType, bucket = BUCKET) => {
         // Named by its contents, so the same photo sent twice is the same file.
-        const { error } = await h.storage.from(BUCKET).upload(at, bytes, { contentType, cacheControl: "31536000", upsert: true });
+        const { error } = await h.storage.from(bucket).upload(at, bytes, { contentType, cacheControl: "31536000", upsert: true });
         if (error) throw new Error(`Could not save a photo: ${error.message}. Nothing was moved.`);
       },
-      removePhotos: async (folder) => {
+      removePhotos: async (folder, bucket = BUCKET) => {
         for (;;) {
-          const { data, error } = await h.storage.from(BUCKET).list(folder, { limit: 100 });
+          const { data, error } = await h.storage.from(bucket).list(folder, { limit: 100 });
           if (error) throw new Error(`The business is out, but its photos could not be listed: ${error.message}`);
           if (!data.length) return;
-          const gone = await h.storage.from(BUCKET).remove(data.map((f) => `${folder}/${f.name}`));
+          const gone = await h.storage.from(bucket).remove(data.map((f) => `${folder}/${f.name}`));
           if (gone.error) throw new Error(`The business is out, but its photos could not be removed: ${gone.error.message}`);
         }
       },
@@ -292,13 +304,16 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const command = rest[0] && !rest[0].startsWith("--") ? rest.shift() : "check";
   const args = Object.fromEntries(rest.map((a) => { const s = a.replace(/^--/, ""); const i = s.indexOf("="); return i < 0 ? [s, true] : [s.slice(0, i), s.slice(i + 1)]; }));
   try {
-    if (!["check", "move", "add", "undo"].includes(command)) throw new Error(`Unknown command: ${command}. Use check, move, add or undo.`);
+    const history = ["history-check", "history", "history-undo"].includes(command);
+    if (!history && !["check", "move", "add", "undo"].includes(command)) throw new Error(`Unknown command: ${command}. Use check, move, add, undo, history-check, history or history-undo.`);
     const saveReport = (page) => {
       const dir = path.join(ROOT, "scratch", "old-platform");
       fs.mkdirSync(dir, { recursive: true });
-      fs.writeFileSync(path.join(dir, "dry-run.md"), page);
+      fs.writeFileSync(path.join(dir, history ? "history-dry-run.md" : "dry-run.md"), page);
     };
-    await run({ command, args, ...(await connect(args.keys ? path.resolve(args.keys) : ROOT)), log: console.log, saveReport });
+    const sides = await connect(args.keys ? path.resolve(args.keys) : ROOT);
+    if (history) await runHistory({ command, args, ...sides, log: console.log, saveReport, shrink: shrinkPhoto, pictureType });
+    else await run({ command, args, ...sides, log: console.log, saveReport });
   } catch (e) {
     console.error(e.message);
     process.exitCode = 1;

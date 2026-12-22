@@ -54,6 +54,18 @@ async function handlePOST(request: NextRequest) {
         { status: 500 }
       );
     }
+    // Their old payment photos (0233) are files, which the database cannot remove.
+    const photos = ((data as { old_photos_to_delete?: string[] } | null)?.old_photos_to_delete ?? []).filter((x) => typeof x === "string");
+    if (photos.length > 0) {
+      const { error: photoError } = await db.storage.from("money-receipts").remove(photos);
+      if (photoError) {
+        console.error("old payment photos not removed:", photoError.message);
+        return NextResponse.json(
+          { error: `Their details are cleared, but ${photos.length} old payment ${photos.length === 1 ? "photo is" : "photos are"} still stored. The request's record lists them for a developer to remove.` },
+          { status: 500 }
+        );
+      }
+    }
     return NextResponse.json({ ok: true, outcome: data });
   }
 

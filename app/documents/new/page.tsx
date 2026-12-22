@@ -6,6 +6,7 @@ import { DocumentsFrame } from "@/components/documents/DocumentsFrame";
 import { checkPageAccess } from "@/lib/authority/page";
 import { documentsAccess } from "@/lib/documents/access";
 import { loadNewDocument } from "@/lib/documents/new";
+import { olderInvoiceStart } from "@/lib/documents/older";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +17,7 @@ export const dynamic = "force-dynamic";
 // source in the address, so the kind can be changed without losing it.
 
 const TYPES: NewType[] = ["quotation", "invoice", "proforma", "receipt", "purchase_order", "delivery_note", "credit_note"];
-const FROM = new Set(["sale", "shop_order", "service_booking", "invoice", "copy"]);
+const FROM = new Set(["sale", "shop_order", "service_booking", "invoice", "copy", "old_record"]);
 
 const FIRST: Array<{ type: NewType; title: string; detail: string; icon: "file" | "money" | "check" }> = [
   { type: "quotation", title: "Quotation", detail: "Send a price to a customer", icon: "file" },
@@ -108,7 +109,11 @@ export default async function NewDocumentPage({
     );
   }
 
-  const data = await loadNewDocument(access.workspace.businessId).catch(() => null);
+  const [data, older] = await Promise.all([
+    loadNewDocument(access.workspace.businessId).catch(() => null),
+    from?.kind === "old_record" && type === "invoice" ? olderInvoiceStart(access.workspace.businessId, from.id).catch(() => null) : null,
+  ]);
+  if (data && older) data.starts.old_record = [older];
   return (
     <DocumentsFrame tab="overview" canCreate={false} canSettings={access.canSettings} title="New document">
       {data === null ? (

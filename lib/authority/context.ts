@@ -45,7 +45,7 @@ const EMPTY = (personId: string | null, whyNot: string, businessId: string | nul
 // Only these tables can name the business in a route's [param]. A fixed list,
 // so a policy typo cannot turn into a query against an arbitrary table.
 const ENTITY_TABLES = new Set([
-  "customer", "document", "shop_order", "service_booking",
+  "customer", "document", "old_record", "shop_order", "service_booking",
   "device_registration", "payment", "staff_time_off",
 ]);
 

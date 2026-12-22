@@ -34,6 +34,7 @@ const ROUTE_GROUP: Record<string, string> = {
   documents: "documents",
   "documents/[id]": "documents",
   "documents/[id]/pdf": "documents",
+  "documents/older/[id]": "documents",
   "documents/export": "documents",
   "documents/branding": "documents",
   "documents/sample": "documents",

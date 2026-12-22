@@ -1,6 +1,9 @@
 # Round 2: old invoices, receipts, orders, bookings and expenses
 
-22 December 2026. A plan for Collins to approve. Nothing is built and nothing has moved.
+22 December 2026. Approved and built the same day (0233). Nothing has moved yet.
+
+Who may answer an unpaid invoice: anyone who can make documents (owner, manager, accountant).
+An answer can be changed until the new invoice is sent.
 
 ## What is there
 
