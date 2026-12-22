@@ -1,6 +1,6 @@
 # Round 2: old invoices, receipts, orders, bookings and expenses
 
-22 December 2026. Approved and built the same day (0233). Nothing has moved yet.
+22 December 2026. Approved and built the same day (0233). All 329 records moved the same day.
 
 Who may answer an unpaid invoice: anyone who can make documents (owner, manager, accountant).
 An answer can be changed until the new invoice is sent.

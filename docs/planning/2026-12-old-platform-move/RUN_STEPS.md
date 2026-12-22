@@ -13,7 +13,8 @@ Shop link, document details and paid access. Round 2 is next.
 
 ## Round 2: old invoices, receipts, orders, bookings and expenses
 
-Built 22 December 2026. They arrive as a read-only history (0233), not as documents or
+Built and brought over on 22 December 2026: 329 records for 14 businesses, each checked
+against the old app. Owners see them after the next deploy of this branch. They arrive as a read-only history (0233), not as documents or
 payments, so nothing counts as income or as score evidence. See `ROUND_2_PLAN.md`.
 
 1. Run `supabase/migrations/0233_old_records.sql` in the SQL Editor.
