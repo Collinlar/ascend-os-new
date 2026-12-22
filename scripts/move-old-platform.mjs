@@ -12,6 +12,8 @@
 // --phone=0XXXXXXXXX gives the owner a different number from the old one.
 // --keys=<folder> reads the two key files from another folder.
 //
+// Photos are shrunk on the way. Once: npm install --prefix scripts/old-platform
+//
 // Keys, both files kept out of git:
 //   .env.local                this project, as the app already uses it
 //   .env.old-platform.local   OLD_SUPABASE_URL and OLD_SUPABASE_SERVICE_ROLE_KEY
@@ -23,6 +25,7 @@ import path from "node:path";
 import { createHash } from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { CLOSED, JOIN_ONLY, compareJoin, phoneOf, photosOf, planBusiness, planCode, squash } from "./old-platform/plan.mjs";
+import { shrinkPhoto } from "./old-platform/shrink.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const BUCKET = "catalogue";
@@ -42,7 +45,7 @@ export function oldFile(url, oldUrl) {
   return m ? { bucket: m[1], path: decodeURIComponent(m[2]) } : null;
 }
 
-export async function run({ command, args, old, here, log, saveReport }) {
+export async function run({ command, args, old, here, log, saveReport, shrink = shrinkPhoto }) {
   const accept = String(args.accept ?? "").split(",").map((s) => s.trim()).filter(Boolean);
   const only = args.only ? squash(args.only) : null;
   if (command !== "check" && !only) throw new Error("Name one business: --only=\"Sheabutter Boss\"");
@@ -110,7 +113,10 @@ export async function run({ command, args, old, here, log, saveReport }) {
     for (let i = 0; i < wanted.length; i += 6) {
       await Promise.all(wanted.slice(i, i + 6).map(async (url) => {
         const at = oldFile(url, old.url);
-        const bytes = at ? await old.file(at.bucket, at.path).catch(() => null) : null;
+        const original = at ? await old.file(at.bucket, at.path).catch(() => null) : null;
+        if (!original || !pictureType(original)) return;
+        // A damaged photo is left out and counted. A missing tool stops the run.
+        const bytes = await shrink(original).catch((e) => { if (/not installed/.test(e.message)) throw e; return null; });
         const type = bytes && bytes.length <= MAX_PHOTO ? pictureType(bytes) : null;
         if (!type) return;
         const to = `moved/${b.id}/${createHash("sha256").update(bytes).digest("hex").slice(0, 20)}.${type[0]}`;

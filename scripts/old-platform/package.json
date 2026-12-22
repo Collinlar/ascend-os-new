@@ -1,0 +1,10 @@
+{
+  "name": "old-platform-move",
+  "private": true,
+  "description": "The photo tool for scripts/move-old-platform.mjs. Kept apart so the app and its build never install it.",
+  "type": "module",
+  "dependencies": {
+    "new-ascend-os": "file:../..",
+    "sharp": "^0.33.5"
+  }
+}

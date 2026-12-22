@@ -1,5 +1,7 @@
 # Moving a business: the steps
 
+Moved so far: Sheabutter Boss (22 December 2026).
+
 Round 1 only: owner, business, products, services, opening stock, customers, photos,
 Shop link, document details and paid access. Round 2 (old invoices, receipts, orders,
 bookings, expenses) is not built.
@@ -17,6 +19,9 @@ bookings, expenses) is not built.
 
    It must be the secret key (service_role), not the public one (anon). The script refuses
    the public one, which sees only part of the data. Git ignores this file. Delete it when the move is finished.
+
+3. Install the photo tool: `npm install --prefix scripts/old-platform`. It is separate from the
+   app, so the app's build never includes it. Photos arrive at 800px WebP, the app's own size.
 
 ## Each business
 
