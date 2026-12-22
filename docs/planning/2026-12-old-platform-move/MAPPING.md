@@ -49,7 +49,7 @@ person here.
 | `customers` + `crm_profiles` | `customer` | The old app kept two lists. Merged by phone, through `find_or_create_customer`. Marketing consent is not assumed. |
 | `shops.slug` | `business.shop_slug` | Old links are `/shop/<slug>`, new ones `/s/<slug>`. Needs a permanent redirect. |
 | `invoice_settings` | `document_branding` | |
-| `invoices`, `receipts`, `proforma_invoices` | `document` | Round 2. Original numbers and dates kept. Old `/pay/` links need a decision. |
+| `invoices`, `receipts`, `proforma_invoices` | `document` | Round 2. Now planned as a read-only history instead: see `ROUND_2_PLAN.md`. |
 | `shop_orders`, `bookings`, `expenses` | Same-named areas | Round 2, marked as imported, never counted as new trade or evidence. |
 | `ledger_entries` | Not moved | The new books are built from events. Used only to reconcile totals. |
 | `sustainability_score`, its history | Not moved | Worked out differently. The new score must come from evidence. |
