@@ -9,6 +9,7 @@ import { checkPageAccess } from "@/lib/authority/page";
 import { resolveAuthority } from "@/lib/authority/context";
 import { loadBalance } from "@/lib/promote/load";
 import { growthNote, growthRoutes } from "@/lib/growth/routes";
+import { cleanDraft, type SavedDraft } from "@/lib/growth/draft";
 
 export const dynamic = "force-dynamic";
 
@@ -39,7 +40,7 @@ export default async function CreateCampaignPage({ searchParams }: { searchParam
   const note = growthNote(searchParams.from, searchParams.why);
   const db = supabaseServer();
   const authority = await resolveAuthority(workspace.personId, workspace.businessId).catch(() => null);
-  const [listings, places, biz, balance, routes] = await Promise.all([
+  const [listings, places, biz, balance, routes, draftRow] = await Promise.all([
     db
       .from("discover_listing")
       .select("id, status, category, city, item:item_id(id, name, kind, base_price, photo_url, category), cat:discover_category(label)")
@@ -50,7 +51,13 @@ export default async function CreateCampaignPage({ searchParams }: { searchParam
     db.from("business").select("name, identity_verification").eq("id", workspace.businessId).maybeSingle(),
     loadBalance(workspace.businessId),
     growthRoutes(workspace.businessId, workspace.capabilities, authority?.permissions ?? new Set<string>()).catch(() => []),
+    // The draft kept on the server (0218), from any device. Before 0218
+    // runs this read fails and the form falls back to the tab's own copy.
+    db.from("campaign_draft").select("payload, version, updated_at").eq("business_id", workspace.businessId).maybeSingle(),
   ]);
+  const draftData = draftRow.error ? null : (draftRow.data as { payload: unknown; version: number; updated_at: string } | null);
+  const cleaned = draftData ? cleanDraft(draftData.payload) : null;
+  const savedDraft: SavedDraft | null = draftData && cleaned ? { draft: cleaned, version: draftData.version, updatedAt: draftData.updated_at } : null;
 
   const options: CampaignListing[] = ((listings.data ?? []) as Array<Record<string, unknown>>).map((l) => {
     const item = l.item as { id: string; name: string; kind: string; base_price: number | null; photo_url: string | null; category: string | null } | null;
@@ -83,6 +90,8 @@ export default async function CreateCampaignPage({ searchParams }: { searchParam
           available={balance.available}
           bringBack={back ? { label: back.action.label, href: back.action.href, line: back.line } : null}
           initialListing={options.some((o) => o.id === searchParams.listing) ? (searchParams.listing as string) : null}
+          savedDraft={savedDraft}
+          serverDrafts={!draftRow.error}
         />
       </div>
     </ModulePage>

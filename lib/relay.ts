@@ -138,6 +138,16 @@ export async function processOutboxBatch(limit = 50): Promise<RelayResult> {
   // one a week per business. Before 0158 there is nothing to build.
   await buildDueReports(5).catch(() => 0);
 
+  // Campaigns past their last day become ended, so their unspent budget
+  // stops being held in the Balance (0231). balance_pots already ignores
+  // them from midnight; this makes the status say so too. Before 0231 the
+  // function is not there; that comes back as an error.
+  try {
+    await db.rpc("end_finished_campaigns", { p_limit: 100 });
+  } catch {
+    // Transport failure only; the next relay tick retries.
+  }
+
   // Verification photos past their keeping time (0229, Collins 22 Dec): sent
   // back over 90 days ago, or picked and never sent over 7 days ago. Once an
   // hour is plenty; the relay ticks every five minutes.
