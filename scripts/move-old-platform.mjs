@@ -5,7 +5,10 @@
 //   node scripts/move-old-platform.mjs move --only="Sheabutter Boss" --plan=<code> --by="Collins"
 //   node scripts/move-old-platform.mjs undo --only="Sheabutter Boss" --reason="..." --by="Collins"
 //
-// A dry run writes nothing to either project. "move" writes one business, and
+//   node scripts/move-old-platform.mjs add --only="CLAS mart" --plan=<code> --by="Collins"
+//
+// "add" is for a business already trading here: it adds what is missing and
+// changes nothing that is there (0232). A dry run writes nothing to either project. "move" writes one business, and
 // only while its plan still has the code the dry run showed. The old project
 // is only ever read. Needs migration 0230.
 //
@@ -24,7 +27,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { CLOSED, JOIN_ONLY, compareJoin, phoneOf, photosOf, planBusiness, planCode, squash } from "./old-platform/plan.mjs";
+import { CLOSED, JOIN_ONLY, planAddition, phoneOf, photosOf, planBusiness, planCode, squash } from "./old-platform/plan.mjs";
 import { shrinkPhoto } from "./old-platform/shrink.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -58,9 +61,10 @@ export async function run({ command, args, old, here, log, saveReport, shrink = 
 
   if (command === "undo") {
     const b = one(businesses.filter((x) => squash(x.business_name) === only));
-    const done = await here.rpc("undo_old_business_import", { old_business_id: b.id, reason: args.reason ?? "", requested_by: args.by });
+    const joined = JOIN_ONLY.includes(squash(b.business_name));
+    const done = await here.rpc(joined ? "undo_old_platform_addition" : "undo_old_business_import", { old_business_id: b.id, reason: args.reason ?? "", requested_by: args.by });
     await here.removePhotos(`moved/${b.id}`);
-    log(`${b.business_name.trim()} is taken out again. Import ${done.import_id}.`);
+    log(joined ? `What was added to ${b.business_name.trim()} is taken out again.` : `${b.business_name.trim()} is taken out again. Import ${done.import_id}.`);
     return { undone: done };
   }
 
@@ -84,6 +88,25 @@ export async function run({ command, args, old, here, log, saveReport, shrink = 
   for (const u of users) { const p = phoneOf(u.phone); if (p) phoneUses.set(p, (phoneUses.get(p) ?? 0) + 1); }
   const now = args.now ?? new Date().toISOString();
 
+  const readPhotos = async (b, wanted) => {
+    // Photos are read in the dry run too, so a missing one shows up now.
+    const files = new Map();
+    for (let i = 0; i < wanted.length; i += 6) {
+      await Promise.all(wanted.slice(i, i + 6).map(async (url) => {
+        const at = oldFile(url, old.url);
+        const original = at ? await old.file(at.bucket, at.path).catch(() => null) : null;
+        if (!original || !pictureType(original)) return;
+        // A damaged photo is left out and counted. A missing tool stops the run.
+        const bytes = await shrink(original).catch((e) => { if (/not installed/.test(e.message)) throw e; return null; });
+        const type = bytes && bytes.length <= MAX_PHOTO ? pictureType(bytes) : null;
+        if (!type) return;
+        const to = `moved/${b.id}/${createHash("sha256").update(bytes).digest("hex").slice(0, 20)}.${type[0]}`;
+        files.set(url, { bytes, mime: type[1], to, url: here.photoUrl(to) });
+      }));
+    }
+    return files;
+  };
+
   const results = [];
   for (const b of chosen) {
     const by = (t) => old.all(t, b.id);
@@ -102,27 +125,24 @@ export async function run({ command, args, old, here, log, saveReport, shrink = 
     if (JOIN_ONLY.includes(squash(title))) {
       const match = hereBiz.filter((x) => squash(x.name) === squash(title));
       if (match.length !== 1) { results.push({ title, state: "blocked", blocked: [`Expected one ${title} here, found ${match.length}.`], notes: [] }); continue; }
-      const [items, cust] = await Promise.all([here.all("catalogue_item", "id, name, sku", "id", match[0].id), here.all("customer", "id, phone_e164", "id", match[0].id)]);
-      results.push({ title, state: "join", join: compareJoin(o, { items, customers: cust }), notes: ["Already trading here. This script never writes to it."] });
+      const [items, cust, access, added] = await Promise.all([
+        here.all("catalogue_item", "id, name, active", "id", match[0].id), here.all("customer", "id, phone_e164, email", "id", match[0].id),
+        here.all("entitlement", "id, product_set_key, status, expires_at", "id", match[0].id),
+        here.all("old_platform_addition", "id, old_business_id, status").catch(() => null),
+      ]);
+      if (added === null && command === "add") throw new Error("Migration 0232 is not on this project yet. Run it first.");
+      if (added?.some((x) => x.old_business_id === b.id && x.status === "saved")) { results.push({ title, state: "added", notes: ["Already added."] }); continue; }
+      const target = { ...match[0], items, customers: cust, access };
+      // Only the photos of products that are new here.
+      const wanted = new Set();
+      planAddition(o, target, { slugs, photo: (u) => { wanted.add(u); return u; } });
+      const files = await readPhotos(b, [...wanted]);
+      const plan = planAddition(o, target, { slugs, photo: (u) => files.get(u)?.url ?? null });
+      results.push({ title, state: plan.blocked.length ? "blocked" : "join", code: planCode(plan.payload), files, ...plan });
       continue;
     }
 
-    // Photos are read in the dry run too, so a missing one shows up now.
-    const files = new Map();
-    const wanted = photosOf(o);
-    for (let i = 0; i < wanted.length; i += 6) {
-      await Promise.all(wanted.slice(i, i + 6).map(async (url) => {
-        const at = oldFile(url, old.url);
-        const original = at ? await old.file(at.bucket, at.path).catch(() => null) : null;
-        if (!original || !pictureType(original)) return;
-        // A damaged photo is left out and counted. A missing tool stops the run.
-        const bytes = await shrink(original).catch((e) => { if (/not installed/.test(e.message)) throw e; return null; });
-        const type = bytes && bytes.length <= MAX_PHOTO ? pictureType(bytes) : null;
-        if (!type) return;
-        const to = `moved/${b.id}/${createHash("sha256").update(bytes).digest("hex").slice(0, 20)}.${type[0]}`;
-        files.set(url, { bytes, mime: type[1], to, url: here.photoUrl(to) });
-      }));
-    }
+    const files = await readPhotos(b, photosOf(o));
     const plan = planBusiness(o, {
       people: peopleHere, names, slugs, accept, phone: args.phone ?? null,
       // A new number is shared when any other old user has it.
@@ -139,10 +159,15 @@ export async function run({ command, args, old, here, log, saveReport, shrink = 
   }
 
   const r = results[0];
-  if (r.state !== "ready") throw new Error(`${r.title} cannot move: ${[...(r.blocked ?? []), ...(r.notes ?? [])].join(" ")}`);
+  if (r.state !== (command === "add" ? "join" : "ready")) throw new Error(`${r.title} cannot move: ${[...(r.blocked ?? []), ...(r.notes ?? [])].join(" ")}`);
   if (args.plan !== r.code) throw new Error(`The plan for ${r.title} is ${r.code}, not ${args.plan ?? "given"}. Something changed since the dry run, or the code is wrong. Look at a new dry run first.`);
   const upload = [...new Map([...r.files.values()].map((f) => [f.to, f])).values()];
   for (let i = 0; i < upload.length; i += 6) await Promise.all(upload.slice(i, i + 6).map((f) => here.putPhoto(f.to, f.bytes, f.mime)));
+  if (command === "add") {
+    const saved = await here.rpc("add_from_old_platform", { ...r.payload, plan_code: r.code, requested_by: args.by });
+    log(`Added to ${r.payload.business_name}: ${saved.made.items.length} products, ${saved.made.customers.length} customers, ${saved.made.access.length} paid parts, old link ${saved.made.link ?? "none"}.`);
+    return { results, saved };
+  }
   const saved = await here.rpc("import_old_business", { ...r.payload, plan_code: r.code, requested_by: args.by });
   log(`${r.title} is moved. Business ${saved.business_id}, link /s/${saved.shop_slug}. ${JSON.stringify(saved.counts)}`);
   return { results, saved };
@@ -155,19 +180,25 @@ const one = (list) => {
 
 function report(results, now) {
   const lines = [`# Dry run, ${now.slice(0, 16).replace("T", " ")} UTC`, "", "Nothing was written to either project.", ""];
-  for (const state of ["ready", "blocked", "join", "moved", "closed"]) {
+  for (const state of ["ready", "blocked", "join", "moved", "added", "closed"]) {
     for (const r of results.filter((x) => x.state === state)) {
-      lines.push(`## ${r.title}: ${{ ready: "ready to move", blocked: "needs an answer first", join: "compare only", moved: "already moved", closed: "not moving" }[state]}`, "");
+      lines.push(`## ${r.title}: ${{ ready: "ready to move", blocked: "needs an answer first", join: "ready to add to", added: "already added to", moved: "already moved", closed: "not moving" }[state]}`, "");
       if (r.summary) {
         const s = r.summary;
         lines.push(`- ${s.products} products (${s.onShop} on the Shop), ${s.services} services, ${s.withPhoto} with a photo, ${s.stockUnits} units in stock`);
         lines.push(`- ${s.customers} customers, from ${s.oldCustomerRows} old records`);
         lines.push(`- Link: ${s.slug ? `/s/${s.slug}` : "made from the business name"}. Paid parts kept: ${s.access.join(", ") || "none"}`);
       }
-      if (r.join) lines.push(`- Old products not found here: ${r.join.products.join(", ") || "none"}`, `- Old customers not here: ${r.join.customers} by phone, ${r.join.customersNoPhone} with no phone to check`);
+      if (r.payload?.business_id) {
+        const p = r.payload;
+        lines.push(`- Only adds to ${p.business_name}. Nothing already there is changed.`);
+        lines.push(`- ${p.items.length} products, all off the Shop with no stock, ${p.items.filter((i) => i.photo).length} with a photo: ${p.items.map((i) => `${i.name} (GHS ${i.price})`).join("; ")}`);
+        lines.push(`- ${p.customers.length} customers. None marked as agreeing to marketing`);
+        lines.push(`- Paid parts: ${p.access.map((a) => `${a.key} until ${a.until.slice(0, 10)}`).join(", ") || "none"}. Old link: ${p.old_link ?? "none"}`);
+      }
       for (const b of r.blocked ?? []) lines.push(`- **Stopped:** ${b}`);
       for (const n of r.notes ?? []) lines.push(`- ${n}`);
-      if (state === "ready") lines.push(`- Plan code: \`${r.code}\``);
+      if (state === "ready" || state === "join") lines.push(`- Plan code: \`${r.code}\``);
       lines.push("");
     }
   }
@@ -261,7 +292,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const command = rest[0] && !rest[0].startsWith("--") ? rest.shift() : "check";
   const args = Object.fromEntries(rest.map((a) => { const s = a.replace(/^--/, ""); const i = s.indexOf("="); return i < 0 ? [s, true] : [s.slice(0, i), s.slice(i + 1)]; }));
   try {
-    if (!["check", "move", "undo"].includes(command)) throw new Error(`Unknown command: ${command}. Use check, move or undo.`);
+    if (!["check", "move", "add", "undo"].includes(command)) throw new Error(`Unknown command: ${command}. Use check, move, add or undo.`);
     const saveReport = (page) => {
       const dir = path.join(ROOT, "scratch", "old-platform");
       fs.mkdirSync(dir, { recursive: true });

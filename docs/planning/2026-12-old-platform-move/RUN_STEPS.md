@@ -3,7 +3,7 @@
 All 14 businesses moved on 22 December 2026: Sheabutter Boss, BVM Digital, Bold Vision MultiTech,
 Seasons Benefits, Tourify, Ankara Global Logistics, Add brand, Flex Digital, BioSPACE,
 ELMODONK LUX WASH, Maa U's Kitchen, Things Enterprise, yagi pepper inc and PnU Animal Farms.
-Left: CLAS mart (compare, then add by hand) and round 2.
+Left: the CLAS mart additions and round 2.
 
 Moving one owner's first business changes the plan code of their next one, because the owner
 is then already here. Run a new dry run for the second after the first has moved.
@@ -76,9 +76,19 @@ Set in `scripts/old-platform/plan.mjs` (`PLAN_ACCESS`).
 
 ## CLAS mart
 
-The script only compares it, and cannot write to it. Its old Shop link was `clas-mart` and
-its link here is `clasmart`, so old shared links will not find it until the old name is
-added to its record. That, and any products Collins picks, is a separate small step.
+It is already trading here, so it is only ever added to. Run
+`supabase/migrations/0232_old_platform_additions.sql` first, then:
+
+1. `node scripts/move-old-platform.mjs --only="CLAS mart"` shows what would be added.
+2. `node scripts/move-old-platform.mjs add --only="CLAS mart" --plan=<code> --by="Collins"`
+
+It adds 61 products (off the Shop, no stock, no low-stock mark), 33 customers, Elite's six
+paid parts until 12 April 2027 and the old link `clas-mart`. Ten old products are matched by
+hand to ones already here (`SAME_AS` in `scripts/old-platform/plan.mjs`) and left alone. A new
+sale or customer here can change the plan code; then look at a new dry run.
+
+`undo --only="CLAS mart"` takes out only what was added, until any of it is counted, sold,
+edited or put on the Shop.
 
 ## Old links
 

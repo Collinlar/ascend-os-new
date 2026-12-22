@@ -14,8 +14,25 @@ export const PLAN_ACCESS = {
   elite: ["documents_plus", "advanced_inventory", "customer_return", "reports_all", "business_pulse", "automation"],
 };
 
-// Already trading here. Compared, never moved.
+// Already trading here. Never moved: only added to (planAddition, 0232).
 export const JOIN_ONLY = ["clasmart"];
+
+// The same product under two names, matched by hand and approved by Collins,
+// 22 December 2026. Old name (squashed) to the name here.
+export const SAME_AS = {
+  clasmart: Object.fromEntries([
+    ["Belvita Bites (Pack of 36)", "Belvita Snack Packs"],
+    ["Fabulouso Multipurpose Cleaner (6.2L)", "Fabuloso Multipurpose Cleaner"],
+    ["Irish spring - ( pack of 20 each)", "Irish Spring Soap 20 Bar Bulk Box"],
+    ["Member's Mark Coconut Oil (Organic & Virgin) - 1.66L", "Member's Mark Organic Virgin Coconut Oil 1.66L"],
+    ["Member's Mark Vegetable Oil (Gluten free) 2.84L", "Member's Mark Vegetable Oil 2-Pack"],
+    ["Quaker Oats (10 Lbs)", "Quaker Quick 1-Minute Oats 10lb Family Pack"],
+    ["Royal Basmati Rice 25lbs", "Royal Basmati Rice 20lb"],
+    ["Thai Hom Jasmine Rice 25lbs", "Member's Mark Thai Hom Mali Jasmine Rice 25lb"],
+    ["Thai Hom Jasmine Rice 50lbs", "Member's Mark Thai Hom Mali Jasmine Rice 50lb"],
+    ["Wesson Pure Canola Oil (4.73L)", "Wesson Canola Oil 5 Gallon"],
+  ].map(([was, now]) => [was.toLowerCase().replace(/[^a-z0-9]/g, ""), now])),
+};
 
 // Collins, 22 December 2026: closed. They stay on the older platform.
 export const CLOSED = ["preteegarments", "fasyltechnologyghana", "efeorganics", "kenxeno"];
@@ -243,15 +260,70 @@ export function planBusiness(o, ctx) {
 
 export const planCode = (payload) => createHash("sha256").update(JSON.stringify(payload)).digest("hex").slice(0, 10);
 
-/** CLAS mart: what the old app has that its record here does not. */
-export function compareJoin(o, here) {
-  const names = new Set(here.items.map((i) => squash(i.name)));
-  const skus = new Set(here.items.map((i) => squash(i.sku)).filter(Boolean));
+/**
+ * CLAS mart: what the old app has that its record here does not. Only ever
+ * adds (0232). here: {id, name, items, customers, access}, each as it is now.
+ */
+export function planAddition(o, here, ctx) {
+  const blocked = [], notes = [];
+  const same = SAME_AS[squash(here.name)] ?? {};
+  const live = new Map(here.items.map((i) => [squash(i.name), i]));
+  const listing = new Map(o.shopProducts.map((s) => [s.product_id, s]));
+  const tidyName = (v) => (text(v, 120) ?? "").replace(/\s+/g, " ");
+  const items = [], made = new Map(), already = [], repeats = [], noPrice = [];
+  let photosLost = 0;
+  const photo = (url) => { const to = url ? ctx.photo(url) : null; if (url && !to) photosLost++; return to; };
+  for (const p of o.products) {
+    const name = tidyName(p.name), key = squash(name);
+    const twin = same[key];
+    if (twin && !live.get(squash(twin))?.active) { blocked.push(`"${name}" was matched to "${twin}", which is not on sale here any more.`); continue; }
+    if (twin || live.has(key)) { already.push(`${name} = ${twin ?? live.get(key).name}`); continue; }
+    const s = listing.get(p.id);
+    const old_ids = [{ table: "user_products", id: p.id }, ...(s ? [{ table: "shop_products", id: s.id }] : [])];
+    if (made.has(key)) { made.get(key).old_ids.push(...old_ids); repeats.push(name); continue; }
+    const shopPrice = num(s?.shop_price_ghs) > 0 ? num(s.shop_price_ghs) : null;
+    const price = num(p.unit_price) > 0 ? num(p.unit_price) : shopPrice;
+    if (!price || p.type === "SERVICE") { noPrice.push(name); continue; }
+    const media = (s?.image_urls?.length ? s.image_urls : [p.image_url]).map(photo).filter(Boolean);
+    const item = {
+      old_ids, name, description: text(s?.shop_description), category: text(p.category, 60), sku: text(p.sku, 60), price,
+      cost: num(p.unit_cost) > 0 ? num(p.unit_cost) : null,
+      // No low-stock mark: with none counted yet, each would show as running
+      // out on Home and in the reorder list from the first minute.
+      low_stock: null, photo: media[0] ?? null, media, shop_price: shopPrice && shopPrice !== price ? shopPrice : null,
+    };
+    items.push(item);
+    made.set(key, item);
+  }
+
   const phones = new Set(here.customers.map((c) => phoneOf(c.phone_e164)).filter(Boolean));
+  const emails = new Set(here.customers.map((c) => String(c.email ?? "").trim().toLowerCase()).filter(Boolean));
   const { people } = mergeCustomers(o.customers, o.profiles);
+  const customers = people.filter((c) => c.phone && !phones.has(c.phone)).map((c) => (emails.has(c.email)
+    // The database would join them to the person here who has that address.
+    ? { ...c, email: null, note: [c.note, `Email also used by another customer: ${c.email}`].filter(Boolean).join("\n") } : c));
+  const noPhone = people.filter((c) => !c.phone).length;
+
+  const access = [];
+  if (o.plan?.paid > 0) {
+    for (const key of PLAN_ACCESS[o.plan.tier] ?? []) {
+      const has = here.access.some((e) => e.product_set_key === key && ["active", "grace"].includes(e.status) && (!e.expires_at || new Date(e.expires_at) >= new Date(o.plan.ends)));
+      if (!has) access.push({ key, until: o.plan.ends, reason: "Kept from your plan on the older Ascend" });
+    }
+  }
+  const slug = /^[a-z0-9][a-z0-9-]{1,58}[a-z0-9]$/.test(o.shop?.slug ?? "") ? o.shop.slug : null;
+  const old_link = slug && !ctx.slugs.has(slug) ? slug : null;
+  if (slug && !old_link) notes.push(`The old link ${slug} is already used here and is left as it is.`);
+
+  notes.push(`${already.length} old products are already here and are left alone: ${already.join("; ")}.`);
+  if (repeats.length) notes.push(`Listed more than once in the old app, added once: ${repeats.join(", ")}.`);
+  notes.push("Low-stock marks are not brought over. Set them when the stock is counted.");
+  if (noPrice.length) notes.push(`Left out, no price or not a product: ${noPrice.join(", ")}.`);
+  if (o.services.length) notes.push(`${o.services.length} old booking services are left out.`);
+  if (noPhone) notes.push(`${noPhone} old customers have no phone number and are left out.`);
+  if (photosLost) notes.push(`${photosLost} photos could not be copied.`);
   return {
-    products: o.products.filter((p) => !names.has(squash(p.name)) && !(p.sku && skus.has(squash(p.sku)))).map((p) => p.name),
-    customers: people.filter((c) => c.phone && !phones.has(c.phone)).length,
-    customersNoPhone: people.filter((c) => !c.phone).length,
+    payload: { old_business_id: o.business.id, business_id: here.id, business_name: here.name, old_link, items, customers, access },
+    blocked, notes,
   };
 }
